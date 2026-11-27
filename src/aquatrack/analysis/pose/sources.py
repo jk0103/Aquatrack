@@ -215,6 +215,21 @@ class LocalModelPoseSource:
                 continue
         return found
 
+    @staticmethod
+    def _gpu_info() -> dict:
+        """What PyTorch sees of the GPU (the detector runs on it). Names and versions only."""
+        import torch
+
+        info = {
+            "available": bool(torch.cuda.is_available()),
+            "torch_cuda": torch.version.cuda or "",
+            "cudnn": str(torch.backends.cudnn.version() or ""),
+        }
+        if info["available"]:
+            info["name"] = torch.cuda.get_device_name(0)
+            info["memory_mb"] = int(torch.cuda.get_device_properties(0).total_memory // 2**20)
+        return info
+
     def preflight(self):
         """Check the models and load them. Returns the report; `ok` says whether this
         worker may take jobs."""
@@ -235,6 +250,7 @@ class LocalModelPoseSource:
             manifest.is_strict(),
             load,
             self._library_versions,
+            self._gpu_info,
         )
         if report.ok:
             self._estimator = loaded[0].estimator

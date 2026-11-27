@@ -45,7 +45,10 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   cancel, timeout; `Worker` loop), `store.py` (Firestore/Storage; refuses a real project
   unless the environment says so), `config.py` (`AQUATRACK_ENV`, `validate()`), `limits.py`
   (per-swimmer request limits, in memory), `account.py` (account deletion and the guard that
-  refuses new work during it). `src/aquatrack/worker.py`: the worker as its own process
+  refuses new work during it). `dispatch.py` (starts a separate worker when a job is
+  queued and from `POST /internal/dispatch/sweep`: `AQUATRACK_DISPATCH` off / local /
+  cloud_run, bounded per job by `job.dispatches`, `no_worker` after 4; fake launchers in
+  tests are never proof that a GPU runtime works; `docs/GPU_DISPATCH.md`). `src/aquatrack/worker.py`: the worker as its own process
   (`python -m aquatrack.worker`, with `--check`, `--once`, `--drain`). Real inference is
   prepared, not run: `analysis/pose/manifest.py` (model sources, manifest, checksums, ONNX
   contract, GPU check, preflight), `analysis/pose/compare.py` (new run against the saved

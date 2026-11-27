@@ -57,6 +57,8 @@ the checksum and the acceptance comparison can.
 
 Before it takes a job, a `local` worker (`python -m aquatrack.worker --check` runs just this):
 
+0. for `cuda`: asks PyTorch whether it can use the GPU and records its name, memory, CUDA
+   and cuDNN versions (`gpu_unavailable` if not; added 2026-11-28);
 1. reads the manifest (required in strict mode);
 2. checks both files exist and match their size and SHA-256;
 3. loads the detector and the pose model, never downloading anything;
@@ -83,8 +85,9 @@ and is recorded as unverified.
 2. **worker**: the locked application dependencies plus the `pose` extra (ultralytics
    8.4.210, the version that produced the reference pose; PyTorch 2.14.0, which brings the
    CUDA 13 and cuDNN 9 libraries as pip packages), `onnxruntime-gpu` 1.30 in place of
-   `onnxruntime`, the `/models` folder from stage 1, an unprivileged user, and a build-time
-   `--check` on CPU.
+   `onnxruntime`, the `llm` extra (the OpenAI SDK, for the advice call the worker makes;
+   added 2026-11-28), the `/models` folder from stage 1, an unprivileged user, and a
+   build-time `--check` on CPU.
 
 **One CUDA version throughout.** ONNX Runtime requires its CUDA and cuDNN to match the
 libraries it loads, and documents its 1.27 to 1.30 GPU packages as built for CUDA 13.0 and
@@ -134,7 +137,11 @@ driver (580.x); the image size; frames per second and memory.
 | `AQUATRACK_MAX_VIDEO_SECONDS` and the other file limits | checked on the file itself | 180 s |
 
 Modes: `--check` (preflight only), `--once`, `--drain` (work until the queue is empty, then
-exit: the mode for a job on a billed GPU), `--max-jobs N`, or a polling loop.
+exit: the mode for a job on a billed GPU), `--linger S` (with `--drain`: the queue must have
+stayed empty that long; the image uses 20), `--max-jobs N`, or a polling loop. Exit status:
+0 fine, 2 configuration (including AI advice asked for without the SDK or the key), 3 models
+or GPU, 4 the queue could not be read four times in a row. How the job is started and
+restarted: `docs/GPU_DISPATCH.md`.
 
 ## 7. Privacy and safety of the worker
 
@@ -168,7 +175,9 @@ not yet applied to a real project.
   `gpu_unavailable`, `pose_dependencies_missing`, `model_load_failed`, `worker_memory`,
   `timeout`, `worker_interrupted`.
 - **Recovery**: none by hand. A dead worker's job is reclaimed when its lease runs out
-  (2 minutes), at most twice.
+  (2 minutes), at most twice. With on-demand workers the sweep is what starts the worker
+  that reclaims it, and a job nobody can be started for fails as `no_worker`
+  (`docs/GPU_DISPATCH.md`).
 - **Shutdown**: SIGTERM lets the current job reach its next checkpoint. In `--drain` mode
   the process exits by itself when the queue is empty, so a GPU never idles.
 - To add at deployment: log-based alerts on preflight failures and on jobs older than a

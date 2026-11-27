@@ -10,11 +10,11 @@ from contextlib import asynccontextmanager
 from functools import cache
 from typing import Annotated
 
-from fastapi import Body, Depends, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
 
 from aquatrack import __version__
 from aquatrack.analysis.explain import explainer_from_env
-from aquatrack.api import account, config, demo, limits, training
+from aquatrack.api import account, config, demo, dispatch, limits, training
 from aquatrack.api.firebase import CurrentUser, delete_auth_user, sync_access_claims
 from aquatrack.api.jobs import (
     JobRequestError,
@@ -63,11 +63,17 @@ def get_runner() -> JobRunner:
     """The process-wide handle on the job queue (store + pose source), created on first
     use. In development it also runs the embedded worker thread."""
     store = FirebaseStore()
-    return JobRunner(
-        store,
-        demo.build_pose_source(store, ModelConfig.from_env()),
-        embedded=config.worker_mode() == "embedded",
-    )
+    if config.worker_mode() == "embedded":
+        return JobRunner(store, demo.build_pose_source(store, ModelConfig.from_env()))
+    # External workers: the API holds no pose source and loads no model. With a launcher
+    # configured it asks for a worker when a job is queued and when the sweep finds one
+    # stranded; a wrong setting leaves dispatch off and is reported by config.validate().
+    try:
+        launcher = dispatch.launcher_from_env()
+    except ValueError as e:
+        log.error("dispatch is off: %s", e)
+        launcher = None
+    return JobRunner(store, None, embedded=False, dispatcher=dispatch.Dispatcher(store, launcher))
 
 
 Runner = Annotated[JobRunner, Depends(get_runner)]
@@ -111,8 +117,29 @@ def ready() -> dict:
         "access": config.access_mode(),
         "demo": config.demo_mode(),
         "worker": config.worker_mode(),
+        "dispatch": config.dispatch_mode(),
         "queue": queue,
     }
+
+
+def scheduler_only(authorization: Annotated[str | None, Header()] = None) -> None:
+    """The gate of routes that no swimmer may call: only the scheduler's credential opens
+    them (aquatrack.api.dispatch.authorized). To anyone else the route does not exist."""
+    if not dispatch.sweep_configured() or not dispatch.authorized(authorization):
+        raise HTTPException(404, "Not Found")
+
+
+@app.post("/internal/dispatch/sweep", dependencies=[Depends(scheduler_only)])
+def sweep(runner: Runner) -> dict:
+    """Reconciliation, called on a schedule by a trusted scheduler only: if a job is waiting
+    for a worker that is not coming (the start failed, the worker died, the job was queued as
+    the last worker left), ask for one, within the dispatcher's limits. Safe to call at any
+    rate and any number of times."""
+    dispatcher = runner.dispatcher
+    if dispatcher is None or not dispatcher.enabled:
+        return {"action": "off", "waiting": 0, "failed": 0}
+    outcome = dispatcher.request("sweep")
+    return {"action": outcome.action, "waiting": outcome.waiting, "failed": outcome.failed}
 
 
 @app.delete("/me")

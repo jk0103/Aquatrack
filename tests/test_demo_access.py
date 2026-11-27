@@ -115,12 +115,16 @@ def test_an_account_that_is_not_listed_is_refused_by_the_backend(monkeypatch, cl
 
 def test_every_route_that_takes_a_user_goes_through_the_same_check():
     """A route added later cannot skip the gate: anything that is not a health check must
-    depend on current_user."""
+    depend on current_user. The one exception takes no user at all: the scheduler's sweep,
+    which must depend on its own gate instead and never on a swimmer's sign-in."""
     open_paths = {"/health", "/health/ready", "/openapi.json", "/docs", "/redoc"}
     for route in main.app.routes:
         if route.path in open_paths or route.path.startswith("/docs"):
             continue
         calls = {d.call for d in route.dependant.dependencies}
+        if route.path.startswith("/internal/"):
+            assert main.scheduler_only in calls and firebase.current_user not in calls, route.path
+            continue
         assert firebase.current_user in calls, route.path
 
 

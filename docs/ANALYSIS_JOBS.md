@@ -75,6 +75,7 @@ dedicated queue becomes the better choice.
 | Flood protection | `MAX_ACTIVE_JOBS` (2) queued or running per swimmer, plus request rate limits |
 | Progress | `job.progress.stage`: starting, downloading, checking, pose, measuring, saving |
 | Failure reporting | `job.errorCode`, `job.errorMessage` (readable, no paths), `job.retryable` |
+| Starting a worker on demand | `job.dispatches`, `job.dispatchedAt`: requests for a worker made for this job since it was last claimed; after `MAX_DISPATCHES` (4) with no claim the job fails with `no_worker` (`docs/GPU_DISPATCH.md`) |
 
 During the pose step a source that reports per frame (the real `local` source does) is
 stopped within a few seconds of a cancellation, a deletion, a lost lease, or the time or
@@ -93,6 +94,11 @@ Separate worker:
     AQUATRACK_WORKER=external uv run uvicorn aquatrack.api.main:app      # API: queues only
     uv run python -m aquatrack.worker                                     # worker: loop
     uv run python -m aquatrack.worker --once                              # one job, then exit
+
+On demand (added 2026-11-28): `AQUATRACK_DISPATCH=local` makes the API start
+`python -m aquatrack.worker --drain` as a separate process when a job is queued, and
+`POST /internal/dispatch/sweep` starts it again when a job is stranded; `cloud_run` does the
+same with a Cloud Run GPU job. See `docs/GPU_DISPATCH.md`.
 
 The worker refuses to start if its configuration is unsafe (`config.validate("worker")`), for
 example a real project with the precomputed fixture.

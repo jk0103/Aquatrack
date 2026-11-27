@@ -186,3 +186,60 @@ def test_the_backend_stores_advice_once_and_removes_it_with_the_video(store, swi
     assert httpx.get(url, headers=User().firestore).status_code == 403
     store.delete_video_data(video)
     assert store.get_advice(video.id, "adv1") is None
+
+
+class CountingLauncher:
+    """FAKE platform: counts requests for a worker and starts nothing."""
+
+    name = "fake"
+
+    def __init__(self):
+        self.starts = 0
+        self._lock = threading.Lock()
+
+    def start(self):
+        with self._lock:
+            self.starts += 1
+        return "execution-fake"
+
+    def running(self):
+        return 0
+
+
+def test_dispatch_through_firestore_starts_one_worker_for_concurrent_requests_and_recovers(
+    store, swimmer, swim_video
+):
+    """The dispatcher's compare-and-set and per-job counting through real Firestore
+    transactions. FAKE launcher and FAKE inference: no worker process, container or GPU."""
+    from aquatrack.api import dispatch
+    from aquatrack.api.store import SYSTEM_COLLECTION
+
+    store.delete_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
+    assert jobs.request_analysis(store, swimmer.video, swimmer.uid).started
+    launcher = CountingLauncher()
+    dispatcher = dispatch.Dispatcher(store, launcher)
+    barrier, actions = threading.Barrier(6), []
+
+    def ask():
+        barrier.wait()
+        actions.append(dispatcher.request("event").action)
+
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert launcher.starts == 1 and actions.count("started") == 1, actions
+    video = store.get_video(swimmer.video)
+    if video.status != "queued":
+        pytest.skip("a local dev API's embedded worker took the job; stop it to run this test")
+    assert video.job["dispatches"] == 1 and video.job["dispatchedAt"] is not None
+    state = store.get_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
+    assert state["starts"] == 1 and state["lastReason"] == "event"
+    assert dispatcher.request("sweep").action == "throttled" and launcher.starts == 1
+    # no client can read the dispatcher's record
+    res = httpx.get(f"{DOCS}/{SYSTEM_COLLECTION}/{dispatch.STATE_DOC}", headers=swimmer.firestore)
+    assert res.status_code == 403
+    # the worker that was asked for arrives, claims under the usual lease and finishes
+    assert jobs.Worker(store, FakeInference(swim_video), "gpu").run_once()
+    done = store.get_video(swimmer.video)
+    assert done.status == "ready" and done.job["dispatches"] == 0
+    store.delete_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)

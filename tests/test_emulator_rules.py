@@ -333,7 +333,7 @@ def test_training_plans_and_sessions_are_owner_read_only(alice, bob):
 
 def test_backend_bookkeeping_is_invisible_and_an_account_being_deleted_accepts_nothing(alice):
     carol = User()  # a disposable account for this test only
-    for collection in ("training_state", "account_deletions"):
+    for collection in ("training_state", "account_deletions", "system"):
         doc = f"{DOCS}/{collection}/{alice.uid}"
         assert (
             httpx.patch(doc, json={"fields": fields(uid=alice.uid)}, headers=ADMIN).status_code

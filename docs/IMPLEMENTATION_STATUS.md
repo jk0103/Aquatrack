@@ -30,6 +30,7 @@ touches Firebase; it is not repeated in each line.
 | Inference | Remote inference service (`remote`) | 5 | A stub that reports "not available" |
 | Jobs | Durable queue, leases, recovery, cancel, timeout, limits | 1, 3 | Tested with fake inference adapters and in the Firestore emulator; never under real load or on a second machine |
 | Jobs | Standalone worker process (`python -m aquatrack.worker`) | 1 (logic), 6 (deployment) | Same code as the embedded worker; not run as a separate deployed service |
+| Jobs | Automatic start of a separate worker and reconciliation (`docs/GPU_DISPATCH.md`) | 1, 3 (logic), 6 (cloud) | Fake launcher and fake inference in unit and emulator tests; run for real on the Mac with a separately started worker process on the CPU. **The Cloud Run launcher has only met a fake HTTP session: no cloud job, container or GPU has run** |
 | Analysis | Pose cleaning, quality grade, stroke cycles | 1, 7 | Compared with manual annotation on 2 real clips (`docs/PHASE2_VALIDATION.md`) |
 | Analysis | Biomechanics metrics with per-metric reliability | 1, 7 | 12 metrics (catch forearm angle added 2026-11-18, point accuracy checked on SWIM-360); freestyle, underwater side view only |
 | Analysis | Other strokes, above-water or oblique footage | 4 | Reported as limited or not measurable |

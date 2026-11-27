@@ -247,6 +247,7 @@ class Preflight:
     files: list[dict[str, Any]] = field(default_factory=list)
     versions: dict[str, str] = field(default_factory=dict)
     providers: list[str] = field(default_factory=list)
+    gpu: dict[str, Any] = field(default_factory=dict)
     onnx: dict[str, Any] = field(default_factory=dict)
     smoke_test: str = "not run"
     error_code: str = ""
@@ -264,6 +265,7 @@ def run_preflight(
     strict: bool,
     load: Callable[[Path, Path, str], Any],
     versions: Callable[[], dict[str, str]] | None = None,
+    gpu: Callable[[], dict[str, Any]] | None = None,
 ) -> Preflight:
     """Everything that must be true before the worker takes a job. `load` builds the real
     estimator (detector + pose model) and is only called once the files have passed; it
@@ -281,6 +283,16 @@ def run_preflight(
             report.files.append(verify_file(models_dir / name, manifest, strict))
         if versions:
             report.versions = versions()
+        if gpu and device.startswith("cuda"):
+            # Before anything is loaded: a missing driver or a CUDA build that does not
+            # match it is named as such, instead of surfacing as a model-loading error.
+            report.gpu = gpu()
+            if not report.gpu.get("available"):
+                raise ModelError(
+                    "gpu_unavailable",
+                    "A GPU was requested but PyTorch cannot use one here "
+                    f"(PyTorch built for CUDA {report.gpu.get('torch_cuda') or 'none'}).",
+                )
         loaded = load(models_dir / detector_weights, models_dir / pose_weights, device)
         report.onnx = check_onnx_io(loaded.pose_session)
         report.providers = check_provider(loaded.pose_session, device)

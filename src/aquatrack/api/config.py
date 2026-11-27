@@ -37,6 +37,25 @@ def worker_mode() -> str:
     return os.environ.get("AQUATRACK_WORKER", "embedded").strip().lower()
 
 
+def dispatch_mode() -> str:
+    """How a worker is started when a job is queued (aquatrack.api.dispatch):
+    off (default: someone runs workers by hand, or the worker is embedded), local (a worker
+    process on this machine; development only), cloud_run (one execution of a Cloud Run job)."""
+    return os.environ.get("AQUATRACK_DISPATCH", "off").strip().lower() or "off"
+
+
+def gpu_job() -> tuple[str, str, str]:
+    """Project, region and name of the Cloud Run job that runs the worker. The project
+    defaults to the Firebase project: the worker and its data live together."""
+    env = os.environ
+    project = env.get("AQUATRACK_GPU_PROJECT", "").strip() or env.get("FIREBASE_PROJECT_ID", "")
+    return (
+        project.strip(),
+        env.get("AQUATRACK_GPU_REGION", "").strip(),
+        env.get("AQUATRACK_GPU_JOB", "").strip(),
+    )
+
+
 def is_real_project() -> bool:
     return environment() in ("staging", "production")
 
@@ -167,6 +186,40 @@ def validate(role: str = "api") -> list[str]:
         )
     if worker_mode() not in ("embedded", "external"):
         problems.append("AQUATRACK_WORKER must be 'embedded' or 'external'.")
+    dispatch = dispatch_mode()
+    if dispatch not in ("off", "local", "cloud_run"):
+        problems.append("AQUATRACK_DISPATCH must be 'off', 'local' or 'cloud_run'.")
+    elif dispatch != "off" and role == "api":
+        if worker_mode() != "external":
+            problems.append(
+                "AQUATRACK_DISPATCH starts separate workers: it needs AQUATRACK_WORKER=external."
+            )
+        if dispatch == "local" and name in ("staging", "production"):
+            problems.append("AQUATRACK_DISPATCH=local is for local development only.")
+        if dispatch == "cloud_run":
+            if name in ("emulator", "test"):
+                problems.append(
+                    "AQUATRACK_DISPATCH=cloud_run starts billed GPU runs: not allowed locally."
+                )
+            if not all(gpu_job()):
+                problems.append(
+                    "AQUATRACK_DISPATCH=cloud_run needs AQUATRACK_GPU_JOB and AQUATRACK_GPU_REGION."
+                )
+            if not (
+                len(env.get("AQUATRACK_DISPATCH_TOKEN", "")) >= 32
+                or (
+                    env.get("AQUATRACK_DISPATCH_OIDC_AUDIENCE")
+                    and env.get("AQUATRACK_DISPATCH_OIDC_EMAIL")
+                )
+            ):
+                problems.append(
+                    "The sweep has no caller it can trust: set AQUATRACK_DISPATCH_TOKEN (32+ "
+                    "characters) or AQUATRACK_DISPATCH_OIDC_AUDIENCE and _EMAIL. Without the "
+                    "sweep a failed worker start is never retried."
+                )
+    token = env.get("AQUATRACK_DISPATCH_TOKEN", "")
+    if token and len(token) < 32:
+        problems.append("AQUATRACK_DISPATCH_TOKEN must be at least 32 characters.")
     provider = env.get("AQUATRACK_LLM_PROVIDER", "").strip().lower()
     if provider not in ("", "none", "off", "openai"):
         problems.append("AQUATRACK_LLM_PROVIDER must be empty or 'openai'.")

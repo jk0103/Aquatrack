@@ -293,14 +293,39 @@ def test_a_verified_local_run_records_which_files_and_versions_produced_the_pose
     monkeypatch.setattr(
         src, "_library_versions", lambda: {"ultralytics": "8.4.210", "onnxruntime-gpu": "1.22.0"}
     )
+    # FAKE GPU report: this Mac has no CUDA device
+    gpu = {"available": True, "torch_cuda": "13.0", "cudnn": "9", "name": "FAKE L4"}
+    monkeypatch.setattr(src, "_gpu_info", lambda: gpu)
     ticks = []
     raw = src.get_raw_pose(
         swim_video, video_identity(swim_video), "v", progress=lambda d, t: ticks.append((d, t))
     )
+    assert src.preflight().gpu["name"] == "FAKE L4"
     assert src.device == "cuda" and seen == {"source": "local", "produced_by": "worker"}
     assert raw.meta.detector.sha256 == manifest.sha256_of(tmp_path / "yolo11m.pt")
     assert raw.meta.detector.version == "ultralytics 8.4.210"
     assert raw.meta.pose.version == "onnxruntime 1.22.0 on cuda" and ticks == [(1, 250)]
+
+
+def test_a_gpu_that_pytorch_cannot_use_is_named_before_any_model_is_loaded(monkeypatch, tmp_path):
+    """FAKE GPU report (what a driver or CUDA mismatch looks like); nothing is loaded."""
+    monkeypatch.setattr(rtmw_backend, "MODELS_DIR", install(tmp_path))
+    monkeypatch.setenv("AQUATRACK_MODELS_STRICT", "1")
+    src = LocalModelPoseSource(ModelConfig(), device="cuda")
+    monkeypatch.setattr(src, "_build", lambda *a: pytest.fail("must not load the models"))
+    monkeypatch.setattr(src, "_library_versions", lambda: {"torch": "2.14.0"})
+    monkeypatch.setattr(src, "_gpu_info", lambda: {"available": False, "torch_cuda": "13.0"})
+    report = src.preflight()
+    assert not report.ok and report.error_code == "gpu_unavailable"
+    assert "CUDA 13.0" in report.error and report.versions == {"torch": "2.14.0"}
+    # the CPU path (this Mac, and the image's build-time check) never asks about a GPU
+    cpu = LocalModelPoseSource(ModelConfig(), device="cpu")
+    monkeypatch.setattr(cpu, "_gpu_info", lambda: pytest.fail("must not be asked on cpu"))
+    loaded = FakeLoaded(FakeSession())
+    loaded.estimator = object()
+    monkeypatch.setattr(cpu, "_build", lambda *a: loaded)
+    report = cpu.preflight()
+    assert report.ok and report.gpu == {}
 
 
 def test_known_model_sources_are_public_publisher_urls_never_a_drive_or_colab():

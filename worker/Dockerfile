@@ -58,7 +58,9 @@ COPY scripts ./scripts
 # The locked application dependencies plus the pose extra (ultralytics 8.4.210, the version
 # that produced the reference pose; PyTorch with its CUDA 13 libraries), then the GPU build
 # of ONNX Runtime in place of the CPU one (the two cannot be installed together).
-RUN uv sync --locked --no-dev --extra pose \
+# The `llm` extra is the OpenAI SDK: the hybrid advice call is made by the worker, after the
+# job is finished. No key is in the image; it arrives as a secret in the job's environment.
+RUN uv sync --locked --no-dev --extra pose --extra llm \
     && uv pip uninstall onnxruntime \
     && uv pip install "onnxruntime-gpu>=1.30,<1.31"
 COPY --from=export /models /models
@@ -74,6 +76,8 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # Fails the build if the files, manifest or pose model contract are wrong. The GPU itself
 # can only be checked where there is one: the same check runs again when the worker starts.
 RUN AQUATRACK_POSE_DEVICE=cpu AQUATRACK_ENV=test python -m aquatrack.worker --check
-# Work through whatever is queued, then exit, so nothing idles on a billed GPU.
+# Work through whatever is queued, then exit, so nothing idles on a billed GPU. The queue
+# must have stayed empty for 20 s first: a video queued as the last one finished is taken by
+# this worker instead of paying for another start (docs/GPU_DISPATCH.md).
 ENTRYPOINT ["python", "-m", "aquatrack.worker"]
-CMD ["--drain"]
+CMD ["--drain", "--linger", "20"]

@@ -109,6 +109,26 @@
         "dev"
       ],
       "port": 3000
+    },
+    {
+      "name": "backend-dispatch-local",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "AQUATRACK_WORKER=external",
+        "AQUATRACK_DISPATCH=local",
+        "AQUATRACK_DISPATCH_TOKEN=local-development-only-sweep-token-000000",
+        "AQUATRACK_ADVICE_PROVIDER=off",
+        "AQUATRACK_MAX_ATTEMPTS=10",
+        "uv",
+        "run",
+        "uvicorn",
+        "aquatrack.api.main:app",
+        "--env-file",
+        ".env",
+        "--port",
+        "8011"
+      ],
+      "port": 8011
     }
   ]
 }

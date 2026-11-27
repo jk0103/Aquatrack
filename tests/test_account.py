@@ -307,6 +307,7 @@ def test_health_says_alive_and_readiness_reports_counts_only(client, store, monk
         "access": "open",
         "demo": False,
         "worker": "embedded",
+        "dispatch": "off",
         "queue": {"queued": 1, "analyzing": 0},
     }
     configured(monkeypatch, **EMULATORS, GOOGLE_APPLICATION_CREDENTIALS="/keys/prod.json")

@@ -141,5 +141,9 @@ service cloud.firestore {
     match /account_deletions/{uid} {
       allow read, write: if false;
     }
+    // The dispatcher's record of when it last asked for an analysis worker.
+    match /system/{doc} {
+      allow read, write: if false;
+    }
   }
 }

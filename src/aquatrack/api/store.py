@@ -236,8 +236,13 @@ def _frames_document(
     return {**document, "frames": frames, "uid": video.uid}
 
 
+# Backend-only bookkeeping (no document belongs to a swimmer, no client can read it): the
+# dispatcher's record of when it last asked for a worker (aquatrack.api.dispatch).
+SYSTEM_COLLECTION = "system"
+
+
 def _training(collection: str) -> str:
-    if collection not in TRAINING_COLLECTIONS:
+    if collection not in TRAINING_COLLECTIONS and collection != SYSTEM_COLLECTION:
         raise ValueError(f"not a training collection: {collection}")
     return collection
 
@@ -254,7 +259,9 @@ class MemoryStore:
         self.feedback: dict[tuple[str, str], dict[str, Any]] = {}
         self.advice: dict[tuple[str, str], dict[str, Any]] = {}
         self.frames: dict[tuple[str, str], dict[str, Any]] = {}
-        self.docs: dict[str, dict[str, dict[str, Any]]] = {c: {} for c in TRAINING_COLLECTIONS}
+        self.docs: dict[str, dict[str, dict[str, Any]]] = {
+            c: {} for c in (*TRAINING_COLLECTIONS, SYSTEM_COLLECTION)
+        }
         self._lock = threading.Lock()
 
     def get_video(self, video_id: str) -> VideoRecord | None:

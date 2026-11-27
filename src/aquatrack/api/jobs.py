@@ -61,6 +61,12 @@ JOB_TIMEOUT_S = int(os.environ.get("AQUATRACK_JOB_TIMEOUT_S", "3600"))
 # How many times a job may be recovered from a dead worker before it is failed.
 MAX_INTERRUPTIONS = 2
 # Jobs one swimmer may have queued or running at once.
+# Starting a worker for a job (aquatrack.api.dispatch). A job that still has no worker after
+# this many requests for one is failed instead of waiting for ever; the wait before each new
+# request doubles from DISPATCH_WAIT_S up to DISPATCH_MAX_WAIT_S.
+MAX_DISPATCHES = int(os.environ.get("AQUATRACK_MAX_DISPATCHES", "4"))
+DISPATCH_WAIT_S = float(os.environ.get("AQUATRACK_DISPATCH_WAIT_S", "150"))
+DISPATCH_MAX_WAIT_S = float(os.environ.get("AQUATRACK_DISPATCH_MAX_WAIT_S", "900"))
 MAX_ACTIVE_JOBS = int(os.environ.get("AQUATRACK_MAX_ACTIVE_JOBS", "2"))
 # How often a running inference reports progress and looks for a reason to stop.
 PROGRESS_EVERY_S = float(os.environ.get("AQUATRACK_PROGRESS_EVERY_S", "5"))
@@ -171,6 +177,8 @@ def request_analysis(
             "cancelRequested": False,
             "progress": None,
             "queuedAt": now,
+            "dispatches": 0,
+            "dispatchedAt": None,
             "startedAt": None,
             "finishedAt": None,
             "poseSource": None,
@@ -269,12 +277,82 @@ def claim(
             "heartbeatAt": now,
             "startedAt": now,
             "progress": {"stage": "starting", "at": now},
+            # A worker came: the count of requests for one starts again, so a later crash
+            # is bounded by `interruptions` and asks for a new worker at once.
+            "dispatches": 0,
+            "dispatchedAt": None,
         }
         return {"status": Status.ANALYZING.value, "job": job}, True
 
     if not store.transact(video_id, decide):
         return None
     return store.get_video(video_id)
+
+
+def needs_worker(video: VideoRecord, now: datetime) -> bool:
+    """Whether this job is waiting for a worker that nobody is known to be providing:
+    queued, or running under a lease that ran out (its worker died)."""
+    if video.status == Status.QUEUED:
+        return True
+    return video.status == Status.ANALYZING and _lease_expired(video.job, now)
+
+
+def dispatch_wait_s(dispatches: int) -> float:
+    """How long to give the worker asked for by request number `dispatches` before asking
+    again: DISPATCH_WAIT_S, doubling, capped."""
+    return min(DISPATCH_WAIT_S * 2 ** max(dispatches - 1, 0), DISPATCH_MAX_WAIT_S)
+
+
+def dispatch_due(video: VideoRecord, now: datetime) -> bool:
+    """Whether a worker may be asked for now: never asked, or the last one had its time."""
+    count = int(video.job.get("dispatches", 0) or 0)
+    if count == 0:
+        return True
+    return _age_seconds(video.job.get("dispatchedAt"), now) >= dispatch_wait_s(count)
+
+
+def mark_dispatched(store: Store, video_id: str, now: datetime | None = None) -> bool:
+    """Record, atomically, that a worker is being asked for on behalf of this job. False if
+    the job no longer needs one, was asked for too recently, or has used up its requests:
+    two dispatchers looking at the same job can therefore not both count it."""
+    now = now or _now()
+
+    def decide(video: VideoRecord | None):
+        if video is None or not needs_worker(video, now) or not dispatch_due(video, now):
+            return None, False
+        count = int(video.job.get("dispatches", 0) or 0)
+        if count >= MAX_DISPATCHES:
+            return None, False
+        return {"job": video.job | {"dispatches": count + 1, "dispatchedAt": now}}, True
+
+    return bool(store.transact(video_id, decide))
+
+
+def fail_unserved(store: Store, video_id: str, now: datetime | None = None) -> bool:
+    """Fail a job for which a worker was asked MAX_DISPATCHES times and none ever took it,
+    once the last one has had its time. Without this a job whose worker cannot start (a
+    broken image, no GPU quota, a wrong setting) would stay queued for ever and every sweep
+    would start another worker. The swimmer may ask again within the usual attempts."""
+    now = now or _now()
+
+    def decide(video: VideoRecord | None):
+        if video is None or not needs_worker(video, now) or not dispatch_due(video, now):
+            return None, False
+        if int(video.job.get("dispatches", 0) or 0) < MAX_DISPATCHES:
+            return None, False
+        attempts = int(video.job.get("attempts", 1) or 1)
+        job = _closed(video.job, now) | {
+            "progress": None,
+            "errorCode": "no_worker",
+            "errorMessage": "The analysis service could not be started. Please try again later.",
+            "retryable": attempts < MAX_ATTEMPTS,
+        }
+        return {"status": Status.FAILED.value, "job": job}, True
+
+    done = bool(store.transact(video_id, decide))
+    if done:
+        log.warning("analysis failed video=%s code=no_worker", video_id)
+    return done
 
 
 def _closed(job: dict, now: datetime) -> dict:
@@ -1067,6 +1145,10 @@ def delete_video(store: Store, video_id: str, uid: str) -> dict:
     return {"deleted": True, "already_deleted": False}
 
 
+# A draining worker that cannot read the queue this many times in a row exits with an error.
+MAX_QUEUE_ERRORS = 4
+
+
 class Worker:
     """Takes jobs from the queue one at a time. `run_forever` is the loop of a worker
     process; `run_once` handles at most one job and says whether there was one."""
@@ -1077,6 +1159,7 @@ class Worker:
         self.worker_id = worker_id or f"worker-{uuid.uuid4().hex[:8]}"
         self._wake = threading.Event()
         self._stop = threading.Event()
+        self.failed = False
 
     def run_once(self) -> bool:
         video = claim_next(self.store, self.worker_id)
@@ -1086,27 +1169,50 @@ class Worker:
         return True
 
     def run_forever(
-        self, poll_s: float = 5.0, drain: bool = False, max_jobs: int | None = None
+        self,
+        poll_s: float = 5.0,
+        drain: bool = False,
+        max_jobs: int | None = None,
+        linger_s: float = 0.0,
     ) -> int:
-        """Take jobs until stopped. `drain`: stop as soon as the queue is empty (for a
-        worker that is started per batch and must not sit idle on a billed GPU).
-        `max_jobs`: stop after that many. Returns how many jobs were handled."""
+        """Take jobs until stopped. `drain`: stop once the queue is empty (for a worker that
+        is started per batch and must not sit idle on a billed GPU). `linger_s`: with
+        `drain`, the queue must stay empty this long first, so a video queued just as the
+        last one finished is taken by this worker instead of costing a new start.
+        `max_jobs`: stop after that many. Returns how many jobs were handled.
+
+        The queue being unreachable does not kill the worker: it tries again, waiting longer
+        each time. A draining worker gives up after MAX_QUEUE_ERRORS failures in a row and
+        sets `self.failed`, so its process ends with an error instead of idling."""
         log.info("worker %s started (pose source: %s)", self.worker_id, self.source.name)
-        handled = 0
+        handled = errors = 0
+        idle_since: float | None = None
+        self.failed = False
         while not self._stop.is_set():
+            wait_s = poll_s
             try:
-                if self.run_once():
+                took = self.run_once()
+                errors = 0
+                if took:
                     handled += 1
+                    idle_since = None
                     if max_jobs is not None and handled >= max_jobs:
                         break
                     continue  # look for the next job straight away
                 if drain:
+                    idle_since = time.monotonic() if idle_since is None else idle_since
+                    left = linger_s - (time.monotonic() - idle_since)
+                    if left <= 0:
+                        break
+                    wait_s = min(poll_s, left)
+            except Exception:
+                errors += 1
+                log.exception("worker loop error (%s in a row)", errors)
+                if drain and errors >= MAX_QUEUE_ERRORS:
+                    self.failed = True
                     break
-            except Exception:  # the queue being unreachable must not kill the worker
-                log.exception("worker loop error")
-                if drain:
-                    break
-            self._wake.wait(poll_s)
+                wait_s = min(poll_s * 2 ** (errors - 1), 60.0)
+            self._wake.wait(wait_s)
             self._wake.clear()
         log.info("worker %s stopped after %s job(s)", self.worker_id, handled)
         return handled
@@ -1123,11 +1229,20 @@ class JobRunner:
     """The API's handle on the queue. With `embedded=True` (development) a worker thread
     runs inside the API process and is woken when a job is queued; because it reads the
     same durable queue, jobs left over from before a restart are picked up again. With
-    `embedded=False` the API only queues and `python -m aquatrack.worker` does the work."""
+    `embedded=False` the API only queues and `python -m aquatrack.worker` does the work: it
+    holds no pose source, and `dispatcher` (aquatrack.api.dispatch), when given, asks the
+    platform for a worker as soon as a job is queued."""
 
-    def __init__(self, store: Store, source: PoseSource, embedded: bool = True):
+    def __init__(
+        self,
+        store: Store,
+        source: PoseSource | None,
+        embedded: bool = True,
+        dispatcher: Any = None,
+    ):
         self.store = store
         self.source = source
+        self.dispatcher = dispatcher
         self.worker = Worker(store, source, f"api-{uuid.uuid4().hex[:8]}") if embedded else None
         self._thread: threading.Thread | None = None
         if self.worker:
@@ -1139,6 +1254,10 @@ class JobRunner:
     def submit(self, video_id: str) -> None:
         if self.worker:
             self.worker.wake()
+        elif self.dispatcher is not None:
+            # Never raises and never fails the request: a start that did not happen is
+            # repeated by the sweep, and the job is already safely queued.
+            self.dispatcher.request("queued")
 
     def shutdown(self) -> None:
         if self.worker:
