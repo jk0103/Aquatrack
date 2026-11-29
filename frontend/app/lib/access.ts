@@ -1,4 +1,5 @@
-// Restricted deployments (the school demonstration): only accounts the backend was told to
+// Restricted deployments (the school demonstration, and controlled testing of the real
+// service): only accounts the backend was told to
 // allow may use the app. These flags only shape the interface; the backend and the
 // security rules do the enforcing.
 
@@ -11,8 +12,14 @@ export const DEMO = process.env.NEXT_PUBLIC_AQUATRACK_DEMO === "1";
 
 const ACCESS_CLAIM = "aquatrack_demo"; // the claim firebase/restricted/*.rules require
 
-export const ACCESS_DENIED =
-  "This account isn't authorized for this AquaTrack demonstration.";
+// What a restricted deployment says about itself. The school demonstration keeps its own
+// words; anywhere else it is AquaTrack in testing, open to invited accounts.
+export const ACCESS_DENIED = DEMO
+  ? "This account isn't authorized for this AquaTrack demonstration."
+  : "This account hasn't been invited to AquaTrack testing.";
+export const INVITED_ONLY = DEMO
+  ? "This demonstration is open to invited accounts only."
+  : "AquaTrack is in testing and open to invited accounts only.";
 
 // Asks the backend whether the signed-in account may use this deployment.
 // "unknown": the backend couldn't be reached, so nothing was decided.

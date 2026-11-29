@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 
-import { ACCESS_DENIED, checkAccess, RESTRICTED } from "@/app/lib/access";
+import { ACCESS_DENIED, checkAccess, INVITED_ONLY, RESTRICTED } from "@/app/lib/access";
 import { FormError, PasswordField, SubmitButton, TextField } from "@/app/components/fields";
 import { auth, describeFirebaseError } from "@/app/lib/firebase";
 import { useFormSubmit } from "@/app/lib/useFormSubmit";
@@ -52,7 +52,7 @@ export default function LoginPage() {
 
       {RESTRICTED ? (
         <p className="mt-8 text-center text-sm text-slate-600">
-          This demonstration is open to invited accounts only. Sign-up is closed.
+          {INVITED_ONLY} Sign-up is closed.
         </p>
       ) : (
         <p className="mt-8 text-center text-sm text-slate-600">
