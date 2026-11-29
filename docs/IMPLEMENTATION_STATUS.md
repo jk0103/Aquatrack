@@ -125,6 +125,13 @@ service account for the worker), production checks for the two projects, and the
 set-up script `worker/phase9c.sh`. **Nothing of it exists in the cloud and none of it is
 verified against real Vercel or Google endpoints** (`docs/PHASE_9C_INTEGRATION.md`).
 
+9D (same day): Google refused the L4 quota. The worker's execution target is explicit
+(`AQUATRACK_POSE_DEVICE`), and **one real execution on a Cloud Run CPU job ran YOLO11m and
+RTMW-x on the public reference clip: 328 frames, 228 s, within tolerance of the saved
+reference** (`docs/PHASE_9D_CPU.md`, section 5). Verified with real data on that one clip
+only. The production worker job, the Firebase connection and the API are still not created
+or deployed.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

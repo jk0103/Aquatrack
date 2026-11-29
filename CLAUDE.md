@@ -116,8 +116,11 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   fixture: it is never real inference and must never be described as such. Real inference
   (`AQUATRACK_POSE_SOURCE=local`) first ran on 2026-11-27/28 on the development Mac (CPU;
   `docs/INFERENCE_WORKER.md`, section 10): the reference clip agreed with the saved reference
-  pose, and a new file went through the web app end to end. Not yet run: the GPU test (9B),
-  the worker container image, and a new side-view clip of a different swimmer. Say which of
+  pose, and a new file went through the web app end to end. On 2026-11-29 the worker image ran the same clip on a Cloud Run CPU job
+  (4 vCPU, no GPU; one execution, within tolerance of the reference; `docs/PHASE_9D_CPU.md`):
+  Google refused the L4 quota, so the cloud target is a CPU job for now
+  (`AQUATRACK_POSE_DEVICE=cpu`, always explicit, never a fallback). Not yet run: any GPU
+  (9B), the production worker against Firebase, and a new side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
   invited accounts, analysing only the approved public video from saved pose data.
