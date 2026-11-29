@@ -154,6 +154,13 @@ with fakes and on the emulator, not yet seen on the real deployment). Fixed in c
 the deployed worker image: advice left behind for a video deleted during the model call.
 The old GPU image was kept because the 9D acceptance job still names it.
 
+9G (2026-11-30): late writes for a deleted video are removed at every step after "ready"
+(local and emulator tests with fakes); the worker image was rebuilt from `81aee52` and the
+CPU job runs it by digest. One more real analysis online (a new file, the same swimmer):
+the waiting note, the advice and its frames appeared on the open page without a reload
+(`docs/PHASE_9G_VALIDATION.md`). Fit for controlled testing by a few invited accounts; not
+validated on other swimmers and not a public launch.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,
