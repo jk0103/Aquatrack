@@ -19,7 +19,8 @@
 #
 # Steps: check accounts firebase-access secret job job-access federation scheduler
 #        print-env status pause resume
-# `job` needs GPU quota in the region and creates nothing that runs by itself. `scheduler`
+# `job` creates the worker job for TARGET (cpu by default, or gpu, which needs L4 quota) and
+# nothing that runs by itself. `scheduler`
 # is what makes the system live: every two minutes it asks the API whether a worker is
 # needed. `pause` stops that again.
 set -euo pipefail
@@ -30,13 +31,21 @@ set -euo pipefail
 case "${FIREBASE_PROJECT}" in aquatrack-demo-*) echo "the school demonstration's project is never used here"; exit 2 ;; esac
 
 REGION="us-central1"                    # where the L4 quota was requested
-JOB="aquatrack-worker"
+# The worker's execution target: the same image and code on a CPU job (the default: no GPU
+# quota is needed) or on a GPU job. Each has its own job name, so switching the product from
+# one to the other is one setting on the API (AQUATRACK_WORKER_JOB) and nothing else.
+TARGET="${TARGET:-cpu}"
+GPU_FLAGS="--gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy"
+case "${TARGET}" in
+  cpu) JOB="aquatrack-worker-cpu"; DEVICE="cpu";  RESOURCES="";             TASK_TIMEOUT="60m" ;;
+  gpu) JOB="aquatrack-worker-gpu"; DEVICE="cuda"; RESOURCES="${GPU_FLAGS}"; TASK_TIMEOUT="45m" ;;
+  *) echo "TARGET must be cpu or gpu"; exit 2 ;;
+esac
 SECRET="openai-api-key"
 SWEEP="aquatrack-sweep"
 POOL="vercel"                           # the names Vercel's Google Cloud guide uses
 PROVIDER="vercel"
 APP_ENV="${APP_ENV:-production}"        # AQUATRACK_ENV of the worker
-TASK_TIMEOUT="45m"
 
 WORKER_SA="aquatrack-worker@${GPU_PROJECT}.iam.gserviceaccount.com"
 API_SA="aquatrack-api@${GPU_PROJECT}.iam.gserviceaccount.com"
@@ -87,15 +96,17 @@ case "${1:-}" in
     echo "  read -rs KEY && printf %s \"\$KEY\" | gcloud --project ${GPU_PROJECT} secrets versions add ${SECRET} --data-file=- && unset KEY"
     ;;
 
-  job)     # the production worker job. Needs L4 quota. Creating it starts nothing.
+  job)     # the production worker job for TARGET (cpu by default; gpu needs L4 quota).
+           # Creating it starts nothing.
     need IMAGE FIREBASE_BUCKET
     case "${IMAGE}" in *@sha256:*) ;; *) echo "IMAGE must name the image by digest (…@sha256:…), not by tag"; exit 2 ;; esac
+    # shellcheck disable=SC2086  # RESOURCES is a list of flags, or nothing for the CPU
     g run jobs create "${JOB}" --region "${REGION}" --image "${IMAGE}" \
       --service-account "${WORKER_SA}" \
-      --gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy \
+      ${RESOURCES} \
       --cpu 4 --memory 16Gi \
       --tasks 1 --parallelism 1 --max-retries 0 --task-timeout "${TASK_TIMEOUT}" \
-      --set-env-vars "AQUATRACK_ENV=${APP_ENV},AQUATRACK_ALLOW_PRODUCTION_FIREBASE=1,FIREBASE_PROJECT_ID=${FIREBASE_PROJECT},FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET},AQUATRACK_ADVICE_PROVIDER=openai" \
+      --set-env-vars "AQUATRACK_POSE_DEVICE=${DEVICE},AQUATRACK_ENV=${APP_ENV},AQUATRACK_ALLOW_PRODUCTION_FIREBASE=1,FIREBASE_PROJECT_ID=${FIREBASE_PROJECT},FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET},AQUATRACK_ADVICE_PROVIDER=openai" \
       --set-secrets "OPENAI_API_KEY=${SECRET}:latest"
     ;;
 
@@ -140,9 +151,9 @@ AQUATRACK_WORKER=external
 FIREBASE_PROJECT_ID=${FIREBASE_PROJECT}
 FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET}
 AQUATRACK_DISPATCH=cloud_run
-AQUATRACK_GPU_PROJECT=${GPU_PROJECT}
-AQUATRACK_GPU_REGION=${REGION}
-AQUATRACK_GPU_JOB=${JOB}
+AQUATRACK_WORKER_PROJECT=${GPU_PROJECT}
+AQUATRACK_WORKER_REGION=${REGION}
+AQUATRACK_WORKER_JOB=${JOB}
 AQUATRACK_DISPATCH_OIDC_AUDIENCE=${API_URL%/}
 AQUATRACK_DISPATCH_OIDC_EMAIL=${SCHEDULER_SA}
 AQUATRACK_GCP_AUTH=vercel_oidc

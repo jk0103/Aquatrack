@@ -94,7 +94,8 @@ the next run is the retry.
 
 ## 3. Configuration checks added (`api/config.py`, `api/gcp.py`)
 
-In production: `AQUATRACK_GPU_PROJECT` must be set (the job is never assumed to be in the
+In production: `AQUATRACK_WORKER_PROJECT` (earlier name: `AQUATRACK_GPU_PROJECT`) must be
+set (the job is never assumed to be in the
 Firebase project); `FIREBASE_STORAGE_BUCKET` must be set (no guessed bucket name); a key file
 is refused; the federation settings must be complete, the project number numeric, the
 service account an address; a key file together with the federation is refused. The
@@ -130,6 +131,15 @@ that covers both projects.
 Costs this adds: none while idle except the image already stored; Secret Manager and
 Scheduler within their free allowances; each analysed video as estimated in
 `GPU_DISPATCH.md`, section 7 (unmeasured).
+
+## 4a. The execution target is a CPU job for now (2026-11-29, `docs/PHASE_9D_CPU.md`)
+
+Google refused the L4 quota request. The worker job is therefore created with `TARGET=cpu`
+(the script's default): job `aquatrack-worker-cpu`, 4 vCPU, 16 GiB, no GPU, 60 minutes, the
+same image with `AQUATRACK_POSE_DEVICE=cpu`. A GPU job is `TARGET=gpu` (`aquatrack-worker-gpu`)
+when quota exists; switching the product is `AQUATRACK_WORKER_JOB` on the API and nothing
+else. Everything in this document about identities, grants and the sweep is the same for
+both. Section 5 below describes the GPU job only.
 
 ## 5. What the GPU quota blocks, and what it does not
 

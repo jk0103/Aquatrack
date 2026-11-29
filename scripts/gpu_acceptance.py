@@ -31,6 +31,18 @@ image, PyTorch cannot use the GPU, ONNX Runtime has no CUDA provider, or a first
 on the GPU failed): found before any model is loaded, and never answered by running on the
 CPU.
 
+The same test has two targets, always named and never guessed (`--target`, or
+AQUATRACK_ACCEPTANCE_TARGET in the job's environment; default gpu):
+
+  gpu   the worker must be configured for a GPU (AQUATRACK_POSE_DEVICE=cuda) and must
+        really use it. Everything above applies. A run on the CPU is never a pass.
+  cpu   the worker must be configured for the CPU (AQUATRACK_POSE_DEVICE=cpu). No GPU or
+        CUDA is asked for or needed; the pose model must be on ONNX Runtime's CPU provider.
+        The models, the frames, the output and the comparison are the same.
+
+A worker configured for the other device than the target is exit 8, before any model is
+loaded: a CPU run cannot pass as the GPU test, nor the reverse.
+
 The GPU runtime is read from the machine itself, not assumed from documentation:
 `gpu_runtime` in the report has the NVIDIA driver version, the GPU's name and memory, the
 CUDA and cuDNN versions PyTorch was built with, whether PyTorch can use the GPU, ONNX
@@ -44,6 +56,7 @@ this process began, to be set against the execution's own creation time
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -252,6 +265,15 @@ def run(args, source=None, runtime=None) -> tuple[int, dict]:
 
     check_runtime = source is None or runtime is not None
     source = source or LocalModelPoseSource(ModelConfig.from_env())
+    target = args.target
+    report["target"] = {"asked": target, "configured_device": source.device}
+    on_gpu = source.device.startswith("cuda")
+    if (target == "gpu") != on_gpu:
+        report["error"] = (
+            f"this is the {target.upper()} test, but the worker is configured for "
+            f"{source.device} (AQUATRACK_POSE_DEVICE)"
+        )
+        return 8, report
     if check_runtime and source.device.startswith("cuda"):
         report["gpu_runtime"] = (runtime or gpu_runtime)()
         problem = runtime_problem(report["gpu_runtime"])
@@ -267,6 +289,9 @@ def run(args, source=None, runtime=None) -> tuple[int, dict]:
     if source.device.startswith("cuda") and "CUDAExecutionProvider" not in check.providers:
         report["error"] = "a GPU was requested and is not in use"
         return 5, report
+    if target == "cpu" and check.providers[:1] != ["CPUExecutionProvider"]:
+        report["error"] = "the CPU was requested and the pose model is not on the CPU provider"
+        return 8, report
 
     problem = check_video_limits(video)
     if problem is not None:
@@ -352,6 +377,12 @@ def main(argv: list[str] | None = None, source=None, runtime=None) -> int:
     parser.add_argument("--video-sha256", default="", help="the SHA-256 the video must have")
     parser.add_argument("--reference", type=Path, help="the saved RawPose of the same video")
     parser.add_argument("--out-dir", type=Path, default=Path("acceptance-out"))
+    parser.add_argument(
+        "--target",
+        choices=("gpu", "cpu"),
+        default=os.environ.get("AQUATRACK_ACCEPTANCE_TARGET", "gpu").strip().lower() or "gpu",
+        help="which test this is; the worker must be configured for the same device",
+    )
     args = parser.parse_args(argv)
     if args.video_url and not args.video_sha256:
         parser.error("--video-url needs --video-sha256")

@@ -44,17 +44,36 @@ def dispatch_mode() -> str:
     return os.environ.get("AQUATRACK_DISPATCH", "off").strip().lower() or "off"
 
 
-def gpu_job() -> tuple[str, str, str]:
-    """Project, region and name of the Cloud Run job that runs the worker. In production the
-    job is in its own Google Cloud project and AQUATRACK_GPU_PROJECT must name it
-    (validate()); elsewhere it defaults to the Firebase project."""
+def worker_job() -> tuple[str, str, str]:
+    """Project, region and name of the Cloud Run job that runs the worker. Which job that is
+    decides the execution target (a CPU job or a GPU job running the same image); the API
+    neither knows nor cares. In production the project must be named (validate());
+    elsewhere it defaults to the Firebase project. The AQUATRACK_GPU_* names are the
+    earlier spelling of the same settings and are still read."""
     env = os.environ
-    project = env.get("AQUATRACK_GPU_PROJECT", "").strip() or env.get("FIREBASE_PROJECT_ID", "")
+
+    def setting(name: str) -> str:
+        return (
+            env.get(f"AQUATRACK_WORKER_{name}", "").strip()
+            or env.get(f"AQUATRACK_GPU_{name}", "").strip()
+        )
+
     return (
-        project.strip(),
-        env.get("AQUATRACK_GPU_REGION", "").strip(),
-        env.get("AQUATRACK_GPU_JOB", "").strip(),
+        setting("PROJECT") or env.get("FIREBASE_PROJECT_ID", "").strip(),
+        setting("REGION"),
+        setting("JOB"),
     )
+
+
+def worker_project_named() -> bool:
+    env = os.environ
+    return bool(
+        env.get("AQUATRACK_WORKER_PROJECT", "").strip()
+        or env.get("AQUATRACK_GPU_PROJECT", "").strip()
+    )
+
+
+gpu_job = worker_job  # the earlier name
 
 
 def is_real_project() -> bool:
@@ -221,14 +240,16 @@ def validate(role: str = "api") -> list[str]:
                 problems.append(
                     "AQUATRACK_DISPATCH=cloud_run starts billed GPU runs: not allowed locally."
                 )
-            if not all(gpu_job()):
+            if not all(worker_job()):
                 problems.append(
-                    "AQUATRACK_DISPATCH=cloud_run needs AQUATRACK_GPU_JOB and AQUATRACK_GPU_REGION."
+                    "AQUATRACK_DISPATCH=cloud_run needs AQUATRACK_WORKER_JOB and "
+                    "AQUATRACK_WORKER_REGION (earlier: AQUATRACK_GPU_JOB, AQUATRACK_GPU_REGION)."
                 )
-            if name == "production" and not env.get("AQUATRACK_GPU_PROJECT", "").strip():
+            if name == "production" and not worker_project_named():
                 problems.append(
-                    "AQUATRACK_GPU_PROJECT must name the Google Cloud project of the GPU job: "
-                    "in production it is not assumed to be the Firebase project."
+                    "AQUATRACK_WORKER_PROJECT (earlier: AQUATRACK_GPU_PROJECT) must name the "
+                    "Google Cloud project of the worker job: in production it is not assumed "
+                    "to be the Firebase project."
                 )
             if not (
                 len(env.get("AQUATRACK_DISPATCH_TOKEN", "")) >= 32

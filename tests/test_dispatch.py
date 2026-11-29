@@ -571,6 +571,9 @@ NAMES = [
     "FIRESTORE_EMULATOR_HOST",
     "STORAGE_EMULATOR_HOST",
     "GOOGLE_APPLICATION_CREDENTIALS",
+    "AQUATRACK_WORKER_PROJECT",
+    "AQUATRACK_WORKER_REGION",
+    "AQUATRACK_WORKER_JOB",
     "AQUATRACK_DISPATCH_OIDC_AUDIENCE",
     "AQUATRACK_DISPATCH_OIDC_EMAIL",
     "AQUATRACK_ACCESS",
@@ -602,7 +605,21 @@ def test_dispatch_settings_are_checked(monkeypatch):
 
     assert "AQUATRACK_GPU_JOB" in complaint(AQUATRACK_GPU_JOB=None)
     # production never assumes the GPU job sits in the Firebase project, or guesses a bucket
-    assert "AQUATRACK_GPU_PROJECT must name" in complaint(AQUATRACK_GPU_PROJECT=None)
+    assert "must name the Google Cloud project of the worker job" in complaint(
+        AQUATRACK_GPU_PROJECT=None
+    )
+    # the neutral names say the same thing: the job may be a CPU job or a GPU job
+    neutral = {
+        "AQUATRACK_GPU_PROJECT": None,
+        "AQUATRACK_GPU_REGION": None,
+        "AQUATRACK_GPU_JOB": None,
+        "AQUATRACK_WORKER_PROJECT": "aquatrack-gpu",
+        "AQUATRACK_WORKER_REGION": "us-central1",
+        "AQUATRACK_WORKER_JOB": "aquatrack-worker-cpu",
+    }
+    assert complaint(**neutral) == ""
+    assert config.worker_job() == ("aquatrack-gpu", "us-central1", "aquatrack-worker-cpu")
+    assert dispatch.launcher_from_env().path.endswith("/jobs/aquatrack-worker-cpu")
     assert "FIREBASE_STORAGE_BUCKET must name" in complaint(FIREBASE_STORAGE_BUCKET=None)
     assert "no service-account key" in complaint(GOOGLE_APPLICATION_CREDENTIALS="/keys/k.json")
     assert "no caller it can trust" in complaint(AQUATRACK_DISPATCH_TOKEN=None)

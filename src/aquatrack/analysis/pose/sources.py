@@ -147,8 +147,23 @@ class PrecomputedPoseSource:
 
 
 def pose_device() -> str:
-    """AQUATRACK_POSE_DEVICE = cpu (default) | cuda | mps."""
-    return os.environ.get("AQUATRACK_POSE_DEVICE", "cpu").strip().lower() or "cpu"
+    """AQUATRACK_POSE_DEVICE = cpu (default) | cuda | cuda:N | mps: where both models run.
+
+    This is the worker's execution target and it is always explicit: the same image runs on
+    a GPU job with `cuda` and on a CPU job with `cpu`, and neither ever turns into the other
+    by itself. A `cuda` worker that finds no usable GPU stops (`gpu_unavailable`); a `cpu`
+    worker never asks for a GPU, even on a machine that has one."""
+    device = os.environ.get("AQUATRACK_POSE_DEVICE", "cpu").strip().lower() or "cpu"
+    if device not in ("cpu", "cuda", "mps") and not (
+        device.startswith("cuda:") and device[5:].isdigit()
+    ):
+        raise ValueError("AQUATRACK_POSE_DEVICE must be cpu, cuda, cuda:N or mps.")
+    return device
+
+
+def execution_target(device: str) -> str:
+    """ "gpu" or "cpu": what a worker on this device is, in the words of the job it runs in."""
+    return "gpu" if device.startswith("cuda") else "cpu"
 
 
 class _Loaded:
@@ -191,7 +206,9 @@ class LocalModelPoseSource:
 
         detector = YoloPersonDetector.from_config(
             self.config.model_copy(update={"detector_weights": str(detector_path)}),
-            device=None if device == "cpu" else device,
+            # Named outright, also for the CPU: left unset, the detector's library picks a
+            # GPU by itself wherever it finds one.
+            device=device,
             offline=True,
         )
         return _Loaded(

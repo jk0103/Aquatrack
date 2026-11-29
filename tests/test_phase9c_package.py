@@ -65,15 +65,23 @@ def test_grants_are_the_narrow_ones_and_go_to_the_right_identity():
 
 def test_the_worker_job_is_bounded_and_pinned_to_an_image_digest():
     job = step("job")
+    # the execution target: a CPU job by default, a GPU job by name; never both, never guessed
+    assert 'TARGET="${TARGET:-cpu}"' in TEXT
+    assert 'cpu) JOB="aquatrack-worker-cpu"; DEVICE="cpu";  RESOURCES="";' in TEXT
+    assert 'gpu) JOB="aquatrack-worker-gpu"; DEVICE="cuda"; RESOURCES="${GPU_FLAGS}";' in TEXT
+    assert 'GPU_FLAGS="--gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy"' in TEXT
+    assert "AQUATRACK_POSE_DEVICE=${DEVICE}" in job and "${RESOURCES}" in job
+    wrong = run("check", GPU_PROJECT="g", FIREBASE_PROJECT="f", TARGET="auto")
+    assert wrong.returncode == 2 and "TARGET must be cpu or gpu" in wrong.stdout
     for bound in (
-        "--gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy",
         "--cpu 4 --memory 16Gi",
         "--tasks 1 --parallelism 1 --max-retries 0",
         '--task-timeout "${TASK_TIMEOUT}"',
         '--service-account "${WORKER_SA}"',
     ):
         assert bound in job, bound
-    assert 'TASK_TIMEOUT="45m"' in TEXT and 'REGION="us-central1"' in TEXT
+    assert 'TASK_TIMEOUT="60m"' in TEXT and 'TASK_TIMEOUT="45m"' in TEXT
+    assert 'REGION="us-central1"' in TEXT
     assert "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT}" in job  # the data's project, named outright
     assert "FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET}" in job
     assert "--command" not in job and "--args" not in job  # the image's own entry point
@@ -120,7 +128,7 @@ def test_the_printed_settings_are_the_ones_the_api_checks(monkeypatch):
         "${FIREBASE_BUCKET}": "aquatrack-live.firebasestorage.app",
         "${GPU_PROJECT}": "aquatrack-gpu",
         "${REGION}": "us-central1",
-        "${JOB}": "aquatrack-worker",
+        "${JOB}": "aquatrack-worker-cpu",
         "${API_URL%/}": "https://api.example.test",
         "${SCHEDULER_SA}": "aquatrack-scheduler@aquatrack-gpu.iam.gserviceaccount.com",
         "$(project_number)": "437130896295",
@@ -147,4 +155,4 @@ def test_the_printed_settings_are_the_ones_the_api_checks(monkeypatch):
         assert "$" not in value, line
         monkeypatch.setenv(name, value)
     assert config.validate("api") == []  # exactly the settings a production API accepts
-    assert config.gpu_job() == ("aquatrack-gpu", "us-central1", "aquatrack-worker")
+    assert config.worker_job() == ("aquatrack-gpu", "us-central1", "aquatrack-worker-cpu")

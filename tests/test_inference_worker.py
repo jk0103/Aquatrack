@@ -669,3 +669,65 @@ def test_the_worker_finds_the_detector_file_it_has_just_verified(monkeypatch, tm
         rtmw_backend.YoloPersonDetector.from_config(
             ModelConfig(detector_weights="other.pt"), offline=True
         )
+
+
+# ---------- the execution target is explicit, in both directions ----------
+
+
+def test_the_device_setting_is_checked_and_names_the_execution_target(monkeypatch):
+    from aquatrack.analysis.pose import sources
+
+    for value, target in (("cpu", "cpu"), ("cuda", "gpu"), ("cuda:0", "gpu"), ("mps", "cpu")):
+        monkeypatch.setenv("AQUATRACK_POSE_DEVICE", value)
+        assert sources.execution_target(sources.pose_device()) == target
+    monkeypatch.delenv("AQUATRACK_POSE_DEVICE")
+    assert sources.pose_device() == "cpu"
+    for wrong in ("gpu", "auto", "cuda:x", "CPU,cuda"):
+        monkeypatch.setenv("AQUATRACK_POSE_DEVICE", wrong)
+        with pytest.raises(ValueError, match="AQUATRACK_POSE_DEVICE"):
+            sources.pose_device()
+
+
+def test_a_cpu_worker_never_runs_the_pose_model_on_another_provider():
+    from aquatrack.analysis.pose import manifest
+
+    class Session:
+        def __init__(self, providers):
+            self._providers = providers
+
+        def get_providers(self):
+            return self._providers
+
+    assert manifest.check_provider(Session(["CPUExecutionProvider"]), "cpu") == [
+        "CPUExecutionProvider"
+    ]
+    with pytest.raises(manifest.ModelError) as mismatch:
+        manifest.check_provider(Session(["CUDAExecutionProvider", "CPUExecutionProvider"]), "cpu")
+    assert mismatch.value.code == "device_mismatch"
+    with pytest.raises(manifest.ModelError) as no_gpu:  # the GPU direction is unchanged
+        manifest.check_provider(Session(["CPUExecutionProvider"]), "cuda")
+    assert no_gpu.value.code == "gpu_unavailable"
+
+
+def test_the_detector_is_told_its_device_outright_also_on_the_cpu(monkeypatch):
+    """Left unset, the detector's library would choose a GPU by itself where one exists."""
+    from aquatrack.analysis.pose import rtmw_backend, sources
+    from aquatrack.contracts import ModelConfig
+
+    seen = {}
+
+    class Detector:
+        @classmethod
+        def from_config(cls, config, device=None, offline=False):
+            seen["detector"] = device
+            return cls()
+
+    class Estimator:
+        def __init__(self, pose_path, detector=None, device=None, target_selection=None):
+            seen["pose"] = device
+            self._pose_model = type("M", (), {"session": None})()
+
+    monkeypatch.setattr(rtmw_backend, "YoloPersonDetector", Detector)
+    monkeypatch.setattr(rtmw_backend, "RtmwEstimator", Estimator)
+    sources.LocalModelPoseSource(ModelConfig(), device="cpu")._build("d.pt", "p.onnx", "cpu")
+    assert seen == {"detector": "cpu", "pose": "cpu"}

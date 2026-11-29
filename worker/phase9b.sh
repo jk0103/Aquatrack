@@ -12,14 +12,23 @@
 #
 # Steps, one at a time, in this order: check setup build create run status fetch
 #                                      stop cleanup verify   (delete-image: only on purpose)
-# Every paid step is bounded: one task, no retries, 15 minutes, one L4, one region.
+# Every paid step is bounded: one task, no retries, one region; 15 minutes on one L4
+# (TARGET=gpu, the default) or 30 minutes on 4 vCPU without a GPU (TARGET=cpu).
 set -euo pipefail
 
 : "${PROJECT_ID:?set PROJECT_ID to the dedicated test project}"
 REGION="us-central1"                      # the only region this script will use
 REPO="aquatrack-test"
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/worker:9b"
-JOB="aquatrack-acceptance"
+# Which test: the same image, video and script on a GPU job or on a CPU job. Always named,
+# never switched by itself: TARGET=gpu (default; needs L4 quota) or TARGET=cpu.
+TARGET="${TARGET:-gpu}"
+GPU_FLAGS="--gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy"
+case "${TARGET}" in
+  gpu) JOB="aquatrack-acceptance";     DEVICE="cuda"; OUT="/out";     RESOURCES="${GPU_FLAGS}" ;;
+  cpu) JOB="aquatrack-acceptance-cpu"; DEVICE="cpu";  OUT="/out/cpu"; RESOURCES="" ;;
+  *) echo "TARGET must be gpu or cpu"; exit 2 ;;
+esac
 BUCKET="gs://${PROJECT_ID}-acceptance-out"
 # The job's own identity: it may write the result bucket and nothing else. Without it the
 # job would run as the project's default identity, which is an editor of the whole project.
@@ -29,6 +38,7 @@ VIDEO_URL="https://upload.wikimedia.org/wikipedia/commons/9/9b/Front_Crawl_Under
 VIDEO_SHA256="ce32d556ba1399b9dd5000f9a079475ca33377a9280cf30619a566ff8e9523c3"
 MAX_EXECUTIONS=5                          # in total, failed starts included
 TASK_TIMEOUT="15m"
+[ "${TARGET}" = "cpu" ] && TASK_TIMEOUT="30m"   # the CPU is slower; still one task, no retries
 
 # Never stop to ask: in a new project gcloud would otherwise wait for an answer.
 export CLOUDSDK_CORE_DISABLE_PROMPTS=1
@@ -60,19 +70,21 @@ case "${1:-}" in
     g builds submit --config worker/cloudbuild.yaml \
       --substitutions="_IMAGE=${IMAGE},_ACCEPT=yes" .
     ;;
-  create)  # the job: 1 L4, 4 vCPU, 16 GiB, 1 task, no retries, 15 minutes. A mounted
+  create)  # the job: 4 vCPU, 16 GiB, 1 task, no retries; with 1 L4 and 15 minutes for
+           # TARGET=gpu, with no GPU and 30 minutes for TARGET=cpu. A mounted
            # bucket belongs to root unless told otherwise (Google's volume-mount page), and
            # the worker is user 10001: the mount is given to that user so it can write.
+    # shellcheck disable=SC2086  # RESOURCES is a list of flags, or nothing for the CPU
     g run jobs create "${JOB}" --region "${REGION}" --image "${IMAGE}" \
       --service-account "${SA}" \
-      --gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy \
+      ${RESOURCES} \
       --cpu 4 --memory 16Gi \
       --tasks 1 --parallelism 1 --max-retries 0 --task-timeout "${TASK_TIMEOUT}" \
       --add-volume "name=out,type=cloud-storage,bucket=${BUCKET#gs://},mount-options=uid=10001;gid=10001" \
       --add-volume-mount "volume=out,mount-path=/out" \
-      --set-env-vars "AQUATRACK_ENV=test,AQUATRACK_POSE_DEVICE=cuda,AQUATRACK_MODELS_STRICT=1" \
+      --set-env-vars "AQUATRACK_ENV=test,AQUATRACK_POSE_DEVICE=${DEVICE},AQUATRACK_ACCEPTANCE_TARGET=${TARGET},AQUATRACK_MODELS_STRICT=1" \
       --command python \
-      --args "scripts/gpu_acceptance.py,--video-url,${VIDEO_URL},--video-sha256,${VIDEO_SHA256},--out-dir,/out"
+      --args "scripts/gpu_acceptance.py,--video-url,${VIDEO_URL},--video-sha256,${VIDEO_SHA256},--out-dir,${OUT}"
     ;;
   run)     # one execution; refuses once the agreed number has been used
     n="$(executions_so_far)"
@@ -89,9 +101,10 @@ case "${1:-}" in
     ;;
   fetch)   # the report and the new RawPose (a few hundred kB) to ./phase9b-out
     mkdir -p phase9b-out
-    g storage cp "${BUCKET}/acceptance.json" "${BUCKET}/${VIDEO_SHA256}.rawpose.npz" phase9b-out/
-    g logging read "resource.type=cloud_run_job AND resource.labels.job_name=${JOB} AND textPayload:ACCEPTANCE_REPORT" --limit 5 --format="value(textPayload)" > phase9b-out/log-report.txt || true
-    ls -la phase9b-out
+    SUB="${OUT#/out}"; mkdir -p "phase9b-out${SUB}"
+    g storage cp "${BUCKET}${SUB}/acceptance.json" "${BUCKET}${SUB}/${VIDEO_SHA256}.rawpose.npz" "phase9b-out${SUB}/"
+    g logging read "resource.type=cloud_run_job AND resource.labels.job_name=${JOB} AND textPayload:ACCEPTANCE_REPORT" --limit 5 --format="value(textPayload)" > "phase9b-out${SUB}/log-report.txt" || true
+    ls -la "phase9b-out${SUB}"
     ;;
   stop)    # EMERGENCY STOP: end anything running, then remove the job
     for e in $(g run jobs executions list --job "${JOB}" --region "${REGION}" --format="value(name)" 2>/dev/null); do
@@ -100,7 +113,8 @@ case "${1:-}" in
     g run jobs delete "${JOB}" --region "${REGION}" --quiet || true
     ;;
   cleanup) # everything this script created. Not the project, and not its billing link
-    g run jobs delete "${JOB}" --region "${REGION}" --quiet || true
+    g run jobs delete aquatrack-acceptance --region "${REGION}" --quiet || true
+    g run jobs delete aquatrack-acceptance-cpu --region "${REGION}" --quiet || true
     g storage rm --recursive "${BUCKET}" || true
     g storage rm --recursive "gs://${PROJECT_ID}_cloudbuild" || true
     g iam service-accounts delete "${SA}" --quiet || true

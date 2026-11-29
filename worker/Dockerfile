@@ -86,6 +86,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
 # Fails the build if the files, manifest or pose model contract are wrong. The GPU itself
 # can only be checked where there is one: the same check runs again when the worker starts.
 RUN AQUATRACK_POSE_DEVICE=cpu AQUATRACK_ENV=test python -m aquatrack.worker --check
+# AQUATRACK_POSE_DEVICE above is the image's default execution target (a GPU job). The same
+# image is the CPU worker: a CPU job sets AQUATRACK_POSE_DEVICE=cpu in its own environment
+# (worker/phase9b.sh and phase9c.sh with TARGET=cpu). PyTorch's CUDA build and
+# onnxruntime-gpu both run on the CPU, which the build's own check on the line above shows
+# for this image; nothing switches by itself in either direction.
 # Work through whatever is queued, then exit, so nothing idles on a billed GPU. The queue
 # must have stayed empty for 20 s first: a video queued as the last one finished is taken by
 # this worker instead of paying for another start (docs/GPU_DISPATCH.md).

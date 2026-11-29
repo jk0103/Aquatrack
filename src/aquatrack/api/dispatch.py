@@ -314,7 +314,8 @@ def launcher_from_env() -> Launcher | None:
         project, region, job = config.gpu_job()
         if not (project and region and job):
             raise ValueError(
-                "AQUATRACK_DISPATCH=cloud_run needs AQUATRACK_GPU_JOB and AQUATRACK_GPU_REGION."
+                "AQUATRACK_DISPATCH=cloud_run needs AQUATRACK_WORKER_JOB and "
+                "AQUATRACK_WORKER_REGION."
             )
         return CloudRunJobLauncher(project, region, job)
     raise ValueError("AQUATRACK_DISPATCH must be off, local or cloud_run.")

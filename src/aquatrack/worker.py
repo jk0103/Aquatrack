@@ -12,8 +12,10 @@ Storage, and a pose source. Which pose source it uses comes from AQUATRACK_POSE_
 
   precomputed  pose files made elsewhere (development fixture; not real inference)
   local        YOLO11m + RTMW-x in this process (needs the `pose` extra and the model files
-               with their manifest in AQUATRACK_MODELS_DIR; AQUATRACK_POSE_DEVICE=cuda for
-               a GPU). This is what a real inference worker runs.
+               with their manifest in AQUATRACK_MODELS_DIR). This is what a real inference
+               worker runs. AQUATRACK_POSE_DEVICE names its execution target, always
+               explicitly: `cuda` on a GPU job, `cpu` on a CPU job (same image, same models,
+               same results format; slower). Neither turns into the other by itself.
 
 Before it takes any job a `local` worker checks its model files against the manifest, the
 pose model's inputs and outputs, and that a requested GPU is really in use. If any of that
@@ -34,7 +36,7 @@ import signal
 import sys
 
 from aquatrack.analysis import advice
-from aquatrack.analysis.pose.sources import pose_source_from_env
+from aquatrack.analysis.pose.sources import execution_target, pose_source_from_env
 from aquatrack.api import config, demo, jobs
 from aquatrack.api.jobs import Worker
 from aquatrack.contracts import ModelConfig
@@ -85,7 +87,13 @@ def main(argv: list[str] | None = None, store_factory=None) -> int:
             file=sys.stderr,
         )
         return 2
-    log.info("pose source: %s; AI advice: %s", source.name, "on" if advice_on else "off")
+    device = getattr(source, "device", "")
+    log.info(
+        "pose source: %s; execution target: %s; AI advice: %s",
+        source.name,
+        f"{execution_target(device)} ({device}, as configured)" if device else "none (no model)",
+        "on" if advice_on else "off",
+    )
 
     report = preflight(source)
     if report is not None:

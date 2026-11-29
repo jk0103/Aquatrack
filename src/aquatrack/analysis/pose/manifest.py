@@ -228,6 +228,14 @@ def check_provider(session: Any, device: str) -> list[str]:
             "A GPU was requested but the pose model is not running on it "
             f"(active: {', '.join(providers) or 'none'}).",
         )
+    # The other direction is as explicit: a CPU worker runs the pose model on the CPU
+    # provider and on nothing else, whatever the machine has.
+    if device == "cpu" and providers[:1] != ["CPUExecutionProvider"]:
+        raise ModelError(
+            "device_mismatch",
+            "The CPU was requested but the pose model is running on "
+            f"{', '.join(providers) or 'no provider'}.",
+        )
     return providers
 
 

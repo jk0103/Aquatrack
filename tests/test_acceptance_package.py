@@ -238,6 +238,78 @@ def test_the_script_carries_what_the_first_real_run_showed_it_needed():
     assert "sleep 10" in text  # the new service account is not known at once
 
 
+def test_the_cpu_test_runs_without_any_gpu_and_says_which_test_it_was(tmp_path, swim_video):
+    """MOCKED inference. The CPU target: the same run, no GPU runtime looked for."""
+    cpu = MockSource(swim_video, device="cpu", providers=("CPUExecutionProvider",))
+
+    def no_gpu_runtime():
+        raise AssertionError("the CPU test must not look for a GPU runtime")
+
+    out = tmp_path / "out"
+    code = acceptance.main(
+        ["--video", str(swim_video), "--out-dir", str(out), "--target", "cpu"],
+        source=cpu,
+        runtime=no_gpu_runtime,
+    )
+    report = json.loads((out / "acceptance.json").read_text())
+    assert code == 0 and report["target"] == {"asked": "cpu", "configured_device": "cpu"}
+    assert report["run"]["device"] == "cpu" and "gpu_runtime" not in report
+    assert report["preflight"]["providers"] == ["CPUExecutionProvider"]
+    assert list(out.glob("*.rawpose.npz"))  # the same output as the GPU test writes
+
+
+@pytest.mark.parametrize(
+    "target, device, providers",
+    [
+        ("gpu", "cpu", ("CPUExecutionProvider",)),  # a CPU run can never pass as the GPU test
+        ("cpu", "cuda", ("CUDAExecutionProvider", "CPUExecutionProvider")),  # nor the reverse
+        ("cpu", "cpu", ("CUDAExecutionProvider", "CPUExecutionProvider")),  # CPU asked, GPU used
+    ],
+)
+def test_exit_8_when_the_worker_is_not_on_the_device_the_test_is_for(
+    tmp_path, swim_video, target, device, providers
+):
+    out = tmp_path / "out"
+    source = MockSource(swim_video, device=device, providers=providers)
+    code = acceptance.main(
+        ["--video", str(swim_video), "--out-dir", str(out), "--target", target], source=source
+    )
+    report = json.loads((out / "acceptance.json").read_text())
+    assert code == 8 and "run" not in report and not list(out.glob("*.npz"))
+
+
+def test_the_target_can_come_from_the_jobs_environment_and_defaults_to_gpu(
+    tmp_path, swim_video, monkeypatch
+):
+    cpu = MockSource(swim_video, device="cpu", providers=("CPUExecutionProvider",))
+    out = tmp_path / "out"
+    monkeypatch.delenv("AQUATRACK_ACCEPTANCE_TARGET", raising=False)
+    assert acceptance.main(["--video", str(swim_video), "--out-dir", str(out)], source=cpu) == 8
+    monkeypatch.setenv("AQUATRACK_ACCEPTANCE_TARGET", "cpu")
+    assert acceptance.main(["--video", str(swim_video), "--out-dir", str(out)], source=cpu) == 0
+
+
+def test_the_step_script_has_a_cpu_target_that_is_named_and_as_bounded_as_the_gpu_one():
+    text = (ROOT / "worker" / "phase9b.sh").read_text()
+    assert 'TARGET="${TARGET:-gpu}"' in text  # the GPU test stays the default, and strict
+    assert 'cpu) JOB="aquatrack-acceptance-cpu"; DEVICE="cpu";  OUT="/out/cpu"; RESOURCES=""' in (
+        text
+    )
+    assert '[ "${TARGET}" = "cpu" ] && TASK_TIMEOUT="30m"' in text
+    create = text.split("  create)")[1].split("\n    ;;")[0]
+    assert "AQUATRACK_POSE_DEVICE=${DEVICE},AQUATRACK_ACCEPTANCE_TARGET=${TARGET}" in create
+    assert "${RESOURCES}" in create and "--max-retries 0" in create and "--tasks 1" in create
+    import subprocess
+
+    wrong = subprocess.run(
+        ["bash", str(ROOT / "worker" / "phase9b.sh"), "status"],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "PROJECT_ID": "p", "TARGET": "auto"},
+    )
+    assert wrong.returncode == 2 and "TARGET must be gpu or cpu" in wrong.stdout
+
+
 def test_cleaning_up_keeps_the_image_and_the_project():
     text = (ROOT / "worker" / "phase9b.sh").read_text()
     cleanup = text.split("  cleanup)")[1].split(";;")[0]
@@ -315,8 +387,11 @@ def test_the_real_entry_point_is_the_local_model_source_and_fails_cleanly_withou
 
     monkeypatch.setattr(rtmw_backend, "MODELS_DIR", tmp_path / "no-models")
     monkeypatch.setenv("AQUATRACK_MODELS_STRICT", "1")
+    monkeypatch.setenv("AQUATRACK_POSE_DEVICE", "cpu")
     out = tmp_path / "out"
-    code = acceptance.main(["--video", str(swim_video), "--out-dir", str(out)])
+    # the GPU test (the default) refuses a worker configured for the CPU, before any model
+    assert acceptance.main(["--video", str(swim_video), "--out-dir", str(out)]) == 8
+    code = acceptance.main(["--video", str(swim_video), "--out-dir", str(out), "--target", "cpu"])
     report = json.loads((out / "acceptance.json").read_text())
     assert code == 3 and report["real_inference"] is True and report["preflight"]["ok"] is False
     assert report["preflight"]["error_code"] == "model_manifest_missing" and "run" not in report
