@@ -6,7 +6,8 @@ import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 
 import { INVITED_ONLY, RESTRICTED } from "@/app/lib/access";
 import { FormError, PasswordField, SubmitButton, TextField } from "@/app/components/fields";
-import { auth, describeFirebaseError } from "@/app/lib/firebase";
+import { auth } from "@/app/lib/firebase";
+import { authError } from "@/app/(auth)/authError";
 import { useFormSubmit } from "@/app/lib/useFormSubmit";
 
 const MIN_PASSWORD = 8;
@@ -39,17 +40,17 @@ function SignupForm() {
     const password = String(form.get("password") ?? "");
 
     if (!name) return "Enter your name.";
-    if (!email.includes("@")) return "Enter a valid email address.";
+    if (!/^\S+@\S+\.\S+$/.test(email)) return "Enter your email address, like you@example.com.";
     if (password.length < MIN_PASSWORD) {
-      return `Password must be at least ${MIN_PASSWORD} characters.`;
+      return `That password is too short. Use at least ${MIN_PASSWORD} characters.`;
     }
-    if (password !== form.get("confirm")) return "Passwords don't match.";
+    if (password !== form.get("confirm")) return "The two passwords don't match. Type them again.";
 
     try {
       const { user } = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(user, { displayName: name });
     } catch (err) {
-      return describeFirebaseError(err);
+      return authError(err);
     }
     router.replace("/onboarding");
     return null;

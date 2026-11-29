@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type DragEvent,
   type FormEvent,
 } from "react";
@@ -25,6 +26,7 @@ import {
   DISTANCES,
   formatBytes,
   formatDuration,
+  MAX_VIDEO_BYTES,
   POOL_LENGTHS,
   requestAnalysis,
   STROKES,
@@ -41,6 +43,18 @@ const labelClass = "block text-xs font-medium text-slate-600";
 // Small controls that sit on the deep panel.
 const onDeepButton =
   "min-h-10 rounded-full border border-white/30 px-4 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+
+// Why this file can't be uploaded, said with what to do next; null if it can.
+function fileProblem(file: File): string | null {
+  const problem = checkVideoFile(file);
+  if (!problem) return null;
+  if (file.size > MAX_VIDEO_BYTES)
+    return `This file is ${formatBytes(file.size)}. The limit is 500 MB: trim the clip to one or two lengths, or export it at a lower resolution.`;
+  if (file.size === 0) return "That file is empty. Choose another video.";
+  return problem;
+}
+
+const noChange = () => () => {};
 
 function localIsoDay(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -66,7 +80,13 @@ export default function AnalyzePage() {
     name: string;
     analysis: "started" | "not-started";
   } | null>(null);
-  const [today] = useState(() => localIsoDay());
+  // Today in the browser; "" in the server's HTML (prerendered at build time, in UTC), so
+  // the first render in the browser matches it and the date is filled in right after.
+  const today = useSyncExternalStore(
+    noChange,
+    () => localIsoDay(),
+    () => "",
+  );
   const uploading = progress !== null;
 
   // Leaving the page mid-upload stops the upload and frees the preview.
@@ -88,7 +108,7 @@ export default function AnalyzePage() {
 
   function choose(next: File | undefined | null) {
     if (uploading || !next) return;
-    const problem = checkVideoFile(next);
+    const problem = fileProblem(next);
     setFileError(problem);
     setError(null);
     if (problem) return;
@@ -127,8 +147,13 @@ export default function AnalyzePage() {
       input.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
       return setFileError("Choose a video first.");
     }
-    const problem = checkVideoFile(file);
+    const problem = fileProblem(file);
     if (problem) return setFileError(problem);
+
+    // The backend refuses a longer clip after the upload, so it is not sent. The warning by
+    // the drop zone already says why and what to do; bring it into view.
+    if (duration !== null && duration > MAX_CLIP_SECONDS)
+      return input.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 
     const form = new FormData(event.currentTarget);
     const timeText = String(form.get("time") ?? "").trim();
@@ -360,7 +385,7 @@ export default function AnalyzePage() {
                 className="flex min-h-64 cursor-pointer flex-col items-center justify-center rounded-[inherit] px-6 py-14 text-center transition focus-within:ring-4 focus-within:ring-sky-300/60 hover:bg-white/5 sm:min-h-80"
               >
                 <span
-                  className={`flex h-16 w-16 items-center justify-center rounded-full bg-white text-sky-800 shadow-lg transition-transform ${dragging ? "scale-110" : ""}`}
+                  className={`flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#075985] shadow-lg transition-transform ${dragging ? "scale-110" : ""}`}
                 >
                   <UploadIcon className="h-7 w-7" />
                 </span>
@@ -473,8 +498,9 @@ export default function AnalyzePage() {
                 id="session_date"
                 name="session_date"
                 type="date"
+                key={today /* an uncontrolled field: remounted once when the date is known */}
                 defaultValue={today}
-                max={today}
+                max={today || undefined}
                 className={inputClass}
               />
             </div>

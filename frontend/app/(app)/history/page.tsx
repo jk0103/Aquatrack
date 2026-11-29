@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
 import {
@@ -11,11 +11,11 @@ import {
   swimFigures,
   SwimTile,
 } from "@/app/components/history/SwimTile";
+import { useUploads } from "@/app/components/history/useUploads";
 import { HistoryIcon } from "@/app/components/icons";
 import { EmptyState, PageIntro, Segmented } from "@/app/components/kit";
 import { LoadingState } from "@/app/components/ui";
-import { describeFirebaseError } from "@/app/lib/firebase";
-import { listVideos, statusLabel, type VideoRecord } from "@/app/lib/videos";
+import { statusLabel, type VideoRecord } from "@/app/lib/videos";
 
 type Group = "all" | "done" | "pending" | "none" | "failed";
 const groupLabel: Record<Group, string> = {
@@ -41,16 +41,7 @@ export default function HistoryPage() {
   const [group, setGroup] = useState<Group>("all");
   const [comparing, setComparing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
-  const [uploads, setUploads] = useState<VideoRecord[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  const uid = user?.uid;
-  useEffect(() => {
-    if (!uid) return;
-    listVideos(uid)
-      .then(setUploads)
-      .catch((err) => setLoadError(describeFirebaseError(err)));
-  }, [uid]);
+  const { uploads, loadError } = useUploads(user?.uid);
 
   const all = uploads ?? [];
   const strokes = [...new Set(all.map((v) => v.stroke))];
@@ -205,7 +196,7 @@ function SwimCard({
     <>
       <SwimTile
         video={v}
-        className="w-24 shrink-0 self-stretch sm:w-32"
+        className="w-28 shrink-0 self-stretch sm:w-40"
       />
       <span className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-4">
         <span className="flex items-center justify-between gap-2">

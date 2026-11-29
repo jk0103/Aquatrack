@@ -1,18 +1,49 @@
+"use client";
+
+import { useState } from "react";
+
+import { useSwimThumb } from "@/app/components/history/useSwimThumb";
 import { gradeLabel } from "@/app/lib/analysisV1";
 import { formatSwimTime } from "@/app/lib/profile";
 import { progressLabel, type VideoRecord, type VideoStatus } from "@/app/lib/videos";
 
-// What stands in for a picture of a swim. No thumbnail is stored for a video, and a list
-// must not download whole videos to make one, so this is a labelled tile (stroke, distance,
-// camera) drawn as a lane of the pool; it never pretends to be a frame of the video.
+// The picture side of a swim's card. When the video has still frames stored for its coaching,
+// the first of them is shown (the swimmer's own frame, read lazily: useSwimThumb). Otherwise,
+// and until it has loaded, this is a labelled tile drawn as a lane of the pool, which never
+// pretends to be a frame of the video. The labels stay in place either way, so nothing moves.
 export function SwimTile({ video, className = "" }: { video: VideoRecord; className?: string }) {
+  const { tile, thumb } = useSwimThumb(video);
+  const [shown, setShown] = useState<string | null>(null);
+  const pictured = thumb !== null && shown === thumb.url;
   return (
     <div
+      ref={tile}
       aria-hidden="true"
+      data-thumb={pictured ? "frame" : "tile"}
       className={`relative flex flex-col justify-between overflow-hidden p-3 text-white ${className}`}
       style={{ background: "linear-gradient(135deg, #0a4a7c 0%, #0b6aa6 60%, #0e8fc4 100%)" }}
     >
-      <span className="absolute inset-x-0 top-1/2 border-t-2 border-dashed border-sky-200/25" />
+      <span
+        className={`absolute inset-x-0 top-1/2 border-t-2 border-dashed border-sky-200/25 transition-opacity duration-300 ${pictured ? "opacity-0" : ""}`}
+      />
+      {thumb && (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage link */}
+          <img
+            src={thumb.url}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setShown(thumb.url)}
+            style={{ objectPosition: `${thumb.focusX}% 50%` }}
+            className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 motion-reduce:transition-none ${pictured ? "opacity-100" : "opacity-0"}`}
+          />
+          {/* keeps the labels readable on any frame */}
+          <span
+            className={`absolute inset-0 bg-gradient-to-b from-[#04213d]/70 via-transparent to-[#04213d]/80 transition-opacity duration-500 ${pictured ? "opacity-100" : "opacity-0"}`}
+          />
+        </>
+      )}
       <span className="relative font-[family-name:var(--font-display)] text-2xl leading-none font-semibold tracking-wide">
         {video.distance || "Swim"}
       </span>
@@ -65,8 +96,11 @@ export function swimFigures(v: VideoRecord): Figure[] {
 // One short line for a swim that has no result to show yet, or none at all.
 export function statusNote(v: VideoRecord): string | null {
   if (v.status === "analyzing") return progressLabel(v.job) ?? "Analysis is running";
-  if (v.status === "queued") return "Waiting for its turn";
-  if (v.status === "failed") return v.job?.errorMessage ?? "The analysis didn't finish";
+  if (v.status === "queued") return "It starts on its own. You can leave this page";
+  if (v.status === "failed")
+    return v.job?.errorMessage ?? "The analysis didn't finish. Open it to see what to do.";
+  if (v.status === "uploaded") return "Open it to start the analysis";
+  if (v.status === "canceled") return "You cancelled it. Open it to start again";
   if (v.status === "ready" && v.summary && v.summary.cyclesPerMin === null)
     return ["Stroke rate not measurable", v.summary.grade ? gradeLabel[v.summary.grade] : ""]
       .filter(Boolean)

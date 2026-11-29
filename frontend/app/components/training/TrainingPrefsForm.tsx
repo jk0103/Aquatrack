@@ -13,7 +13,7 @@ import {
 } from "@/app/lib/training";
 
 const input =
-  "mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-sky-600 focus:ring-4 focus:ring-sky-600/15 focus:outline-none";
+  "mt-1 block min-h-[42px] w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-sky-600 focus:ring-4 focus:ring-sky-600/15 focus:outline-none";
 
 function Checks({
   legend,

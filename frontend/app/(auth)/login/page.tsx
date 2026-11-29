@@ -6,7 +6,8 @@ import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 
 import { ACCESS_DENIED, checkAccess, INVITED_ONLY, RESTRICTED } from "@/app/lib/access";
 import { FormError, PasswordField, SubmitButton, TextField } from "@/app/components/fields";
-import { auth, describeFirebaseError } from "@/app/lib/firebase";
+import { auth } from "@/app/lib/firebase";
+import { authError } from "@/app/(auth)/authError";
 import { useFormSubmit } from "@/app/lib/useFormSubmit";
 
 export default function LoginPage() {
@@ -18,7 +19,7 @@ export default function LoginPage() {
     try {
       await signInWithEmailAndPassword(auth, email, password);
     } catch (err) {
-      return describeFirebaseError(err);
+      return authError(err);
     }
     // A restricted deployment admits only the accounts the backend allows.
     const access = await checkAccess();

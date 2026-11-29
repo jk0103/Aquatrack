@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { useUser } from "@/app/components/AppShell";
 import { ChevronIcon } from "@/app/components/icons";
@@ -16,6 +16,20 @@ import {
 } from "@/app/lib/training";
 import { fetchCalendar, fetchTraining } from "@/app/lib/trainingApi";
 
+// Today's date in the browser, or null while the page is still the server's HTML. The page
+// is prerendered at build time (in UTC, on the build's day), so anything drawn from the
+// clock during that first render would differ from what the browser computes and break
+// hydration. Until the browser has taken over, the week is drawn without dates.
+const noChange = () => () => {};
+function useToday(): string | null {
+  return useSyncExternalStore(
+    noChange,
+    () => localIso(new Date()),
+    () => null,
+  );
+}
+const DAY_LETTERS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+
 // Home: the swimmer's own training week from the training API. Seven days, what is on each,
 // and the next session. Nothing is shown that was not planned or recorded by the swimmer.
 export function WeekStrip() {
@@ -23,12 +37,12 @@ export function WeekStrip() {
   const [view, setView] = useState<TrainingOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feed, setFeed] = useState<CalendarFeed | null>(null);
-  const [today] = useState(() => localIso(new Date()));
-  const days = weekDates(today);
+  const today = useToday();
+  const days = today ? weekDates(today) : [];
   const [from, to] = [days[0], days[6]];
 
   useEffect(() => {
-    if (!uid) return;
+    if (!uid || !from || !to) return;
     let live = true;
     fetchTraining().then((res) => {
       if (!live) return;
@@ -43,7 +57,8 @@ export function WeekStrip() {
 
   const sessions = byDate(feed?.sessions ?? []);
   const rest = new Set((feed?.rest_days ?? []).map((d) => d.date));
-  const next = view?.upcoming[0];
+  // The next few planned sessions, soonest first (the card has room for three).
+  const upcoming = view?.upcoming.slice(0, 3) ?? [];
 
   return (
     <section className="aq-card flex h-full flex-col p-4 sm:p-5">
@@ -58,6 +73,19 @@ export function WeekStrip() {
       </div>
 
       <ol className="grid grid-cols-7 gap-1">
+        {!today &&
+          DAY_LETTERS.map((letter) => (
+            // Same box as a day below, without its number: nothing moves when the dates arrive.
+            <li key={letter} aria-hidden="true">
+              <span className="flex min-h-[4.25rem] flex-col items-center justify-between rounded-xl py-2">
+                <span className="text-[11px] font-medium text-slate-500">{letter}</span>
+                <span className="font-[family-name:var(--font-display)] text-lg leading-none font-semibold">
+                  &nbsp;
+                </span>
+                <span className="h-2.5" />
+              </span>
+            </li>
+          ))}
         {days.map((day) => {
           const list = (sessions.get(day) ?? []).filter((s) => s.status !== "canceled");
           const isToday = day === today;
@@ -113,21 +141,30 @@ export function WeekStrip() {
           </p>
         ) : !view ? (
           <p className="text-sm text-slate-500">Loading your training…</p>
-        ) : next ? (
-          <Link
-            href={`/calendar?date=${next.date}`}
-            className="aq-lift group flex min-h-11 items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
-          >
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs text-slate-500">
-                Next · {formatDay(next.date)}
-                {next.time ? ` · ${next.time}` : ""}
-              </span>
-              <span className="block truncate text-sm font-medium text-slate-900">{next.title}</span>
-              <span className="block truncate text-xs text-slate-500">{sessionMeta(next)}</span>
-            </span>
-            <ChevronIcon className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-sky-700" />
-          </Link>
+        ) : upcoming.length ? (
+          <ul className="space-y-2">
+            {upcoming.map((next, i) => (
+              <li key={next.id}>
+                <Link
+                  href={`/calendar?date=${next.date}`}
+                  className="aq-lift group flex min-h-11 items-center gap-3 rounded-xl bg-slate-50 px-3 py-2.5 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs text-slate-500">
+                      {i === 0 ? "Next · " : ""}
+                      {formatDay(next.date)}
+                      {next.time ? ` · ${next.time}` : ""}
+                    </span>
+                    <span className="block truncate text-sm font-medium text-slate-900">
+                      {next.title}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">{sessionMeta(next)}</span>
+                  </span>
+                  <ChevronIcon className="h-4 w-4 shrink-0 text-slate-500 group-hover:text-sky-700" />
+                </Link>
+              </li>
+            ))}
+          </ul>
         ) : (
           <p className="text-sm text-slate-600">
             No sessions planned.{" "}

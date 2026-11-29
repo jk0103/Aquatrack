@@ -22,16 +22,10 @@ export async function loadProblemFrames(
   const snap = await getDoc(doc(db, "videos", videoId, "frames", feedbackId));
   const parsed = snap.exists() ? parseProblemFrames(snap.data()) : null;
   if (!parsed) return null;
-  const urls: Record<string, string> = {};
-  const kept = [];
-  for (const f of parsed.frames) {
-    try {
-      urls[f.image] = await getDownloadURL(ref(storage, f.image));
-      kept.push(f);
-    } catch {
-      // A missing image is left out rather than shown broken.
-    }
-  }
+  // All links at once: asked one after another, a few frames took seconds to appear.
+  const urls = await linksFor(parsed.frames.map((f) => f.image));
+  // A missing image is left out rather than shown broken.
+  const kept = parsed.frames.filter((f) => urls[f.image]);
   return {
     ...parsed,
     frames: kept,
@@ -53,26 +47,28 @@ export async function loadAdviceFrames(
   const snap = await getDoc(doc(db, "videos", videoId, "frames", adviceFramesId(adviceId)));
   const parsed = snap.exists() ? parseAdviceFrames(snap.data()) : null;
   if (!parsed) return null;
-  const urls: Record<string, string> = {};
-  const failed = new Set<string>();
-  const suggestions = [];
-  for (const group of parsed.suggestions) {
-    const kept: ProblemFrame[] = [];
-    for (const f of group.frames) {
-      if (!urls[f.image] && !failed.has(f.image)) {
-        try {
-          urls[f.image] = await getDownloadURL(ref(storage, f.image));
-        } catch {
-          failed.add(f.image);
-        }
-      }
-      if (urls[f.image]) kept.push(f);
-    }
-    suggestions.push({
+  const urls = await linksFor(parsed.suggestions.flatMap((g) => g.frames.map((f) => f.image)));
+  const suggestions = parsed.suggestions.map((group) => {
+    const kept: ProblemFrame[] = group.frames.filter((f) => urls[f.image]);
+    return {
       ...group,
       frames: kept,
       emptyReason: kept.length ? ("" as const) : group.emptyReason || ("no_trusted_frame" as const),
-    });
-  }
+    };
+  });
   return { ...parsed, suggestions, urls };
+}
+
+// A download link for each stored image, fetched together. An image that cannot be linked
+// is simply absent from the answer.
+async function linksFor(paths: string[]): Promise<Record<string, string>> {
+  const unique = [...new Set(paths)];
+  const links = await Promise.all(
+    unique.map((path) => getDownloadURL(ref(storage, path)).catch(() => null)),
+  );
+  const urls: Record<string, string> = {};
+  unique.forEach((path, i) => {
+    if (links[i]) urls[path] = links[i] as string;
+  });
+  return urls;
 }

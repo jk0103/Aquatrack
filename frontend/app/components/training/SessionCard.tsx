@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Disclosure } from "@/app/components/kit";
+import { Chevron, Fold } from "@/app/components/training/Fold";
 import { SessionEditor } from "@/app/components/training/SessionEditor";
 import {
   ActivityArt,
@@ -11,7 +12,6 @@ import {
   basisShort,
   CheckIcon,
   Chip,
-  CloseIcon,
   DotsIcon,
   evidenceShort,
   linkClass,
@@ -39,7 +39,7 @@ import {
 type Video = { id: string; file_name: string; recorded_at: string };
 
 const field =
-  "mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900";
+  "mt-1 block min-h-[42px] w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900";
 
 // The activity a session is mostly about: its longest one that is not a warm-up or cool-down.
 function mainCategory(items: PlanItem[]): string {
@@ -136,7 +136,8 @@ function Step({
   );
 }
 
-// The secondary things a swimmer can do to a session, behind one button.
+// The secondary things a swimmer can do to a session, behind one button. The menu fades in
+// and out; while it is closed it is hidden from everything.
 function MoreMenu({
   items,
   disabled,
@@ -160,7 +161,7 @@ function MoreMenu({
     };
   }, [open]);
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative ml-auto">
       <button
         type="button"
         aria-label="More actions"
@@ -168,39 +169,44 @@ function MoreMenu({
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen(!open)}
-        className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-slate-300 bg-surface text-slate-600 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none disabled:opacity-60"
+        className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-slate-300 bg-surface text-slate-600 transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none disabled:opacity-60"
       >
         <DotsIcon />
       </button>
-      {open && (
-        <div
-          role="menu"
-          className="aq-pop absolute bottom-full left-0 z-20 mb-1.5 min-w-44 rounded-xl border border-slate-200 bg-surface p-1 shadow-xl sm:right-0 sm:left-auto"
-        >
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-              className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none"
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div
+        role="menu"
+        className={`absolute right-0 bottom-full z-20 mb-1.5 min-w-44 origin-bottom-right rounded-xl border border-slate-200 bg-surface p-1 shadow-xl transition-[opacity,scale,translate,visibility] duration-150 ease-out motion-reduce:transition-none ${
+          open ? "visible scale-100 opacity-100" : "invisible translate-y-1 scale-95 opacity-0"
+        }`}
+      >
+        {items.map((item) => (
+          <button
+            key={item.label}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              item.onSelect();
+            }}
+            className={`flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-medium hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none ${
+              item.label.startsWith("Delete") ? "text-red-700" : "text-slate-700"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
 
 // A session as a card: closed, it is the day, the kind of practice, the time and its steps
-// as chips; opened, the steps in order and everything the swimmer can do to it. A preview
-// session (`readOnly`) has nothing stored yet and so no status and no actions. `onChanged`
-// reloads the page's data after any change; nothing here changes a session by itself.
+// as chips; opened, the steps in order and everything the swimmer can do to it. It opens and
+// closes at the same pace. In a grid of cards (`row`) the card keeps its place and the
+// opened part takes the full width under its row, so no card moves sideways; on its own it
+// opens in place. A preview session (`readOnly`) has nothing stored yet
+// and so no status and no actions. `onChanged` reloads the page's data after any change;
+// nothing here changes a session by itself.
 export function SessionCard({
   session,
   library = [],
@@ -210,6 +216,7 @@ export function SessionCard({
   onOpenChange,
   defaultOpen = false,
   readOnly = false,
+  row = false,
   className = "",
 }: {
   session: TrainingSession;
@@ -220,16 +227,18 @@ export function SessionCard({
   onOpenChange?: (open: boolean) => void;
   defaultOpen?: boolean;
   readOnly?: boolean;
+  row?: boolean;
   className?: string;
 }) {
   const id = useId();
   const [own, setOwn] = useState(defaultOpen);
   const open = controlled ?? own;
+  const [mode, setMode] = useState<"view" | "edit" | "complete" | "delete">("view");
   const setOpen = (next: boolean) => {
     setOwn(next);
+    if (!next) setMode("view");
     onOpenChange?.(next);
   };
-  const [mode, setMode] = useState<"view" | "edit" | "complete" | "delete">("view");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<number[]>(session.items.map((_, i) => i));
@@ -258,79 +267,108 @@ export function SessionCard({
 
   const completed = session.status === "completed";
   const planned = session.status === "planned";
+  const canceled = session.status === "canceled";
   const doneCount = session.items.filter((i) => i.done).length;
-  const quiet = session.status === "canceled" || session.status === "skipped";
+  const quiet = canceled || session.status === "skipped";
   const shown = session.items.slice(0, 3);
 
   return (
     <article
       aria-labelledby={id}
-      className={`aq-card @container ${open ? "" : "aq-lift"} ${quiet && !open ? "opacity-75" : ""} ${className}`}
+      data-status={readOnly ? undefined : session.status}
+      data-date={session.date}
+      data-session={session.id || undefined}
+      className={row ? "contents" : `aq-card @container ${open ? "" : "aq-lift"} ${className}`}
     >
-      <div className={`flex gap-3 p-4 sm:gap-4 sm:p-5 ${open ? "relative" : ""}`}>
-        <ActivityArt category={mainCategory(session.items)} className="h-12 w-16 sm:h-14 sm:w-20" />
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-slate-500">
-            {formatDay(session.date)}
-            {session.time ? ` · ${session.time}` : ""}
-          </p>
-          <h3 id={id} className="text-base leading-snug font-semibold text-slate-900">
-            <button
-              type="button"
-              onClick={() => setOpen(!open)}
-              aria-expanded={open}
-              className="rounded text-left after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky-600"
-            >
-              {session.title}
-            </button>
-          </h3>
-          <p className="mt-0.5 text-sm text-slate-600">
-            {sessionMeta(session)}
-            {completed ? ` · ${doneCount} of ${session.items.length} done` : ""}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {!readOnly && <Badge tone={statusTone(session.status)}>{statusLabel(session.status)}</Badge>}
-            <BasisBadge basis={session.basis} />
-            {session.edited && session.origin === "generated" && (
-              <Badge tone="slate">Edited by you</Badge>
-            )}
-          </div>
-        </div>
-        {open && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"
-          >
-            <CloseIcon />
-          </span>
-        )}
-      </div>
-      {!open && shown.length > 0 && (
-        <ol
-          aria-label="Activities"
-          className="pointer-events-none flex flex-wrap gap-1.5 px-4 pb-4 text-xs text-slate-700 sm:px-5 sm:pb-5"
-        >
-          {shown.map((item, i) => (
-            <li
-              key={`${item.name}-${i}`}
-              className="flex max-w-full items-center gap-1.5 rounded-full bg-slate-100 py-1 pr-2.5 pl-1"
-            >
-              <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-sky-800 tabular-nums dark:bg-white/10">
-                {i + 1}
+      <div
+        id={session.id ? `session-${session.id}` : undefined}
+        className={`relative scroll-mt-24 ${
+          row
+            ? `aq-card mb-4 ${open ? "outline-2 -outline-offset-1 outline-sky-500/70" : "aq-lift"} ${className}`
+            : ""
+        }`}
+      >
+        <div className={`transition-opacity duration-200 ${quiet && !open ? "opacity-70" : ""}`}>
+        <div className="flex gap-3 p-4 sm:gap-4 sm:p-5">
+          <span className="relative shrink-0 self-start">
+            <ActivityArt category={mainCategory(session.items)} className="h-12 w-16 sm:h-14 sm:w-20" />
+            {completed && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-1.5 -bottom-1.5 flex h-5.5 w-5.5 items-center justify-center rounded-full bg-sky-700 text-white ring-2 ring-surface"
+              >
+                <CheckIcon className="h-3 w-3" />
               </span>
-              <span className="truncate">{item.name}</span>
-            </li>
-          ))}
-          {session.items.length > shown.length && (
-            <li className="flex items-center px-1 font-medium text-slate-500">
-              +{session.items.length - shown.length} more
-            </li>
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-slate-500">
+              {formatDay(session.date)}
+              {session.time ? ` · ${session.time}` : ""}
+            </p>
+            <h3 id={id} className="text-base leading-snug font-semibold text-slate-900">
+              <button
+                type="button"
+                onClick={() => setOpen(!open)}
+                aria-expanded={open}
+                className={`rounded text-left after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky-600 ${
+                  canceled ? "line-through decoration-slate-400" : ""
+                }`}
+              >
+                {session.title}
+              </button>
+            </h3>
+            <p className="mt-0.5 text-sm text-slate-600">
+              {sessionMeta(session)}
+              {completed ? ` · ${doneCount} of ${session.items.length} done` : ""}
+            </p>
+          </div>
+          <Chevron open={open} />
+        </div>
+        <div data-badges className="-mt-1.5 flex flex-wrap items-center gap-1.5 px-4 pb-4 sm:-mt-2 sm:px-5">
+          {!readOnly && <Badge tone={statusTone(session.status)}>{statusLabel(session.status)}</Badge>}
+          <BasisBadge basis={session.basis} />
+          {session.edited && session.origin === "generated" && (
+            <Badge tone="slate">Edited by you</Badge>
           )}
-        </ol>
-      )}
+        </div>
+        {shown.length > 0 && (
+          <Fold open={row || !open} className="pointer-events-none">
+            <ol
+              aria-label="Activities"
+              className="-mt-1 flex flex-wrap gap-1.5 px-4 pb-4 text-xs text-slate-700 sm:px-5 sm:pb-5"
+            >
+              {shown.map((item, i) => (
+                <li
+                  key={`${item.name}-${i}`}
+                  className="flex max-w-full items-center gap-1.5 rounded-full bg-slate-100 py-1 pr-2.5 pl-1"
+                >
+                  <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-sky-800 tabular-nums dark:bg-white/10">
+                    {i + 1}
+                  </span>
+                  <span className="truncate">{item.name}</span>
+                </li>
+              ))}
+              {session.items.length > shown.length && (
+                <li className="flex items-center px-1 font-medium text-slate-500">
+                  +{session.items.length - shown.length} more
+                </li>
+              )}
+            </ol>
+          </Fold>
+        )}
+        </div>
+      </div>
 
-      {open && (
-        <div className="aq-fade border-t border-slate-200/80 px-4 pt-4 pb-4 sm:px-5 sm:pb-5">
+      <Fold open={open} className={row ? "col-span-full" : ""}>
+        <div className={row ? "pb-4" : ""}>
+        <div
+          className={
+            row
+              ? "aq-card @container px-4 pt-4 pb-4 sm:px-5 sm:pb-5"
+              : "border-t border-slate-200/80 px-4 pt-4 pb-4 sm:px-5 sm:pb-5"
+          }
+        >
           <p className="text-sm text-slate-600">{basisShort(session.basis)}</p>
           {session.planned_date && session.planned_date !== session.date && (
             <p className="mt-1 text-xs text-slate-500">
@@ -339,9 +377,10 @@ export function SessionCard({
             </p>
           )}
 
-          {mode === "edit" ? (
-            <div className="mt-4">
+          <Fold open={mode === "edit"}>
+            <div className="pt-4">
               <SessionEditor
+                key={session.revision}
                 initial={{
                   date: session.date,
                   time: session.time,
@@ -368,8 +407,9 @@ export function SessionCard({
                 }}
               />
             </div>
-          ) : (
-            <div className="mt-4 grid gap-x-8 gap-y-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          </Fold>
+          <Fold open={mode !== "edit"}>
+            <div className="grid gap-x-8 gap-y-4 pt-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <ol aria-label="Steps">
                 {session.items.map((item, i) => (
                   <Step
@@ -444,11 +484,11 @@ export function SessionCard({
                 )}
               </div>
             </div>
-          )}
+          </Fold>
 
-          {mode === "complete" && (
+          <Fold open={mode === "complete"}>
             <form
-              className="aq-fade mt-4 space-y-3 rounded-xl bg-slate-50 p-3.5"
+              className="mt-4 space-y-3 rounded-xl bg-slate-50 p-3.5"
               onSubmit={(e) => {
                 e.preventDefault();
                 run(() =>
@@ -482,7 +522,7 @@ export function SessionCard({
                   ))}
                 </ul>
               </fieldset>
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 @md:grid-cols-2">
                 <label className="block text-sm font-medium text-slate-700">
                   Date you swam
                   <input type="date" value={on} onChange={(e) => setOn(e.target.value)} className={field} />
@@ -520,7 +560,7 @@ export function SessionCard({
                 </Button>
               </div>
             </form>
-          )}
+          </Fold>
 
           {error && (
             <p role="alert" className="mt-3 text-sm text-red-700">
@@ -528,41 +568,44 @@ export function SessionCard({
             </p>
           )}
 
-          {!readOnly && mode === "view" && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              {planned && <Button onClick={() => setMode("complete")}>Mark completed</Button>}
-              {planned && (
-                <Button variant="secondary" onClick={() => setMode("edit")}>
-                  Edit or reschedule
-                </Button>
-              )}
-              {!planned && session.status !== "replaced" && (
-                <Button variant="secondary" disabled={busy} onClick={() => setStatus("planned")}>
-                  {completed ? "Undo completion" : "Plan it again"}
-                </Button>
-              )}
-              <MoreMenu
-                disabled={busy}
-                items={[
-                  ...(planned
-                    ? [
-                        { label: "Skip", onSelect: () => setStatus("skipped") },
-                        { label: "Cancel session", onSelect: () => setStatus("canceled") },
-                      ]
-                    : []),
-                  { label: "Delete…", onSelect: () => setMode("delete") },
-                ]}
-              />
-            </div>
+          {!readOnly && (
+            <Fold open={mode === "view"} spill>
+              <div className="flex flex-wrap items-center gap-2 pt-4">
+                {planned && <Button onClick={() => setMode("complete")}>Mark completed</Button>}
+                {planned && (
+                  <Button variant="secondary" onClick={() => setMode("edit")}>
+                    Edit or reschedule
+                  </Button>
+                )}
+                {!planned && session.status !== "replaced" && (
+                  <Button variant="secondary" disabled={busy} onClick={() => setStatus("planned")}>
+                    {completed ? "Undo completion" : "Plan it again"}
+                  </Button>
+                )}
+                <MoreMenu
+                  disabled={busy}
+                  items={[
+                    ...(planned
+                      ? [
+                          { label: "Skip", onSelect: () => setStatus("skipped") },
+                          { label: "Cancel session", onSelect: () => setStatus("canceled") },
+                        ]
+                      : []),
+                    { label: "Delete…", onSelect: () => setMode("delete") },
+                  ]}
+                />
+              </div>
+            </Fold>
           )}
-          {mode === "delete" && (
+          <Fold open={mode === "delete"}>
             <div
-              className="aq-fade mt-4 rounded-xl border border-slate-200 p-3.5"
+              className="mt-4 rounded-xl border border-slate-200 p-3.5"
               role="group"
               aria-label="Confirm deleting this session"
             >
-              <p className="text-sm text-slate-700">
-                Delete this training session? Your videos and analyses are not affected.
+              <p className="text-sm font-semibold text-slate-900">Delete this session?</p>
+              <p className="mt-0.5 text-sm text-slate-600">
+                Your videos and analyses are not affected.
               </p>
               <div className="mt-2.5 flex flex-wrap gap-2">
                 <button
@@ -578,9 +621,10 @@ export function SessionCard({
                 </Button>
               </div>
             </div>
-          )}
+          </Fold>
         </div>
-      )}
+        </div>
+      </Fold>
     </article>
   );
 }

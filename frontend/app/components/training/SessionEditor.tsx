@@ -22,7 +22,7 @@ export type SessionDraft = {
 };
 
 const input =
-  "block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-sky-600 focus:ring-4 focus:ring-sky-600/15 focus:outline-none";
+  "block min-h-[42px] w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-sky-600 focus:ring-4 focus:ring-sky-600/15 focus:outline-none";
 
 // Edit or create a session: when, what it is called, and which activities for how long.
 // Library activities keep their instructions; anything the swimmer types in is theirs and

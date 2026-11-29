@@ -422,6 +422,7 @@ export default function UploadPage() {
                   main={topic.id === topics[0]?.id}
                   topics={topics}
                   onTopic={setChosenTopic}
+                  framesLoading={framesLoading}
                 />
               </div>
             )}

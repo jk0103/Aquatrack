@@ -5,6 +5,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
 import { PageIntro, Segmented } from "@/app/components/kit";
+import { Fold } from "@/app/components/training/Fold";
 import { SessionCard } from "@/app/components/training/SessionCard";
 import { SessionEditor } from "@/app/components/training/SessionEditor";
 import { ArrowIcon, StatusDot } from "@/app/components/training/visuals";
@@ -102,7 +103,7 @@ function Calendar() {
         </p>
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:grid-rows-[auto_1fr]">
         <section className="aq-card-deep px-3 pt-8 pb-8 sm:px-6" aria-labelledby="calendar-heading">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
             <h2 id="calendar-heading" className="text-2xl font-semibold text-white" aria-live="polite">
@@ -228,24 +229,26 @@ function Calendar() {
           {!feed && !error && <p className="mt-3 px-1 text-sm text-sky-100/80">Loading your sessions…</p>}
         </section>
 
-        <div className="space-y-4">
-          <section aria-labelledby="day-heading" className="space-y-3">
+          <section
+            aria-labelledby="day-heading"
+            className="space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1"
+          >
+            <div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="day-heading" className="text-xl font-semibold text-slate-900">
                 {formatDay(selected, { weekday: "long", month: "long", day: "numeric" })}
               </h2>
-              {!adding && (
-                <Button variant="secondary" onClick={() => setAdding(true)}>
-                  Add a session
-                </Button>
-              )}
+              <Button variant="secondary" onClick={() => setAdding(!adding)}>
+                {adding ? "Close" : "Add a session"}
+              </Button>
             </div>
-            {adding && (
-              <div className="aq-card aq-pop p-4 sm:p-5">
+            <Fold open={adding}>
+              <div className="aq-card mt-3 p-4 sm:p-5">
                 <p className="mb-3 text-xs text-slate-500">
-                  A session you create is yours: nothing in it is marked as recommended.
+                  Your own session: nothing in it is marked as recommended.
                 </p>
                 <SessionEditor
+                  key={selected}
                   initial={{ date: selected, time: "", title: "", items: [] }}
                   library={library}
                   submitLabel="Add to calendar"
@@ -260,8 +263,9 @@ function Calendar() {
                   }}
                 />
               </div>
-            )}
-            {dayOf.length === 0 && !adding && (
+            </Fold>
+            </div>
+            {dayOf.length === 0 && (
               <div className="aq-card-tint px-5 py-6 text-sm text-slate-600">
                 {rest.has(selected) ? (
                   <>
@@ -286,7 +290,10 @@ function Calendar() {
           </section>
 
           {upcoming.length > 0 && (
-            <section aria-labelledby="upcoming-heading" className="aq-card p-4 sm:p-5">
+            <section
+              aria-labelledby="upcoming-heading"
+              className="aq-card p-4 sm:p-5 lg:col-start-1 lg:row-start-2"
+            >
               <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-900">
                 Coming up in this {mode}
               </h2>
@@ -317,7 +324,6 @@ function Calendar() {
               </ul>
             </section>
           )}
-        </div>
       </div>
     </div>
   );

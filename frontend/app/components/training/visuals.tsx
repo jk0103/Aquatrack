@@ -263,7 +263,13 @@ export function StatusDot({ status, onLight = false }: { status: SessionStatus; 
     canceled: onLight ? "bg-slate-300" : "bg-white/30",
     replaced: onLight ? "bg-slate-300" : "bg-white/30",
   }[status];
-  return <span aria-hidden="true" className={`block h-2.5 w-2.5 rounded-full ${look}`} />;
+  return (
+    <span
+      aria-hidden="true"
+      data-status={status}
+      className={`block h-2.5 w-2.5 rounded-full ${look}`}
+    />
+  );
 }
 
 export function CheckIcon({ className = "h-4 w-4" }: { className?: string }) {

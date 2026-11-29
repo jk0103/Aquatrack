@@ -61,8 +61,10 @@ export function CoachCard({
   main,
   topics,
   onTopic,
+  framesLoading = false,
 }: {
   topic: StageTopic;
+  framesLoading?: boolean; // the topic's frames are still being read: say nothing about them yet
   main: boolean; // the first topic: the main thing to work on
   // Every topic of this result, in order: the card is where the swimmer moves between
   // them, and the header and the stage follow.
@@ -95,7 +97,7 @@ export function CoachCard({
   }
 
   const rows = Boolean(copy.saw || copy.drill);
-  const note = topic.frames.length === 0 && Boolean(topic.note);
+  const note = !framesLoading && topic.frames.length === 0 && Boolean(topic.note);
   return (
     <section aria-label="About this focus" className="feedback-enter rounded-2xl glass p-4 sm:p-5">
       {several && (

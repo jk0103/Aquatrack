@@ -3,13 +3,13 @@
 import { useId } from "react";
 
 import { Disclosure } from "@/app/components/kit";
+import { Chevron, Fold } from "@/app/components/training/Fold";
 import {
   ActivityArt,
   BasisBadge,
   basisShort,
   categoryLabel,
   Chip,
-  CloseIcon,
   evidenceShort,
   linkClass,
 } from "@/app/components/training/visuals";
@@ -48,56 +48,54 @@ export function ActivityCard({
   return (
     <article
       aria-labelledby={id}
-      className={`aq-card overflow-hidden ${open ? "sm:col-span-2 xl:col-span-3" : "aq-lift"} ${
-        activity?.not_offered && !open ? "opacity-75" : ""
-      }`}
+      className="contents"
     >
-      <div className={`relative ${open ? "flex gap-4 p-4 sm:p-5" : ""}`}>
-        <ActivityArt
-          category={activity?.category ?? ""}
-          className={open ? "h-16 w-24 sm:h-20 sm:w-32" : "h-24 w-full rounded-none"}
-        />
-        <div className={`min-w-0 flex-1 ${open ? "" : "p-4"}`}>
-          <p className="text-xs font-medium text-slate-500">
-            {categoryLabel(activity?.category ?? "")}
-            {activity ? ` · ${activity.min_minutes}–${activity.max_minutes} min` : ""}
-          </p>
-          <h3 id={id} className="text-base leading-snug font-semibold text-slate-900">
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-expanded={open}
-              className="rounded text-left after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky-600"
-            >
-              {name}
-            </button>
-          </h3>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {recommendation && <BasisBadge basis={recommendation.basis} />}
-            {evidence && <Badge tone="slate">{evidence}</Badge>}
-            {activity?.not_offered && <Badge tone="amber">Not available for you</Badge>}
-          </div>
-          {!open && (
-            <p className="mt-2 line-clamp-2 text-sm text-slate-600">
-              {recommendation ? recommendation.reason : activity?.purpose}
+      <div
+        className={`aq-card relative mb-4 overflow-hidden ${
+          open ? "outline-2 -outline-offset-1 outline-sky-500/70" : "aq-lift"
+        }`}
+      >
+        <div className={`transition-opacity duration-200 ${activity?.not_offered && !open ? "opacity-70" : ""}`}>
+        <ActivityArt category={activity?.category ?? ""} className="h-20 w-full rounded-none" />
+        <div className="flex gap-3 p-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium text-slate-500">
+              {categoryLabel(activity?.category ?? "")}
+              {activity ? ` · ${activity.min_minutes}–${activity.max_minutes} min` : ""}
             </p>
-          )}
+            <h3 id={id} className="text-base leading-snug font-semibold text-slate-900">
+              <button
+                type="button"
+                onClick={onToggle}
+                aria-expanded={open}
+                className="rounded text-left after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky-600"
+              >
+                {name}
+              </button>
+            </h3>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {recommendation && <BasisBadge basis={recommendation.basis} />}
+              {evidence && <Badge tone="slate">{evidence}</Badge>}
+              {activity?.not_offered && <Badge tone="amber">Not available for you</Badge>}
+            </div>
+          </div>
+          <Chevron open={open} />
         </div>
-        {open && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"
-          >
-            <CloseIcon />
-          </span>
-        )}
+        <div className="-mt-2 px-4 pb-4">
+          <p className="line-clamp-2 text-sm text-slate-600">
+            {recommendation ? recommendation.reason : activity?.purpose}
+          </p>
+        </div>
+        </div>
       </div>
 
-      {open && (
-        <div className="aq-fade border-t border-slate-200/80 px-4 pt-4 pb-4 sm:px-5 sm:pb-5">
+      <Fold open={open} className="col-span-full">
+        <div className="pb-4">
+        <div className="aq-card px-4 pt-4 pb-4 sm:px-5 sm:pb-5">
           <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
-              <p className="text-sm text-slate-700">
+              <p className="text-sm font-semibold text-slate-900">{name}</p>
+              <p className="mt-1 text-sm text-slate-700">
                 {recommendation ? recommendation.reason : activity?.purpose}
               </p>
               {activity?.not_offered && (
@@ -211,7 +209,8 @@ export function ActivityCard({
             </div>
           </div>
         </div>
-      )}
+        </div>
+      </Fold>
     </article>
   );
 }

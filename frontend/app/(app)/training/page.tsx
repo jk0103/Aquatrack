@@ -6,10 +6,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useUser } from "@/app/components/AppShell";
 import { Disclosure, PageIntro, Segmented } from "@/app/components/kit";
 import { ActivityCard } from "@/app/components/training/ActivityCard";
+import { Fold } from "@/app/components/training/Fold";
 import {
   DOSE_NOTE,
   PlanControls,
   PlanPreview,
+  planTitle,
   usePlanMaker,
 } from "@/app/components/training/PlanMaker";
 import { SessionCard } from "@/app/components/training/SessionCard";
@@ -128,25 +130,6 @@ export default function TrainingPage() {
       )}
       {!view && !error && <LoadingState label="Loading your training…" />}
 
-      {view && !started && (
-        <section className="aq-card-deep px-5 py-9 sm:px-8 sm:py-10" aria-labelledby="start-heading">
-          <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-            <div>
-              <h2 id="start-heading" className="text-2xl font-semibold text-white sm:text-3xl">
-                Plan your first week
-              </h2>
-              <p className="mt-1.5 max-w-md text-sm text-sky-100/90">
-                No saved plans yet. You see a preview first; nothing is saved until you say so.
-              </p>
-              <div className="mt-5">
-                <PlanControls maker={maker} onDeep />
-              </div>
-            </div>
-            <WeekStrip days={weekDates(today)} sessions={new Map()} rest={new Set()} today={today} />
-          </div>
-        </section>
-      )}
-
       {view && started && week && (
         <WeekPanel
           key={week}
@@ -169,16 +152,36 @@ export default function TrainingPage() {
         />
       )}
 
-      {view && started && (
-        <section className="aq-card-tint flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-5">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Make a new plan</h2>
-            <p className="text-xs text-slate-600">Preview first. Nothing is saved until you say so.</p>
-          </div>
-          <PlanControls maker={maker} />
-        </section>
-      )}
-      <PlanPreview maker={maker} />
+      <div>
+        {view && !started && (
+          <section className="aq-card-deep px-5 py-9 sm:px-8 sm:py-10" aria-labelledby="start-heading">
+            <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+              <div>
+                <h2 id="start-heading" className="text-2xl font-semibold text-white sm:text-3xl">
+                  Plan your first week
+                </h2>
+                <p className="mt-1.5 max-w-md text-sm text-sky-100/90">
+                  No saved plans yet. You see a preview first; nothing is saved until you say so.
+                </p>
+                <div className="mt-5">
+                  <PlanControls maker={maker} onDeep />
+                </div>
+              </div>
+              <WeekStrip days={weekDates(today)} sessions={new Map()} rest={new Set()} today={today} />
+            </div>
+          </section>
+        )}
+        {view && started && (
+          <section className="aq-card-tint flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-5">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Make a new plan</h2>
+              <p className="text-xs text-slate-600">You preview it before anything is saved.</p>
+            </div>
+            <PlanControls maker={maker} />
+          </section>
+        )}
+        <PlanPreview maker={maker} />
+      </div>
 
       {view && (
         <Setup
@@ -311,22 +314,18 @@ function WeekPanel({
           Nothing planned in these 7 days.
         </p>
       ) : (
-        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mb-1 grid grid-flow-row-dense gap-x-4 md:grid-cols-2 xl:grid-cols-3">
           {all.map((s) => (
-            <div
+            <SessionCard
               key={s.id}
-              id={`session-${s.id}`}
-              className={`scroll-mt-24 ${s.id === openId ? "md:col-span-2 xl:col-span-3" : ""}`}
-            >
-              <SessionCard
-                session={s}
-                library={view.library}
-                videos={feed.videos}
-                onChanged={onChanged}
-                open={s.id === openId}
-                onOpenChange={(next) => open(next ? s.id : null)}
-              />
-            </div>
+              row
+              session={s}
+              library={view.library}
+              videos={feed.videos}
+              onChanged={onChanged}
+              open={s.id === openId}
+              onOpenChange={(next) => open(next ? s.id : null)}
+            />
           ))}
         </div>
       )}
@@ -334,7 +333,7 @@ function WeekPanel({
       {plan && (
         <Disclosure
           title="About this plan"
-          hint={`${plan.title}${plan.version > 1 ? ` (version ${plan.version})` : ""}`}
+          hint={`${planTitle(plan)}${plan.version > 1 ? ` · version ${plan.version}` : ""}`}
         >
           <div className="flex flex-wrap items-center gap-2">
             <BasisBadge basis={plan.basis} />
@@ -417,39 +416,47 @@ function Setup({
           </Link>
           .
         </p>
-      ) : editing && profile && uid ? (
-        <div className="aq-fade mt-4">
-          <TrainingPrefsForm
-            uid={uid}
-            profile={profile}
-            onCancel={() => setEditing(false)}
-            onSaved={() => {
-              setEditing(false);
-              onSaved();
-            }}
-          />
-        </div>
       ) : (
         <>
-          <ul className="mt-3 flex flex-wrap gap-1.5">
-            {chips.map((text) => (
-              <li key={text} className="max-w-full">
-                <Chip>{text}</Chip>
-              </li>
-            ))}
-          </ul>
-          {s.missing.length > 0 && (
-            <p className="mt-3 text-xs text-amber-800">
-              Not set yet: {s.missing.join(", ")}. Plans use cautious defaults for these.
+          <Fold open={editing}>
+            {profile && uid && (
+              <div className="pt-4">
+                <TrainingPrefsForm
+                  uid={uid}
+                  profile={profile}
+                  onCancel={() => setEditing(false)}
+                  onSaved={() => {
+                    setEditing(false);
+                    onSaved();
+                  }}
+                />
+              </div>
+            )}
+          </Fold>
+          <Fold open={!editing}>
+            <ul className="flex flex-wrap gap-1.5 pt-3">
+              {chips.map((text) => (
+                <li key={text} className="max-w-full">
+                  <Chip>{text}</Chip>
+                </li>
+              ))}
+              {s.missing.map((text) => (
+                <li key={text} className="max-w-full">
+                  <span className="inline-flex max-w-full items-center rounded-full border border-dashed border-slate-300 px-2.5 py-[3px] text-xs font-medium text-slate-500">
+                    <span className="truncate">{text}: not set</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2.5 text-xs text-slate-500">
+              {s.missing.length > 0 && "Plans use cautious defaults for what is not set. "}
+              Level and goals are edited in{" "}
+              <Link href="/profile" className={linkClass}>
+                your profile
+              </Link>
+              .
             </p>
-          )}
-          <p className="mt-2 text-xs text-slate-500">
-            Level and goals are edited in{" "}
-            <Link href="/profile" className={linkClass}>
-              your profile
-            </Link>
-            .
-          </p>
+          </Fold>
         </>
       )}
     </section>
@@ -460,9 +467,9 @@ const ANALYSIS_NOTE: Record<TrainingOverview["analysis"]["state"], string> = {
   none: "No analysed video yet. Practice follows your goals.",
   unavailable: "Your latest video could not be measured. Practice follows your goals.",
   no_supported_issue:
-    "Your latest analysis found no supported technique issue. Practice follows your goals; none of it is a correction.",
+    "No supported technique issue in your latest analysis. Practice follows your goals; none of it is a correction.",
   supported:
-    "Your latest analysis has a supported finding. Practice linked to it is marked Analysis-based: something to look at, not a confirmed fault.",
+    "Your latest analysis has a supported finding. Linked practice is marked Analysis-based: something to look at, not a confirmed fault.",
 };
 
 // Activities as cards: the ones suggested for this swimmer, or the whole curated library.
@@ -508,7 +515,7 @@ function Practice({ view }: { view: TrainingOverview }) {
           No practice matches your level and equipment yet.
         </p>
       ) : (
-        <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="-mb-1 grid grid-flow-row-dense gap-x-4 sm:grid-cols-2 xl:grid-cols-3">
           {tab === "suggested"
             ? view.recommendations.map((r) => (
                 <ActivityCard
@@ -577,8 +584,8 @@ function Recorded({ view }: { view: TrainingOverview }) {
         </ul>
       )}
       <p className="mt-3 text-xs text-slate-500">
-        Counted only when you mark a session. This is a record of practice, kept apart from
-        what your videos measure.
+        Counted only when you mark a session. A record of practice, kept apart from what your
+        videos measure.
       </p>
     </Disclosure>
   );

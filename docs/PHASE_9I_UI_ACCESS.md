@@ -73,3 +73,41 @@ with one action.
   (no upload was made); queued, analysing and failed cards on Home and History; analysis-
   based plans and the plan-conflict panels on Training; dark mode beyond a few pages. No
   analysis and no model call were made in this phase.
+
+## 4. Phase 9J: visual and state QA on the deployed site (2026-11-30)
+
+Looked at on the deployed site itself (Playwright against the live address, read-only,
+signed in as QA accounts; `frontend/e2e/deployed_shots.spec.ts`): Home, Analyze, Training,
+Calendar, Progress, History, Profile and a stored result at 1440, 1280, 768 and 390 px in
+light and dark, an account with one real analysis and an account with none, and the
+sign-in pages. Found there and fixed:
+
+- **Home threw a hydration error on every load** (React #418): the week strip drew today's
+  date while rendering, and the prerendered page carried the build day. Besides the error,
+  the recovery dropped the dark theme, so Home alone stayed light in dark mode. The date is
+  now read after hydration; the same pattern on the Analyze date field was fixed too.
+- **The result page said "No frames were saved for this suggestion" while its frames were
+  still loading**, for several seconds: the image links were asked for one after another.
+  They are now asked for together and nothing is said about frames until they are read.
+- No horizontal overflow, server error or page error in the final pass at any width or theme.
+
+Fixed from local browser work (emulators; fixtures labelled as such in the specs):
+
+- Training and Calendar: every expanding part closes as smoothly as it opens; a card keeps
+  its place when opened; touch targets of 42 px or more; conflict panels in one sentence
+  with their choices as buttons; Skip, Cancel, Delete, complete, undo, move and add checked
+  through the UI with the ring, strip, badges and calendar dots compared after each step
+  (`e2e/training_shots.spec.ts`).
+- Upload and analysis states (`e2e/states.spec.ts`): a clip over 180 seconds is refused
+  before it is uploaded (it used to upload and fail); clearer messages for a wrong type, a
+  file over 500 MB and sign-in and sign-up errors; Home and History cards follow a queued
+  or running analysis without a reload and show a failed upload; queued, running, failed
+  and cancelled cards were seen for the first time and their notes corrected.
+- History and Home show the swimmer's own first stored coaching frame as the card picture
+  where one exists (one document read and one image per card on screen, cached); otherwise
+  the metadata tile. Seen on the deployed site with the real analysis.
+- Home and History count the same things in the same words.
+
+Not checked on the deployed site: uploads and analysis states (no upload was made there),
+Training with a saved plan, several coaching topics. Not checked anywhere: Safari and
+Firefox, analysis-based training plans.
