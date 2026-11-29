@@ -423,3 +423,109 @@ def test_advice_frames_go_when_the_video_is_deleted(advice_job, monkeypatch):
     assert any("/frames/advice-" in path for path in store.files)
     jobs.delete_video(store, "vid1", "u1")
     assert not store.frames and not any("/frames/" in path for path in store.files)
+
+
+# ---------- a video deleted while the worker is still adding to its result ----------
+# After "ready" the worker writes the interpretation, the feedback, the advice (a model call
+# of a minute or more; FAKE here) and two sets of frames, outside the job's lease. The
+# swimmer can delete the video at any of those moments. In each test the deletion happens
+# just before one of the writes lands, as it would if it arrived during that step.
+
+LATE_WRITES = [
+    ("save_interpretation", 1),
+    ("save_feedback", 1),
+    ("save_advice", 1),
+    ("save_problem_frames", 1),  # the feedback's frames
+    ("save_problem_frames", 2),  # the advice's frames
+]
+
+
+def delete_before(store, monkeypatch, method, nth, how):
+    """Make the `nth` call of `store.method` arrive after the video was deleted (`gone`) or
+    after its deletion started and stopped part-way (`deleting`)."""
+    original, calls = getattr(store, method), {"n": 0, "late": 0}
+
+    def late(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == nth:
+            calls["late"] += 1
+            if how == "gone":
+                jobs.delete_video(store, "vid1", "u1")  # what DELETE /videos/{id} does
+            else:
+                store.videos["vid1"]["status"] = "deleting"
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(store, method, late)
+    return calls
+
+
+def nothing_left(store):
+    assert store.get_video("vid1") is None
+    for table in (
+        store.analyses,
+        store.interpretations,
+        store.feedback,
+        store.advice,
+        store.frames,
+    ):
+        assert not [key for key in table if key[0] == "vid1"]
+    assert not [path for path in store.files if "/vid1" in path]
+
+
+@pytest.mark.parametrize("how", ["gone", "deleting"])
+@pytest.mark.parametrize(("method", "nth"), LATE_WRITES)
+def test_a_write_that_lands_after_the_video_was_deleted_is_removed_again(
+    advice_job, monkeypatch, method, nth, how
+):
+    store, source = advice_job
+    calls = delete_before(store, monkeypatch, method, nth, how)
+    fake = FakeInterpreter(
+        answer(
+            suggestions=[
+                suggestion(evidence_refs=["motion.cycle_to_cycle.cycle_duration_s"], times_s=[])
+            ]
+        )
+    )
+    monkeypatch.setattr(advice, "interpreter_from_env", lambda: fake)
+    jobs.run_job(store, source, "vid1", "w1")  # must not raise: a deletion is not a failure
+    assert calls["late"] == 1, "the write under test happened"
+    nothing_left(store)
+    # Nothing further was made for a video that is gone: no model call after the deletion.
+    assert fake.calls == (0 if method in ("save_interpretation", "save_feedback") else 1)
+
+
+def test_deleting_twice_and_deleting_after_the_worker_cleaned_up_are_harmless(
+    advice_job, monkeypatch
+):
+    store, source = advice_job
+    delete_before(store, monkeypatch, "save_advice", 1, "gone")
+    monkeypatch.setattr(advice, "interpreter_from_env", lambda: FakeInterpreter(answer()))
+    jobs.run_job(store, source, "vid1", "w1")
+    nothing_left(store)
+    # A repeated request finds nothing, says so, and changes nothing.
+    assert jobs.delete_video(store, "vid1", "u1") == {"deleted": True, "already_deleted": True}
+    nothing_left(store)
+
+
+def test_a_deletion_that_stopped_part_way_is_finished_by_the_late_write(advice_job, monkeypatch):
+    """The API's deletion failed after removing the files (a lost connection, simulated);
+    the record is left as "deleting". The worker's next write must finish the job, not add
+    to what is left."""
+    store, source = advice_job
+    original, state = store.save_advice, {"done": False}
+
+    def late(*args, **kwargs):
+        if not state["done"]:
+            state["done"] = True
+            store.fail_delete_at = "documents"
+            with pytest.raises(jobs.JobRequestError) as incomplete:
+                jobs.delete_video(store, "vid1", "u1")
+            assert incomplete.value.status_code == 503
+            store.fail_delete_at = None
+            assert store.get_video("vid1").status == "deleting"
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(store, "save_advice", late)
+    monkeypatch.setattr(advice, "interpreter_from_env", lambda: FakeInterpreter(answer()))
+    jobs.run_job(store, source, "vid1", "w1")
+    nothing_left(store)

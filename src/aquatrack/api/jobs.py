@@ -708,34 +708,10 @@ def process(
                 log.info("analysis result not recorded, job no longer ours video=%s", video_id)
                 return
             log.info("analysis ready video=%s grade=%s", video_id, result.quality.grade.value)
-            # Interpretation is a separate step on the stored result. If it fails the analysis
-            # still stands, and it can be run again without new pose inference.
             try:
-                ready = store.get_video(video_id)
-                if ready is not None:
-                    interpret_video(store, ready, analysis_id)
-            except Exception:
-                log.exception("interpretation failed video=%s", video_id)
-            # Advice: the motion is interpreted from the pose still in memory. Optional: a
-            # failure leaves the analysis, the interpretation and the feedback as they are.
-            try:
-                ready = store.get_video(video_id)
-                if ready is not None:
-                    advise_video(store, ready, analysis_id, raw, result)
-            except Exception:
-                log.exception("advice failed video=%s", video_id)
-            # Frames that show the feedback's priorities, read from the video still on disk.
-            # Optional: a failure leaves the analysis and the feedback as they are.
-            try:
-                problem_frames_for(store, video_id, analysis_id, raw, local, work)
-            except Exception:
-                log.exception("problem frames failed video=%s", video_id)
-            # Frames for the advice's suggestions, chosen by code from what each one cites.
-            # Optional in the same way: the advice stays readable without them.
-            try:
-                advice_frames_for(store, video_id, analysis_id, raw, local, work)
-            except Exception:
-                log.exception("advice frames failed video=%s", video_id)
+                _after_ready(store, video_id, analysis_id, raw, result, local, work)
+            except VideoGone:
+                log.info("analysis finished for a video deleted meanwhile video=%s", video_id)
     except LeaseLost:
         log.info("analysis stopped, lease lost video=%s", video_id)
     except Cancelled:
@@ -870,6 +846,7 @@ def interpret_video(
     found = interpret(result, video.id, analysis_id, context, history)
     interpretation_id = f"{_now():%Y%m%dT%H%M%S%f}"
     store.save_interpretation(video, interpretation_id, found.to_firestore())
+    _keep_or_remove(store, video)
     store.update_video(
         video.id,
         {
@@ -910,6 +887,7 @@ def interpret_video(
         basis = found.model_dump_json(exclude={"created_at"})
         fid = feedback_id(basis, feedback)
         store.save_feedback(video, fid, feedback.to_firestore())
+        _keep_or_remove(store, video)
         store.update_video(
             video.id,
             {
@@ -924,9 +902,79 @@ def interpret_video(
                 },
             },
         )
+    except VideoGone:
+        raise
     except Exception:
         log.exception("feedback failed video=%s", video.id)
     return found
+
+
+def _after_ready(
+    store: Store,
+    video_id: str,
+    analysis_id: str,
+    raw: RawPose,
+    result: AnalysisResult,
+    local: Path,
+    work: Path,
+) -> None:
+    """What the worker adds to a stored analysis, outside the job's lease. Each step is
+    optional: a failure leaves the analysis and the earlier steps as they are. A video
+    deleted meanwhile ends all of it (VideoGone), with nothing left behind."""
+    # Interpretation is a separate step on the stored result. If it fails the analysis
+    # still stands, and it can be run again without new pose inference.
+    try:
+        ready = store.get_video(video_id)
+        if ready is not None:
+            interpret_video(store, ready, analysis_id)
+    except VideoGone:
+        raise
+    except Exception:
+        log.exception("interpretation failed video=%s", video_id)
+    # Advice: the motion is interpreted from the pose still in memory.
+    try:
+        ready = store.get_video(video_id)
+        if ready is not None:
+            advise_video(store, ready, analysis_id, raw, result)
+    except VideoGone:
+        raise
+    except Exception:
+        log.exception("advice failed video=%s", video_id)
+    # Frames that show the feedback's priorities, read from the video still on disk.
+    try:
+        problem_frames_for(store, video_id, analysis_id, raw, local, work)
+    except VideoGone:
+        raise
+    except Exception:
+        log.exception("problem frames failed video=%s", video_id)
+    # Frames for the advice's suggestions, chosen by code from what each one cites.
+    try:
+        advice_frames_for(store, video_id, analysis_id, raw, local, work)
+    except VideoGone:
+        raise
+    except Exception:
+        log.exception("advice frames failed video=%s", video_id)
+
+
+class VideoGone(JobRequestError):
+    """The video was deleted while something was being made for it."""
+
+    def __init__(self) -> None:
+        super().__init__(404, "Video not found.")
+
+
+def _keep_or_remove(store: Store, video: VideoRecord) -> None:
+    """Call right after storing anything for `video` outside the job's lease (the steps
+    that follow "ready": interpretation, feedback, advice, frames; some take a minute or
+    more). The swimmer may have deleted the video meanwhile, and a document or file written
+    after that would be left behind for a record that no longer exists. If the video is
+    gone or being deleted, everything stored for it is removed again (the deletion is safe
+    to repeat) and VideoGone stops the caller."""
+    current = store.get_video(video.id)
+    if current is None or current.status == Status.DELETING:
+        store.delete_video_data(current or video)
+        log.info("video deleted meanwhile, late results removed video=%s", video.id)
+        raise VideoGone
 
 
 def problem_frames_for(
@@ -957,6 +1005,7 @@ def problem_frames_for(
     doc = store.save_problem_frames(
         video, analysis_id, video.latest_feedback_id, chosen.to_firestore(), files
     )
+    _keep_or_remove(store, video)
     log.info(
         "problem frames video=%s frames=%d empty=%s",
         video_id,
@@ -1009,6 +1058,7 @@ def advice_frames_for(
     )
     chosen.advice_id = advice_id
     doc = store.save_problem_frames(video, analysis_id, frames_id, chosen.to_firestore(), files)
+    _keep_or_remove(store, video)
     log.info(
         "advice frames video=%s suggestions=%d frames=%d",
         video_id,
@@ -1055,12 +1105,8 @@ def advise_video(
         )
         store.save_advice(video, aid, built.to_firestore())
         existing = built.to_firestore()
-        # The model call takes a minute or more, and the swimmer may have deleted the video
-        # meanwhile. What was just written must not be left behind for a video that is gone.
-        current = store.get_video(video.id)
-        if current is None or current.status == Status.DELETING:
-            store.delete_video_data(current or video)
-            raise JobRequestError(404, "Video not found.")
+        # The model call takes a minute or more: the video may have been deleted meanwhile.
+        _keep_or_remove(store, video)
     store.update_video(
         video.id,
         {

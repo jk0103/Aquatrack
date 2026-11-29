@@ -293,6 +293,48 @@ def test_advice_frames_are_stored_for_the_owner_only_and_removed_with_the_video(
     assert not any(store._bucket.blob(path).exists() for path in images)
 
 
+@pytest.mark.parametrize(("method", "nth"), [("save_advice", 1), ("save_problem_frames", 2)])
+def test_a_video_deleted_while_the_worker_is_still_writing_leaves_nothing_in_firebase(
+    store, swimmer, swim_video, monkeypatch, method, nth
+):
+    """Through real Firestore and Storage (emulator): the swimmer deletes the video during
+    the advice call, or while its frames are being stored, and the worker's write lands
+    afterwards. FAKE inference and a FAKE advice model; nothing is interrupted for real."""
+    from test_advice import FakeInterpreter, answer, suggestion
+
+    from aquatrack.analysis import advice
+
+    reply = answer(
+        suggestions=[
+            suggestion(evidence_refs=["motion.cycle_to_cycle.cycle_duration_s"], times_s=[])
+        ]
+    )
+    monkeypatch.setattr(advice, "interpreter_from_env", lambda: FakeInterpreter(reply))
+    original, calls = getattr(store, method), {"n": 0, "late": 0}
+
+    def late(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == nth:
+            calls["late"] += 1
+            assert jobs.delete_video(store, swimmer.video, swimmer.uid)["deleted"]
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(store, method, late)
+    assert jobs.request_analysis(store, swimmer.video, swimmer.uid).started
+    jobs.run_job(store, FakeInference(swim_video), swimmer.video, "late-worker")
+    if not calls["late"]:
+        pytest.skip("a local dev API's embedded worker took the job; stop it to run this test")
+    assert store.get_video(swimmer.video) is None
+    ref = store._db.collection("videos").document(swimmer.video)
+    for name in ("analyses", "interpretations", "feedback", "advice", "frames"):
+        assert list(ref.collection(name).stream()) == [], name
+    left = list(store._bucket.list_blobs(prefix=f"analysis/{swimmer.uid}/{swimmer.video}/"))
+    assert left == []
+    assert not store._bucket.blob(f"videos/{swimmer.uid}/{swimmer.video}.mp4").exists()
+    # asking again is harmless
+    assert jobs.delete_video(store, swimmer.video, swimmer.uid)["already_deleted"] is True
+
+
 class FakeCloudRun:
     """FAKE Cloud Run Admin API (an HTTP session): `jobs.run` creates an execution, listing
     returns them. It starts no container; the test plays the worker itself. It shows the
