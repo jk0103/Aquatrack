@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useUser } from "@/app/components/AppShell";
 import { FormError } from "@/app/components/fields";
 import { UserIcon } from "@/app/components/icons";
-import { EmptyState, Metric, PageIntro } from "@/app/components/kit";
+import { EmptyState, HeroPanel, Metric, PageIntro } from "@/app/components/kit";
 import { DeleteAccount } from "@/app/components/profile/DeleteAccount";
 import {
   BodyFields,
@@ -134,8 +134,14 @@ export default function ProfilePage() {
       />
 
       {!editing && (
-        <section className="aq-card-deep flex flex-wrap items-center gap-x-10 gap-y-6 px-5 py-8 sm:px-8">
-          <div className="flex min-w-0 flex-1 basis-64 items-center gap-4">
+        <HeroPanel
+          image="lanes"
+          side="right"
+          position="80% 62%"
+          aria-label="Your account"
+          className="flex flex-wrap items-center gap-x-10 gap-y-6 px-5 py-9 sm:px-8"
+        >
+          <div className="flex min-w-0 flex-1 basis-64 items-center gap-4 sm:basis-80">
             <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-white/15 font-[family-name:var(--font-display)] text-2xl font-semibold ring-2 ring-white/30">
               {initials}
             </span>
@@ -154,7 +160,7 @@ export default function ProfilePage() {
             </div>
           </div>
           {activity && (
-            <div className="aq-fade flex gap-8 sm:gap-10">
+            <div className="aq-hero-inset aq-fade flex gap-7 bg-[#04213f]/60! px-4 py-3.5 sm:gap-9 sm:px-5">
               <Metric onDeep label="Videos uploaded" value={activity.uploads} />
               <Metric onDeep label="Analyzed" value={activity.analyzed} />
               {activity.latest && (
@@ -169,7 +175,7 @@ export default function ProfilePage() {
               )}
             </div>
           )}
-        </section>
+        </HeroPanel>
       )}
 
       {loadError ? (

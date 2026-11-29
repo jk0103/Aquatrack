@@ -5,15 +5,20 @@ import { useState } from "react";
 
 import { Disclosure, Segmented } from "@/app/components/kit";
 import { SessionChart } from "@/app/components/progress/SessionChart";
+import { Sparkline } from "@/app/components/progress/Sparkline";
+import { SwimMeasurements } from "@/app/components/progress/SwimMeasurements";
 import { Badge } from "@/app/components/ui";
-import { formatMetric, unitLabel } from "@/app/lib/analysisV1";
+import { formatMetric, gradeLabel, gradeTone, unitLabel } from "@/app/lib/analysisV1";
 import {
   sessionLabels,
   shortMetricLabel,
   stateLabel,
+  statusCounts,
+  tileGrid,
   withUnit,
   type ProgressMetric,
   type ProgressSeries,
+  type VideoFacts,
 } from "@/app/lib/history";
 
 const unitOf = (m: ProgressMetric) => unitLabel[m.unit] ?? m.unit;
@@ -26,15 +31,21 @@ const signed = (m: ProgressMetric, v: number) => {
 };
 const clip = (text: string, n = 30) =>
   text.length > n ? `${text.slice(0, n - 1)}…` : text;
+const NO_VALUE =
+  "No value: this measurement did not pass its checks in this swim. The swim's result gives the reason.";
 
-// One comparable group: the chart of one measurement over that group's swims, the latest
-// value of every measurement, and the swims themselves. Only this group's sessions are on
-// the line; a swim where the measurement did not pass its checks is a gap, never a guess.
+// One comparable group. With two or more swims: a card per measurement (latest value, a
+// small line of the group's own values, the API's neutral word for the change), the chart
+// of the chosen measurement beside the chosen swim, and the swims as a table. With one
+// swim there is no line to draw, so that swim's whole measurement set is shown instead.
+// Only this group's sessions share a line; a swim where a measurement did not pass its
+// checks is a gap, never a guess.
 export function TrendSection({
   series,
   groups,
   onGroup,
   fileNames,
+  facts,
   note,
   goalsNote,
   selected,
@@ -44,6 +55,7 @@ export function TrendSection({
   groups: { id: string; label: string }[];
   onGroup: (key: string) => void;
   fileNames: Record<string, string>;
+  facts: Record<string, VideoFacts>;
   note: string;
   goalsNote: string | null;
   selected: string | null;
@@ -55,27 +67,47 @@ export function TrendSection({
   const labels = sessionLabels(series.sessions);
   const groupLabel = groups.find((g) => g.id === series.key)?.label ?? "";
   const one = series.sessions.length === 1;
+  const groupSwitch = groups.length > 1 && (
+    <Segmented
+      label="Comparable group"
+      options={groups}
+      value={series.key}
+      onChange={onGroup}
+    />
+  );
+
+  if (one) {
+    const only = series.sessions[0];
+    return (
+      <>
+        {groupSwitch && <div className="flex justify-end">{groupSwitch}</div>}
+        <SwimMeasurements
+          videoId={only.videoId}
+          facts={facts[only.videoId] ?? null}
+          title={[
+            labels[0],
+            fileNames[only.videoId],
+            groupLabel,
+            series.camera,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          fallback={series.metrics}
+        />
+      </>
+    );
+  }
 
   const heading = (
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
-        <h2 className="text-xl font-semibold text-slate-900">
-          {metric ? metric.label : groupLabel}
-        </h2>
+        <h2 className="text-xl font-semibold text-slate-900">{groupLabel}</h2>
         <p className="text-sm text-slate-500">
-          {groupLabel}
-          {series.camera ? ` · ${series.camera}` : ""} ·{" "}
-          {series.sessions.length} {one ? "swim" : "swims"}
+          {series.camera ? `${series.camera} · ` : ""}
+          {series.sessions.length} swims filmed the same way
         </p>
       </div>
-      {groups.length > 1 && (
-        <Segmented
-          label="Comparable group"
-          options={groups}
-          value={series.key}
-          onChange={onGroup}
-        />
-      )}
+      {groupSwitch}
     </div>
   );
 
@@ -104,88 +136,194 @@ export function TrendSection({
   const activeIndex = series.sessions.findIndex((s) => s.videoId === activeId);
   const activeMeasured = measured.findIndex((s) => s.videoId === activeId);
   const previous = activeMeasured > 0 ? measured[activeMeasured - 1] : null;
+  const activePoint = byVideo.get(activeId)!;
+  const activeFacts = facts[activeId] ?? null;
+  const counts = statusCounts(activeFacts);
   const overall = metric.overall;
+  const grid = tileGrid(series.metrics.length);
 
   return (
     <>
-      <section className="aq-card p-4 sm:p-6">
+      <section aria-label="Measurements in this group" className="space-y-4">
         {heading}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          {series.metrics.length > 1 ? (
-            <Segmented
-              label="Measurement"
-              options={series.metrics.map((m) => ({
-                id: m.metricKey,
-                label: shortMetricLabel(m),
-              }))}
-              value={metric.metricKey}
-              onChange={setMetricKey}
-            />
-          ) : (
-            <span />
-          )}
-          <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-            {overall ? (
-              <>
-                {overall.change !== null && (
-                  <span className="tabular-nums">
-                    First to latest {signed(metric, overall.change)}
-                  </span>
-                )}
-                <Badge tone="slate">{stateLabel[overall.state]}</Badge>
-              </>
-            ) : (
-              <Badge tone="slate">
-                {one ? "First measurement" : "Measured once"}
-              </Badge>
-            )}
-          </p>
-        </div>
-
-        <div key={`${series.key}-${metric.metricKey}`} className="aq-fade mt-3">
-          <SessionChart
-            points={points}
-            unit={unitOf(metric)}
-            format={(v) => formatMetric(v, metric.unit)}
-            minSpan={(overall?.threshold ?? 0) * 2}
-            selected={activeIndex}
-            onSelect={(i) => onSelect(series.sessions[i].videoId)}
-            ariaLabel={`${metric.label} across ${metric.points.length} ${metric.points.length === 1 ? "swim" : "swims"}: ${metric.points.map((p) => valueOf(metric, p.value)).join(", ")}`}
-          />
-        </div>
-
-        <div className="aq-card-tint mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-          <p className="min-w-0">
-            <span className="block truncate text-sm font-medium text-slate-900">
-              {labels[activeIndex]}
-              {fileNames[activeId] ? ` · ${fileNames[activeId]}` : ""}
-            </span>
-            <span className="block text-xs text-slate-600 tabular-nums">
-              {metric.label}: {valueOf(metric, byVideo.get(activeId)!.value)}
-            </span>
-          </p>
-          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {previous ? (
-              <Link
-                href={`/compare?a=${previous.videoId}&b=${activeId}`}
-                className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
+        <div
+          role="radiogroup"
+          aria-label="Measurement"
+          className={`grid gap-3 ${grid.grid}`}
+        >
+          {series.metrics.map((m, i) => {
+            const last = m.points[m.points.length - 1];
+            const on = m === metric;
+            const own = new Map(m.points.map((p) => [p.videoId, p.value]));
+            const state = m.overall ? stateLabel[m.overall.state] : "Measured once";
+            return (
+              <button
+                key={m.metricKey}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={`${shortMetricLabel(m)}: latest ${valueOf(m, last.value)}, ${state.toLowerCase()}${m.overall && m.overall.change !== null ? `, first to latest ${signed(m, m.overall.change)}` : ""}`}
+                onClick={() => setMetricKey(m.metricKey)}
+                className={`aq-card aq-lift flex min-w-0 flex-col p-4 text-left focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none ${grid.span(i)} ${
+                  on ? "ring-2 ring-sky-600" : ""
+                }`}
               >
-                Compare with the swim before
-              </Link>
-            ) : (
-              one && (
-                <span className="text-xs text-slate-500">
-                  A second swim filmed the same way starts the line
+                <span
+                  className={`text-xs font-medium ${on ? "text-sky-800" : "text-slate-500"}`}
+                >
+                  {shortMetricLabel(m)}
                 </span>
-              )
+                <span className="mt-1 font-[family-name:var(--font-display)] text-3xl leading-none font-semibold text-slate-900 tabular-nums">
+                  {formatMetric(last.value, m.unit)}
+                  {unitOf(m).length <= 2 && (
+                    <span className="ml-0.5 text-lg font-medium text-slate-500">
+                      {unitOf(m)}
+                    </span>
+                  )}
+                </span>
+                <span className="mt-0.5 block h-4 text-xs leading-4 text-slate-500">
+                  {unitOf(m).length > 2 ? unitOf(m) : ""}
+                </span>
+                <span className="mt-2 block h-8">
+                  <Sparkline
+                    values={series.sessions.map((s) => own.get(s.videoId) ?? null)}
+                    minSpan={(m.overall?.threshold ?? 0) * 2}
+                    active={on}
+                  />
+                </span>
+                <span className="mt-2 block text-[11px] leading-tight text-slate-500">
+                  {m.overall && m.overall.change !== null && (
+                    <span className="block font-medium text-slate-700 tabular-nums">
+                      {signed(m, m.overall.change)} since first
+                    </span>
+                  )}
+                  <span className="block">{state}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="aq-card p-4 sm:p-6">
+        <div className="grid gap-x-8 gap-y-5 xl:grid-cols-12">
+          <div className="min-w-0 xl:col-span-8">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <h2 className="text-xl font-semibold text-slate-900">{metric.label}</h2>
+              <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                {overall ? (
+                  <>
+                    {overall.change !== null && (
+                      <span className="tabular-nums">
+                        First to latest {signed(metric, overall.change)}
+                      </span>
+                    )}
+                    <Badge tone="slate">{stateLabel[overall.state]}</Badge>
+                  </>
+                ) : (
+                  <Badge tone="slate">Measured once</Badge>
+                )}
+              </p>
+            </div>
+            <div key={`${series.key}-${metric.metricKey}`} className="aq-fade mt-3">
+              <SessionChart
+                points={points}
+                unit={unitOf(metric)}
+                format={(v) => formatMetric(v, metric.unit)}
+                minSpan={(overall?.threshold ?? 0) * 2}
+                selected={activeIndex}
+                onSelect={(i) => onSelect(series.sessions[i].videoId)}
+                ariaLabel={`${metric.label} across ${metric.points.length} ${metric.points.length === 1 ? "swim" : "swims"}: ${metric.points.map((p) => valueOf(metric, p.value)).join(", ")}`}
+                height={260}
+              />
+            </div>
+          </div>
+
+          <div
+            role="status"
+            aria-label="Selected swim"
+            className="aq-card-tint flex min-w-0 flex-col gap-3 p-4 xl:col-span-4"
+          >
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-slate-900">{labels[activeIndex]}</p>
+              <p className="truncate text-xs text-slate-600">
+                {fileNames[activeId] ?? ""}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500">
+                {shortMetricLabel(metric)}
+              </p>
+              <p className="font-[family-name:var(--font-display)] text-4xl leading-none font-semibold text-slate-900 tabular-nums">
+                {formatMetric(activePoint.value, metric.unit)}
+                <span className="ml-1 text-base font-medium text-slate-500">
+                  {unitOf(metric)}
+                </span>
+              </p>
+              {activePoint.cycles > 0 && (
+                <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                  From {activePoint.cycles}{" "}
+                  {activePoint.cycles === 1 ? "cycle" : "cycles"}
+                </p>
+              )}
+            </div>
+            {(activeFacts?.grade || counts) && (
+              <div className="space-y-2">
+                {counts && (
+                  <div>
+                    <div
+                      role="img"
+                      aria-label={`${counts.reliable} measurements passed their checks, ${counts.limited} limited${counts.missing !== null ? `, ${counts.missing} not measurable` : ""}`}
+                      className="flex gap-[3px]"
+                    >
+                      {Array.from(
+                        { length: counts.total ?? counts.reliable + counts.limited },
+                        (_, i) => (
+                          <span
+                            key={i}
+                            className={`h-2 flex-1 rounded-[3px] ${
+                              i < counts.reliable
+                                ? "bg-sky-600"
+                                : i < counts.reliable + counts.limited
+                                  ? "bg-sky-600/35"
+                                  : "ring-1 ring-slate-300 ring-inset"
+                            }`}
+                          />
+                        ),
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-600 tabular-nums">
+                      {counts.reliable} passed checks · {counts.limited} limited
+                      {counts.missing !== null
+                        ? ` · ${counts.missing} not measurable`
+                        : ""}
+                    </p>
+                  </div>
+                )}
+                {activeFacts?.grade && (
+                  <Badge tone={gradeTone[activeFacts.grade]}>
+                    {gradeLabel[activeFacts.grade]}
+                  </Badge>
+                )}
+              </div>
             )}
-            <Link
-              href={`/history/${activeId}`}
-              className="inline-flex min-h-10 items-center rounded-full bg-sky-700 px-4 text-sm font-semibold text-white transition hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Open result
-            </Link>
-          </span>
+            <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
+              <Link
+                href={`/history/${activeId}`}
+                className="inline-flex min-h-10 items-center rounded-full bg-sky-700 px-4 text-sm font-semibold text-white transition hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:outline-none"
+              >
+                Open result
+              </Link>
+              {previous && (
+                <Link
+                  href={`/compare?a=${previous.videoId}&b=${activeId}`}
+                  className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
+                >
+                  Compare with the swim before
+                </Link>
+              )}
+            </div>
+          </div>
         </div>
 
         <Disclosure title="How to read this" className="-mx-4 mt-2 -mb-3 sm:-mx-5 sm:-mb-4">
@@ -208,108 +346,84 @@ export function TrendSection({
         </Disclosure>
       </section>
 
-      <section
-        aria-label={one ? "This swim's measurements" : "Latest measurements"}
-        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
-      >
-        {series.metrics.map((m) => {
-          const last = m.points[m.points.length - 1];
-          return (
-            <div key={m.metricKey} className="aq-card flex flex-col p-4">
-              <p className="text-xs font-medium text-slate-500">
-                {shortMetricLabel(m)}
-              </p>
-              <p className="mt-1 font-[family-name:var(--font-display)] text-3xl leading-none font-semibold text-slate-900 tabular-nums">
-                {formatMetric(last.value, m.unit)}
-                {unitOf(m).length <= 2 && (
-                  <span className="ml-0.5 text-lg font-medium text-slate-500">
+      <section className="aq-card overflow-hidden">
+        <h2 className="px-4 pt-4 text-base font-semibold text-slate-900 sm:px-6 sm:pt-5">
+          Swims in this group
+        </h2>
+        <table className="mt-2 w-full table-fixed text-left text-sm">
+          <thead className="text-xs text-slate-500">
+            <tr className="border-b border-slate-200">
+              <th className="py-2 pr-3 pl-4 font-medium sm:pl-6 xl:w-[30%]">Swim</th>
+              {series.metrics.map((m) => (
+                <th
+                  key={m.metricKey}
+                  className={`px-2 py-2 text-right font-medium ${m === metric ? "w-28 text-sky-800 xl:w-auto" : "hidden xl:table-cell"}`}
+                >
+                  {shortMetricLabel(m)}
+                  <span className="hidden font-normal text-slate-400 xl:block">
                     {unitOf(m)}
                   </span>
-                )}
-              </p>
-              {unitOf(m).length > 2 && (
-                <p className="mt-0.5 text-xs text-slate-500">{unitOf(m)}</p>
-              )}
-              <p className="mt-auto pt-2 text-[11px] leading-tight text-slate-500">
-                {m.overall
-                  ? stateLabel[m.overall.state]
-                  : one
-                    ? "First measurement"
-                    : "Measured once"}
-              </p>
-            </div>
-          );
-        })}
-      </section>
-
-      {!one && (
-        <section className="aq-card overflow-hidden">
-          <h2 className="px-4 pt-4 text-base font-semibold text-slate-900 sm:px-6 sm:pt-5">
-            Swims in this group
-          </h2>
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="text-xs text-slate-500">
-                <tr className="border-b border-slate-200">
-                  <th className="py-2 pr-3 pl-4 font-medium sm:pl-6">Swim</th>
-                  {series.metrics.map((m) => (
-                    <th
-                      key={m.metricKey}
-                      className={`px-3 py-2 text-right font-medium whitespace-nowrap ${m === metric ? "text-sky-800" : "hidden lg:table-cell"}`}
+                </th>
+              ))}
+              <th className="w-16 py-2 pr-4 sm:w-20 sm:pr-6" />
+            </tr>
+          </thead>
+          <tbody>
+            {[...series.sessions].reverse().map((s) => {
+              const i = series.sessions.indexOf(s);
+              const on = s.videoId === activeId;
+              return (
+                <tr
+                  key={s.videoId}
+                  data-selected={on}
+                  onClick={() => onSelect(s.videoId)}
+                  className={`cursor-pointer border-b border-slate-100 transition-colors last:border-0 ${on ? "bg-sky-50" : "hover:bg-slate-50"}`}
+                >
+                  <td className="py-2.5 pr-3 pl-4 sm:pl-6">
+                    <span className="block font-medium text-slate-900">
+                      {labels[i]}
+                    </span>
+                    <span className="block truncate text-xs text-slate-500">
+                      {fileNames[s.videoId] ?? ""}
+                    </span>
+                  </td>
+                  {series.metrics.map((m) => {
+                    const p = m.points.find((x) => x.videoId === s.videoId);
+                    return (
+                      <td
+                        key={m.metricKey}
+                        className={`px-2 py-2.5 text-right whitespace-nowrap tabular-nums ${m === metric ? "font-semibold text-slate-900" : "hidden text-slate-600 xl:table-cell"}`}
+                      >
+                        {p ? (
+                          <>
+                            <span className="xl:hidden">{valueOf(m, p.value)}</span>
+                            <span className="hidden xl:inline">
+                              {formatMetric(p.value, m.unit)}
+                            </span>
+                          </>
+                        ) : (
+                          <span title={NO_VALUE} aria-label={NO_VALUE} className="text-slate-400">
+                            —
+                          </span>
+                        )}
+                      </td>
+                    );
+                  })}
+                  <td className="py-1 pr-4 text-right sm:pr-6">
+                    <Link
+                      href={`/history/${s.videoId}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
                     >
-                      {shortMetricLabel(m)}
-                    </th>
-                  ))}
-                  <th className="py-2 pr-4 sm:pr-6" />
+                      Open
+                    </Link>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {[...series.sessions].reverse().map((s) => {
-                  const i = series.sessions.indexOf(s);
-                  const on = s.videoId === activeId;
-                  return (
-                    <tr
-                      key={s.videoId}
-                      data-selected={on}
-                      onClick={() => onSelect(s.videoId)}
-                      className={`cursor-pointer border-b border-slate-100 transition-colors last:border-0 ${on ? "bg-sky-50" : "hover:bg-slate-50"}`}
-                    >
-                      <td className="w-full max-w-0 py-2.5 pr-3 pl-4 sm:pl-6">
-                        <span className="block font-medium text-slate-900">
-                          {labels[i]}
-                        </span>
-                        <span className="block truncate text-xs text-slate-500">
-                          {fileNames[s.videoId] ?? ""}
-                        </span>
-                      </td>
-                      {series.metrics.map((m) => {
-                        const p = m.points.find((x) => x.videoId === s.videoId);
-                        return (
-                          <td
-                            key={m.metricKey}
-                            className={`px-3 py-2.5 text-right whitespace-nowrap tabular-nums ${m === metric ? "font-semibold text-slate-900" : "hidden text-slate-600 lg:table-cell"}`}
-                          >
-                            {p ? valueOf(m, p.value) : "—"}
-                          </td>
-                        );
-                      })}
-                      <td className="py-1 pr-4 text-right sm:pr-6">
-                        <Link
-                          href={`/history/${s.videoId}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
-                        >
-                          Open
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
     </>
   );
 }

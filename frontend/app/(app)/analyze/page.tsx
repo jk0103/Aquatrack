@@ -15,7 +15,7 @@ import { DemoUploadNotice } from "@/app/components/DemoNotice";
 import { FilmingGuide } from "@/app/components/analyze/FilmingGuide";
 import { FormError } from "@/app/components/fields";
 import { UploadIcon } from "@/app/components/icons";
-import { PageIntro } from "@/app/components/kit";
+import { HeroPanel, PageIntro } from "@/app/components/kit";
 import { ButtonLink } from "@/app/components/ui";
 import { DEMO } from "@/app/lib/access";
 import { describeFirebaseError } from "@/app/lib/firebase";
@@ -42,7 +42,7 @@ const inputClass =
 const labelClass = "block text-xs font-medium text-slate-600";
 // Small controls that sit on the deep panel.
 const onDeepButton =
-  "min-h-10 rounded-full border border-white/30 px-4 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-10 rounded-full border border-white/35 bg-white/5 px-4 text-sm font-medium text-white transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
 // Why this file can't be uploaded, said with what to do next; null if it can.
 function fileProblem(file: File): string | null {
@@ -293,9 +293,13 @@ export default function AnalyzePage() {
             disabled={uploading}
             onChange={(e) => choose(e.target.files?.[0])}
           />
-          <div
+          <HeroPanel
+            as="div"
+            image="reach"
+            side="left"
+            position="12% 60%"
             {...dragHandlers}
-            className={`aq-card-deep transition ${dragging ? "ring-4 ring-sky-400/60" : ""}`}
+            className={`transition ${dragging ? "ring-4 ring-sky-400/60" : ""}`}
           >
             {file && previewUrl ? (
               <div className="px-3 py-8 sm:px-4">
@@ -327,7 +331,9 @@ export default function AnalyzePage() {
                     aria-label={`Preview of ${file.name}`}
                   />
                 )}
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 px-1">
+                {/* The file's line, its buttons and the progress sit on one deep block. */}
+                <div className="aq-hero-inset mt-3 bg-[#04213f]/70! px-3.5 py-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate font-medium">{file.name}</p>
                     <p className="text-sm text-sky-100/80 tabular-nums">
@@ -359,7 +365,7 @@ export default function AnalyzePage() {
                   )}
                 </div>
                 {uploading && (
-                  <div className="aq-fade px-1 pt-3" aria-live="polite">
+                  <div className="aq-fade pt-3" aria-live="polite">
                     <div
                       role="progressbar"
                       aria-label="Upload progress"
@@ -378,24 +384,34 @@ export default function AnalyzePage() {
                     </p>
                   </div>
                 )}
+                </div>
               </div>
             ) : (
               <label
                 htmlFor="video"
-                className="flex min-h-64 cursor-pointer flex-col items-center justify-center rounded-[inherit] px-6 py-14 text-center transition focus-within:ring-4 focus-within:ring-sky-300/60 hover:bg-white/5 sm:min-h-80"
+                className="group flex min-h-64 cursor-pointer items-center justify-center rounded-[inherit] px-4 py-8 transition focus-within:ring-4 focus-within:ring-sky-300/60 sm:min-h-80 sm:justify-end sm:px-7"
               >
+                {/* The drop target: a dashed block on the navy side, clear of the swimmer. */}
                 <span
-                  className={`flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#075985] shadow-lg transition-transform ${dragging ? "scale-110" : ""}`}
+                  className={`aq-hero-inset flex w-full flex-col items-center border-2! border-dashed! px-5 py-9 text-center transition-colors sm:w-[58%] ${
+                    dragging
+                      ? "border-white! bg-[#04213f]/80!"
+                      : "border-white/45! bg-[#04213f]/60! group-hover:bg-[#04213f]/75!"
+                  }`}
                 >
-                  <UploadIcon className="h-7 w-7" />
+                  <span
+                    className={`flex h-16 w-16 items-center justify-center rounded-full bg-white text-[#075985] shadow-lg transition-transform ${dragging ? "scale-110" : ""}`}
+                  >
+                    <UploadIcon className="h-7 w-7" />
+                  </span>
+                  <span className="mt-4 font-[family-name:var(--font-display)] text-2xl font-semibold tracking-wide text-balance">
+                    {dragging ? "Drop the video here" : "Choose a video or drag it here"}
+                  </span>
+                  <span className="mt-1 text-sm text-sky-100/85">One clip at a time</span>
                 </span>
-                <span className="mt-4 font-[family-name:var(--font-display)] text-2xl font-semibold tracking-wide">
-                  {dragging ? "Drop the video here" : "Choose a video or drag it here"}
-                </span>
-                <span className="mt-1 text-sm text-sky-100/80">One clip at a time</span>
               </label>
             )}
-          </div>
+          </HeroPanel>
 
           <p className="mt-2.5 px-1 text-xs text-slate-500">
             MP4, MOV or WebM · up to 500 MB · up to {MAX_CLIP_SECONDS} seconds

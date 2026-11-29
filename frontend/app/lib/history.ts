@@ -403,6 +403,8 @@ export function shortDate(iso: string): string {
 export type VideoFacts = {
   videoId: string;
   fileName: string;
+  // The stored analysis this summary was written from (videos/{id}/analyses/{analysisId}).
+  analysisId: string | null;
   grade: "good" | "limited" | "insufficient" | null;
   validPosePct: number | null;
   metricsReliable: number | null;
@@ -428,6 +430,7 @@ export function parseVideoFacts(id: string, raw: unknown): VideoFacts {
   return {
     videoId: id,
     fileName: str(v.fileName),
+    analysisId: str(v.latestAnalysisId) || null,
     grade: grade ?? null,
     validPosePct: num(s.validPosePct),
     metricsReliable: reliable,
@@ -447,6 +450,11 @@ const shortMetric: Record<string, string> = {
   leg_line_angle: "Leg line",
   head_height: "Head",
   pull_depth: "Pull depth",
+  cycle_count: "Cycles counted",
+  elbow_angle_min: "Elbow bend (2D)",
+  catch_forearm_angle: "Forearm at catch (2D)",
+  pull_path_variation: "Pull path variation",
+  cycle_time_change: "Cycle time, start to end",
 };
 export const shortMetricLabel = (m: { metricKey: string; label: string }) =>
   shortMetric[m.metricKey] ?? m.label;
@@ -489,4 +497,57 @@ export function sessionLabels(sessions: { recordedAt: string }[]): string[] {
 // A value with its unit, as it is written everywhere on the page.
 export function withUnit(text: string, unit: string): string {
   return unit === "°" || unit === "%" ? `${text}${unit}` : `${text} ${unit}`;
+}
+
+// How many of a swim's measurements passed their checks, are limited, or could not be made.
+// `missing` is null when the total is not known, so it is never guessed.
+export function statusCounts(f: VideoFacts | null | undefined): {
+  reliable: number;
+  limited: number;
+  missing: number | null;
+  total: number | null;
+} | null {
+  if (!f || f.metricsReliable === null) return null;
+  const reliable = f.metricsReliable;
+  const limited = f.metricsLimited ?? 0;
+  return {
+    reliable,
+    limited,
+    missing: f.metricsTotal === null ? null : f.metricsTotal - reliable - limited,
+    total: f.metricsTotal,
+  };
+}
+
+// Grid classes for a row of n equal tiles that always fills its rows: no orphan tile and
+// no half-empty row at any width. Returns the container classes and, per tile, its span.
+export function tileGrid(n: number): { grid: string; span: (i: number) => string } {
+  const none = () => "";
+  const lastWide = (i: number) =>
+    i === n - 1 ? "col-span-2 sm:col-span-1" : "";
+  if (n <= 1) return { grid: "grid-cols-1", span: none };
+  if (n === 2) return { grid: "grid-cols-2", span: none };
+  if (n === 3) return { grid: "grid-cols-2 sm:grid-cols-3", span: lastWide };
+  if (n === 4) return { grid: "grid-cols-2 sm:grid-cols-4", span: none };
+  if (n === 5)
+    return {
+      grid: "grid-cols-2 sm:grid-cols-6 xl:grid-cols-5",
+      span: (i) =>
+        `${i === 4 ? "col-span-2" : ""} ${i < 3 ? "sm:col-span-2" : "sm:col-span-3"} xl:col-span-1`,
+    };
+  if (n === 6) return { grid: "grid-cols-2 sm:grid-cols-3 xl:grid-cols-6", span: none };
+  // Seven or more: rows of four (two on a phone); the last row's tiles share its width.
+  const rest = n % 4;
+  return {
+    grid: "grid-cols-2 sm:grid-cols-12",
+    span: (i) =>
+      `${n % 2 === 1 && i === n - 1 ? "col-span-2" : ""} ${
+        rest !== 0 && i >= n - rest
+          ? rest === 1
+            ? "sm:col-span-12"
+            : rest === 2
+              ? "sm:col-span-6"
+              : "sm:col-span-4"
+          : "sm:col-span-3"
+      }`,
+  };
 }

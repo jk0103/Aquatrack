@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
-import { PageIntro, Segmented } from "@/app/components/kit";
+import { HeroPanel, PageIntro, Segmented } from "@/app/components/kit";
 import { Fold } from "@/app/components/training/Fold";
 import { SessionCard } from "@/app/components/training/SessionCard";
 import { SessionEditor } from "@/app/components/training/SessionEditor";
@@ -90,7 +90,7 @@ function Calendar() {
   }
 
   const nav =
-    "flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
+    "flex h-10 w-10 items-center justify-center rounded-full bg-[#04213f]/55 text-white ring-1 ring-white/20 backdrop-blur transition ring-inset hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
   return (
     <div className="aq-stagger">
       <PageIntro
@@ -104,9 +104,19 @@ function Calendar() {
       )}
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:grid-rows-[auto_1fr]">
-        <section className="aq-card-deep px-3 pt-8 pb-8 sm:px-6" aria-labelledby="calendar-heading">
+        <HeroPanel
+          image="pull"
+          side="left"
+          position="30% 50%"
+          className="px-3 pt-8 pb-8 sm:px-6"
+          aria-labelledby="calendar-heading"
+        >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
-            <h2 id="calendar-heading" className="text-2xl font-semibold text-white" aria-live="polite">
+            <h2
+              id="calendar-heading"
+              className="text-2xl font-semibold text-white [text-shadow:0_1px_10px_rgb(4_30_58/0.9)]"
+              aria-live="polite"
+            >
               {mode === "month"
                 ? monthTitle(year, month)
                 : `${formatDay(from, { month: "short", day: "numeric" })} – ${formatDay(to, { month: "short", day: "numeric", year: "numeric" })}`}
@@ -123,7 +133,7 @@ function Calendar() {
               <button
                 type="button"
                 onClick={() => setSelected(today)}
-                className="h-10 rounded-full bg-white/10 px-3.5 text-sm font-medium text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+                className="h-10 rounded-full bg-[#04213f]/55 px-3.5 text-sm font-medium text-white ring-1 ring-white/20 backdrop-blur transition ring-inset hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
               >
                 Today
               </button>
@@ -138,7 +148,9 @@ function Calendar() {
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-medium text-sky-100/75">
+          {/* The grid sits on its own deep block: the picture stays a band around it. */}
+          <div className="aq-hero-inset mt-4 bg-[#04213f]/62! p-1.5 sm:p-2.5">
+          <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-sky-100/80">
             {WEEKDAYS.map((d) => (
               <div key={d} className="py-1">
                 {d}
@@ -204,9 +216,10 @@ function Calendar() {
               );
             })}
           </div>
+          </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
-            <ul className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-sky-100/85">
+            <ul className="flex flex-wrap gap-x-3.5 gap-y-1 rounded-2xl bg-[#04213f]/60 px-3 py-1.5 text-xs text-sky-50 backdrop-blur">
               {(["planned", "completed", "skipped", "canceled"] as const).map((s) => (
                 <li key={s} className="flex items-center gap-1.5">
                   <StatusDot status={s} />
@@ -214,7 +227,7 @@ function Calendar() {
                 </li>
               ))}
             </ul>
-            <div className="[&_[role=radiogroup]]:bg-white/10 [&_button[aria-checked=false]]:text-sky-100">
+            <div className="[&_[role=radiogroup]]:bg-[#04213f]/60 [&_[role=radiogroup]]:backdrop-blur [&_button[aria-checked=false]]:text-sky-100">
               <Segmented
                 label="Calendar view"
                 value={mode}
@@ -227,7 +240,7 @@ function Calendar() {
             </div>
           </div>
           {!feed && !error && <p className="mt-3 px-1 text-sm text-sky-100/80">Loading your sessions…</p>}
-        </section>
+        </HeroPanel>
 
           <section
             aria-labelledby="day-heading"

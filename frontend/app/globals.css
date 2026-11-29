@@ -433,3 +433,113 @@ h3 {
 .aq-chevron[data-open="true"] {
   transform: rotate(180deg);
 }
+
+/*
+ * The hero panel: a swimming photograph under pool-blue water. The picture sits toward one
+ * side and fades into deep navy where the words are, so text keeps its contrast at every
+ * width; a slow caustic shimmer and the lane lines sit on top. One per page.
+ * (Pictures and their licences: public/images/hero/CREDITS.md.)
+ */
+.aq-hero {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  border-radius: 1.5rem;
+  background: #05284a;
+  box-shadow: 0 18px 40px -24px rgb(3 60 110 / 0.55);
+}
+.aq-hero-photo {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  background-image: var(--hero);
+  background-size: cover;
+  background-position: var(--hero-pos, 72% 45%);
+  filter: saturate(1.05);
+  transform: scale(1.03);
+}
+.aq-hero-tint {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(34 211 238 / 0.22), transparent 55%),
+    linear-gradient(
+      100deg,
+      rgb(4 30 58 / 0.97) 0%,
+      rgb(5 44 84 / 0.93) 34%,
+      rgb(7 78 134 / 0.66) 62%,
+      rgb(9 104 166 / 0.38) 100%
+    );
+}
+.aq-hero[data-side="left"] .aq-hero-tint {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(34 211 238 / 0.22), transparent 55%),
+    linear-gradient(
+      260deg,
+      rgb(4 30 58 / 0.97) 0%,
+      rgb(5 44 84 / 0.93) 34%,
+      rgb(7 78 134 / 0.66) 62%,
+      rgb(9 104 166 / 0.38) 100%
+    );
+}
+/* Light through water: soft bands drifting slowly across the panel. */
+.aq-hero-water {
+  position: absolute;
+  inset: -20% -10%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.5;
+  background:
+    radial-gradient(60% 18% at 30% 12%, rgb(186 230 253 / 0.16), transparent 70%),
+    radial-gradient(45% 14% at 72% 26%, rgb(125 211 252 / 0.13), transparent 70%),
+    radial-gradient(70% 20% at 55% 96%, rgb(8 47 73 / 0.5), transparent 70%);
+  mix-blend-mode: screen;
+}
+.aq-hero::before,
+.aq-hero::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 3px dashed rgb(186 230 253 / 0.26);
+  pointer-events: none;
+}
+.aq-hero::before {
+  top: 12px;
+}
+.aq-hero::after {
+  bottom: 12px;
+}
+@keyframes aq-water {
+  from {
+    transform: translate3d(-2%, 0, 0);
+  }
+  to {
+    transform: translate3d(2%, 1.5%, 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aq-hero-water {
+    animation: aq-water 9s ease-in-out infinite alternate;
+  }
+}
+/* Narrow screens: the words run across the whole panel, so the water covers the picture more. */
+@media (max-width: 640px) {
+  .aq-hero-tint,
+  .aq-hero[data-side="left"] .aq-hero-tint {
+    background:
+      radial-gradient(120% 60% at 100% 0%, rgb(34 211 238 / 0.2), transparent 60%),
+      linear-gradient(180deg, rgb(4 30 58 / 0.9) 0%, rgb(5 48 90 / 0.88) 55%, rgb(7 72 124 / 0.8) 100%);
+  }
+}
+/* A frosted inset on a hero (a latest-result tile, a set of numbers). */
+.aq-hero-inset {
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 1rem;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}

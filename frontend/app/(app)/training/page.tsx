@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
-import { Disclosure, PageIntro, Segmented } from "@/app/components/kit";
+import { Disclosure, HeroPanel, PageIntro, Segmented } from "@/app/components/kit";
 import { ActivityCard } from "@/app/components/training/ActivityCard";
 import { Fold } from "@/app/components/training/Fold";
 import {
@@ -51,6 +51,8 @@ import {
 import { fetchCalendar, fetchTraining } from "@/app/lib/trainingApi";
 
 const short = { month: "short", day: "numeric" } as const;
+// A darker frosted block for what sits over the picture side of the hero.
+const heroInset = "aq-hero-inset bg-[#04213f]/60! p-1.5 sm:p-2";
 
 export default function TrainingPage() {
   const user = useUser();
@@ -116,7 +118,6 @@ export default function TrainingPage() {
     <div className="aq-stagger space-y-5">
       <PageIntro
         title="Training"
-        lead="Practice built from your goals and, where your analysis supports it, your own swimming."
         action={
           <ButtonLink href="/calendar" variant="secondary">
             Open calendar
@@ -154,28 +155,36 @@ export default function TrainingPage() {
 
       <div>
         {view && !started && (
-          <section className="aq-card-deep px-5 py-9 sm:px-8 sm:py-10" aria-labelledby="start-heading">
-            <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+          <HeroPanel
+            image="pull"
+            side="right"
+            position="50% 38%"
+            className="px-5 py-9 sm:px-8 sm:py-10"
+            aria-labelledby="start-heading"
+          >
+            <div className="grid items-center gap-7 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
               <div>
                 <h2 id="start-heading" className="text-2xl font-semibold text-white sm:text-3xl">
                   Plan your first week
                 </h2>
                 <p className="mt-1.5 max-w-md text-sm text-sky-100/90">
-                  No saved plans yet. You see a preview first; nothing is saved until you say so.
+                  No saved plans yet. You preview a plan before it is saved.
                 </p>
                 <div className="mt-5">
                   <PlanControls maker={maker} onDeep />
                 </div>
+                <div className={`mt-6 max-w-xl ${heroInset}`}>
+                  <WeekStrip days={weekDates(today)} sessions={new Map()} rest={new Set()} today={today} />
+                </div>
               </div>
-              <WeekStrip days={weekDates(today)} sessions={new Map()} rest={new Set()} today={today} />
             </div>
-          </section>
+          </HeroPanel>
         )}
         {view && started && (
           <section className="aq-card-tint flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-4 sm:px-5">
             <div>
               <h2 className="text-base font-semibold text-slate-900">Make a new plan</h2>
-              <p className="text-xs text-slate-600">You preview it before anything is saved.</p>
+              <p className="text-xs text-slate-600">Previewed before it is saved.</p>
             </div>
             <PlanControls maker={maker} />
           </section>
@@ -246,66 +255,103 @@ function WeekPanel({
       );
   }
 
+  const plannedMinutes = counted.reduce((sum, s) => sum + s.minutes, 0);
+  const doneMinutes = counted
+    .filter((s) => s.status === "completed")
+    .reduce((sum, s) => sum + s.minutes, 0);
+  const skipped = counted.filter((s) => s.status === "skipped").length;
   const nav =
-    "flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
+    "flex h-10 w-10 items-center justify-center rounded-full bg-[#04213f]/55 text-white ring-1 ring-white/20 backdrop-blur transition ring-inset hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
   return (
     <>
-      <section className="aq-card-deep px-4 pt-8 pb-8 sm:px-7" aria-labelledby="week-heading">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <ProgressRing done={done} total={counted.length} />
-            <div className="min-w-0">
-              <h2 id="week-heading" className="text-2xl font-semibold text-white sm:text-3xl" aria-live="polite">
-                {thisWeek ? "This week" : `Week of ${formatDay(days[0], short)}`}
-              </h2>
-              <p className="text-sm text-sky-100/85">
-                {formatDay(days[0], short)} – {formatDay(days[6], short)} ·{" "}
-                {counted.length === 0
-                  ? "nothing planned"
-                  : `${done} of ${counted.length} marked done by you`}
-              </p>
+      <HeroPanel
+        image="pull"
+        side="right"
+        position="50% 44%"
+        className="px-4 pt-8 pb-8 sm:px-7"
+        aria-labelledby="week-heading"
+      >
+        {/* The words, the week and its marks keep to the navy side; the picture has the rest. */}
+        <div className="lg:max-w-[62%]">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+            <div className="flex min-w-0 items-center gap-4">
+              <ProgressRing done={done} total={counted.length} />
+              <div className="min-w-0">
+                <h2 id="week-heading" className="text-2xl font-semibold text-white sm:text-3xl" aria-live="polite">
+                  {thisWeek ? "This week" : `Week of ${formatDay(days[0], short)}`}
+                </h2>
+                <p className="text-sm text-sky-100/85">
+                  {formatDay(days[0], short)} – {formatDay(days[6], short)} ·{" "}
+                  {counted.length === 0
+                    ? "nothing planned"
+                    : `${done} of ${counted.length} marked done by you`}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={() => onMove(-1)} aria-label="Previous week" className={nav}>
+                <ArrowIcon back />
+              </button>
+              {!thisWeek && (
+                <button
+                  type="button"
+                  onClick={onToday}
+                  className="h-10 rounded-full bg-[#04213f]/55 px-3.5 text-sm font-medium text-white ring-1 ring-white/20 backdrop-blur transition ring-inset hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+                >
+                  This week
+                </button>
+              )}
+              <button type="button" onClick={() => onMove(1)} aria-label="Next week" className={nav}>
+                <ArrowIcon />
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button type="button" onClick={() => onMove(-1)} aria-label="Previous week" className={nav}>
-              <ArrowIcon back />
-            </button>
-            {!thisWeek && (
-              <button
-                type="button"
-                onClick={onToday}
-                className="h-10 rounded-full bg-white/10 px-3.5 text-sm font-medium text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-              >
-                This week
-              </button>
-            )}
-            <button type="button" onClick={() => onMove(1)} aria-label="Next week" className={nav}>
-              <ArrowIcon />
-            </button>
+
+          <div className={`mt-5 ${heroInset}`}>
+            <WeekStrip
+              days={days}
+              sessions={sessions}
+              rest={rest}
+              today={today}
+              selected={opened?.date}
+              onSelect={(day) => {
+                const first = sessions.get(day)?.[0];
+                open(first && first.id !== openId ? first.id : null);
+              }}
+            />
           </div>
-        </div>
 
-        <div className="mt-5">
-          <WeekStrip
-            days={days}
-            sessions={sessions}
-            rest={rest}
-            today={today}
-            selected={opened?.date}
-            onSelect={(day) => {
-              const first = sessions.get(day)?.[0];
-              open(first && first.id !== openId ? first.id : null);
-            }}
-          />
+          {counted.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-sky-100/85">
+              <span
+                role="img"
+                aria-label={`${doneMinutes} of ${plannedMinutes} planned minutes in sessions you marked done`}
+                className="flex h-1.5 w-28 overflow-hidden rounded-full bg-white/20"
+              >
+                <span
+                  className="rounded-full bg-sky-300 transition-[width] duration-500 motion-reduce:transition-none"
+                  style={{ width: `${plannedMinutes ? (doneMinutes / plannedMinutes) * 100 : 0}%` }}
+                />
+              </span>
+              <span aria-hidden="true" className="tabular-nums">
+                {doneMinutes} of {plannedMinutes} min marked done
+              </span>
+              {skipped > 0 && (
+                <span className="flex items-center gap-1.5 tabular-nums">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-300" />
+                  {skipped} skipped
+                </span>
+              )}
+            </div>
+          )}
+          {plan && (
+            <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-sky-50/90">
+              <BasisBadge basis={plan.basis} />
+              <span>{basisShort(plan.basis)}</span>
+            </p>
+          )}
         </div>
-
-        {plan && (
-          <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm text-sky-50/90">
-            <BasisBadge basis={plan.basis} />
-            <span>{basisShort(plan.basis)}</span>
-          </p>
-        )}
-      </section>
+      </HeroPanel>
 
       {!feed ? (
         <LoadingState label="Loading the week…" />
@@ -487,13 +533,21 @@ function Practice({ view }: { view: TrainingOverview }) {
           <h2 id="practice-heading" className="text-xl font-semibold text-slate-900">
             Practice
           </h2>
-          <p className="mt-0.5 max-w-2xl text-sm text-slate-600">
-            {ANALYSIS_NOTE[view.analysis.state]}{" "}
-            {view.analysis.video_id && (
-              <Link href={`/history/${view.analysis.video_id}`} className={linkClass}>
-                Open your latest analysis
-              </Link>
-            )}
+          <p className="mt-1 flex max-w-2xl items-start gap-2 text-sm text-slate-600">
+            <span
+              aria-hidden="true"
+              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                view.analysis.state === "supported" ? "bg-sky-600" : "border-2 border-slate-400"
+              }`}
+            />
+            <span>
+              {ANALYSIS_NOTE[view.analysis.state]}{" "}
+              {view.analysis.video_id && (
+                <Link href={`/history/${view.analysis.video_id}`} className={linkClass}>
+                  Open your latest analysis
+                </Link>
+              )}
+            </span>
           </p>
         </div>
         <Segmented
@@ -561,6 +615,27 @@ function Recorded({ view }: { view: TrainingOverview }) {
       {empty ? (
         <p>Sessions appear here once you mark them completed, skipped or cancelled.</p>
       ) : (
+        <>
+        {view.totals.completed + view.totals.skipped > 0 && (
+          <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-600">
+            <span aria-hidden="true" className="flex h-2 w-40 max-w-full gap-[3px]">
+              {view.totals.completed > 0 && (
+                <span className="rounded-full bg-sky-600" style={{ flexGrow: view.totals.completed }} />
+              )}
+              {view.totals.skipped > 0 && (
+                <span className="rounded-full bg-amber-400" style={{ flexGrow: view.totals.skipped }} />
+              )}
+            </span>
+            <span className="flex items-center gap-1.5 tabular-nums">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-sky-600" />
+              {view.totals.completed} completed
+            </span>
+            <span className="flex items-center gap-1.5 tabular-nums">
+              <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-400" />
+              {view.totals.skipped} skipped
+            </span>
+          </div>
+        )}
         <ul className="divide-y divide-slate-100">
           {view.history.map((s) => (
             <li key={s.id}>
@@ -582,6 +657,7 @@ function Recorded({ view }: { view: TrainingOverview }) {
             </li>
           ))}
         </ul>
+        </>
       )}
       <p className="mt-3 text-xs text-slate-500">
         Counted only when you mark a session. A record of practice, kept apart from what your

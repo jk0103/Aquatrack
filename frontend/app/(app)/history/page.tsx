@@ -13,9 +13,9 @@ import {
 } from "@/app/components/history/SwimTile";
 import { useUploads } from "@/app/components/history/useUploads";
 import { HistoryIcon } from "@/app/components/icons";
-import { EmptyState, PageIntro, Segmented } from "@/app/components/kit";
+import { EmptyState, HeroPanel, Metric, PageIntro, Segmented } from "@/app/components/kit";
 import { LoadingState } from "@/app/components/ui";
-import { statusLabel, type VideoRecord } from "@/app/lib/videos";
+import { statusLabel, videoDate, type VideoRecord } from "@/app/lib/videos";
 
 type Group = "all" | "done" | "pending" | "none" | "failed";
 const groupLabel: Record<Group, string> = {
@@ -55,6 +55,9 @@ export default function HistoryPage() {
   );
   const analyzed = all.filter((v) => v.status === "ready").length;
   const canCompare = analyzed >= 2;
+  const latest = all
+    .map(videoDate)
+    .reduce<Date | null>((a, d) => (d && (!a || d > a) ? d : a), null);
 
   function togglePick(id: string) {
     setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id].slice(-2)));
@@ -66,27 +69,39 @@ export default function HistoryPage() {
 
   return (
     <div className="aq-stagger">
-      <PageIntro
-        title="History"
-        lead={
-          uploads === null
-            ? undefined
-            : all.length
-              ? `${all.length} ${all.length === 1 ? "swim" : "swims"} · ${analyzed} analyzed`
-              : undefined
-        }
-        action={
-          canCompare && !comparing ? (
+      <PageIntro title="History" />
+
+      {/* What is stored, counted from the uploads themselves, and the one action on them. */}
+      {all.length > 0 && (
+        <HeroPanel
+          image="freestyle"
+          side="right"
+          position="50% 47%"
+          aria-label="Your swims"
+          className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-7 sm:px-7"
+        >
+          <div className="flex gap-7 sm:gap-10">
+            <Metric onDeep label={all.length === 1 ? "Swim" : "Swims"} value={all.length} />
+            <Metric onDeep label="Analyzed" value={analyzed} />
+            {latest && (
+              <Metric
+                onDeep
+                label="Latest swim"
+                value={latest.toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              />
+            )}
+          </div>
+          {canCompare && !comparing && (
             <button
               type="button"
               onClick={() => setComparing(true)}
-              className="inline-flex min-h-10 items-center rounded-full border border-slate-300 bg-surface px-4 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+              className="inline-flex min-h-11 items-center rounded-full bg-white px-5 text-sm font-semibold text-[#0a3d68] shadow-lg transition hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a4a7c] focus-visible:outline-none"
             >
               Compare two
             </button>
-          ) : undefined
-        }
-      />
+          )}
+        </HeroPanel>
+      )}
 
       {loadError && (
         <p role="alert" className="mb-4 text-sm text-red-700">

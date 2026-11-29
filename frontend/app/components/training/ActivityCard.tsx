@@ -8,9 +8,11 @@ import {
   ActivityArt,
   BasisBadge,
   basisShort,
-  categoryLabel,
+  CategoryChip,
+  categoryLook,
   Chip,
   evidenceShort,
+  IntensityMark,
   linkClass,
 } from "@/app/components/training/visuals";
 import { Badge } from "@/app/components/ui";
@@ -42,6 +44,7 @@ export function ActivityCard({
     ...(recommendation ? [...recommendation.assumptions, ...recommendation.limitations] : []),
     ...(activity?.limitations ?? []),
   ].filter((text, i, all) => all.indexOf(text) === i);
+  const category = activity?.category ?? "";
   const watch = recommendation?.watch_for || activity?.watch_for;
   const later = recommendation?.video_can_measure || activity?.video_can_measure;
 
@@ -56,13 +59,9 @@ export function ActivityCard({
         }`}
       >
         <div className={`transition-opacity duration-200 ${activity?.not_offered && !open ? "opacity-70" : ""}`}>
-        <ActivityArt category={activity?.category ?? ""} className="h-20 w-full rounded-none" />
         <div className="flex gap-3 p-4">
+          <ActivityArt category={category} className="h-12 w-16 self-start sm:h-14 sm:w-20" />
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-slate-500">
-              {categoryLabel(activity?.category ?? "")}
-              {activity ? ` · ${activity.min_minutes}–${activity.max_minutes} min` : ""}
-            </p>
             <h3 id={id} className="text-base leading-snug font-semibold text-slate-900">
               <button
                 type="button"
@@ -73,15 +72,24 @@ export function ActivityCard({
                 {name}
               </button>
             </h3>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {recommendation && <BasisBadge basis={recommendation.basis} />}
-              {evidence && <Badge tone="slate">{evidence}</Badge>}
-              {activity?.not_offered && <Badge tone="amber">Not available for you</Badge>}
-            </div>
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600">
+              <CategoryChip category={category} />
+              {activity && (
+                <span className="tabular-nums">
+                  {activity.min_minutes}–{activity.max_minutes} min
+                </span>
+              )}
+              {activity && <IntensityMark value={activity.intensity} />}
+            </p>
           </div>
           <Chevron open={open} />
         </div>
-        <div className="-mt-2 px-4 pb-4">
+        <div className="-mt-1.5 flex flex-wrap items-center gap-1.5 px-4 pb-3">
+          {recommendation && <BasisBadge basis={recommendation.basis} />}
+          {evidence && <Badge tone="slate">{evidence}</Badge>}
+          {activity?.not_offered && <Badge tone="amber">Not available for you</Badge>}
+        </div>
+        <div className="px-4 pb-4">
           <p className="line-clamp-2 text-sm text-slate-600">
             {recommendation ? recommendation.reason : activity?.purpose}
           </p>
@@ -107,7 +115,9 @@ export function ActivityCard({
                 <ol aria-label="Steps" className="mt-4 space-y-2.5">
                   {activity.instructions.map((text, i) => (
                     <li key={text} className="flex gap-3 text-sm text-slate-700">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sky-50 text-xs font-semibold text-sky-800 ring-1 ring-sky-600/20 ring-inset">
+                      <span
+                        className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ring-1 ring-inset ${categoryLook(category).dot}`}
+                      >
                         {i + 1}
                       </span>
                       <span className="pt-0.5">{text}</span>
@@ -120,7 +130,6 @@ export function ActivityCard({
                   <Chip>
                     {activity.min_minutes}–{activity.max_minutes} min
                   </Chip>
-                  {activity.intensity && <Chip>{activity.intensity}</Chip>}
                   {activity.equipment.map((e) => (
                     <Chip key={e}>{e.replace("_", " ")}</Chip>
                   ))}

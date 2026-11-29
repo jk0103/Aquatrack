@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
 import { Disclosure } from "@/app/components/kit";
+import { BalancedStacks } from "@/app/components/progress/BalancedStacks";
 import {
   Overview,
   Start,
@@ -18,6 +19,7 @@ import {
   recordViews,
   seriesLabels,
   shortDate,
+  statusCounts,
   type ProgressMetric,
   type ProgressSeries,
   type ProgressView,
@@ -146,6 +148,125 @@ export function ProgressPanel() {
   const recent = [...view.history].reverse();
   const left = view.notIncluded.length + view.repeatedLimitations.length;
 
+  const analyses = recent.length > 0 && (
+    <section className="aq-card p-4 sm:p-6">
+      <h2 className="text-base font-semibold text-slate-900">
+        What each analysis found
+      </h2>
+      <ol className="mt-2">
+        {recent.slice(0, RECENT).map((h, i) => (
+          <AnalysisRow
+            key={h.videoId}
+            h={h}
+            facts={facts[h.videoId]}
+            last={i === Math.min(recent.length, RECENT) - 1}
+          />
+        ))}
+      </ol>
+      {recent.length > RECENT && (
+        <Disclosure
+          title={`${recent.length - RECENT} earlier`}
+          className="-mx-4 -mb-3 sm:-mx-5 sm:-mb-4"
+        >
+          <ol>
+            {recent.slice(RECENT).map((h, i) => (
+              <AnalysisRow
+                key={h.videoId}
+                h={h}
+                facts={facts[h.videoId]}
+                last={i === recent.length - RECENT - 1}
+              />
+            ))}
+          </ol>
+        </Disclosure>
+      )}
+    </section>
+  );
+
+  const checkpoints = (view.followups.length > 0 ||
+    view.openCheckpoints.length > 0) && (
+    <section className="aq-card-tint p-4 sm:p-6">
+      <h2 className="text-base font-semibold text-slate-900">Checkpoints</h2>
+      <ul className="mt-3 space-y-3">
+        {view.openCheckpoints.map((c) => (
+          <li key={c.id} className="flex gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-sky-600"
+            />
+            <div className="min-w-0 text-sm">
+              <p className="font-medium text-slate-900">{c.title}</p>
+              <p className="text-slate-600">{c.whatToFilm}</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                For your next video ·{" "}
+                {followUpLabel.not_yet_evaluated.toLowerCase()}
+              </p>
+            </div>
+          </li>
+        ))}
+        {view.followups.map((f) => (
+          <li key={f.checkpointId} className="flex gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full bg-sky-600"
+            />
+            <div className="min-w-0 text-sm">
+              <p className="font-medium text-slate-900">{f.title}</p>
+              <p className="text-slate-600">{f.explanation}</p>
+              <p className="mt-1">
+                <Badge tone="slate">{followUpLabel[f.state]}</Badge>
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {view.openCheckpoints.length > 0 && view.latestVideoId && (
+        <Link
+          href={`/history/${view.latestVideoId}`}
+          className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
+        >
+          Open the video they came from
+        </Link>
+      )}
+    </section>
+  );
+
+  const leftOut = left > 0 && (
+    <Disclosure
+      title="What could not be included"
+      hint={`${view.notIncluded.length} ${view.notIncluded.length === 1 ? "swim" : "swims"} left out${view.repeatedLimitations.length ? ` · ${view.repeatedLimitations.length} filming ${view.repeatedLimitations.length === 1 ? "note" : "notes"}` : ""}`}
+    >
+      <ul className="space-y-2.5">
+        {view.repeatedLimitations.map((text) => (
+          <li key={text} className="text-slate-600">
+            {text}
+          </li>
+        ))}
+        {view.notIncluded.map(({ session, reasons }) => (
+          <li key={session.videoId}>
+            <Link
+              href={`/history/${session.videoId}`}
+              className="font-medium text-sky-700 hover:text-sky-900"
+            >
+              {shortDate(session.recordedAt) || "Video"}
+              {fileNames[session.videoId]
+                ? ` · ${fileNames[session.videoId]}`
+                : ""}
+            </Link>
+            <span className="text-slate-600"> · {reasons.join(" ")}</span>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+
+  const lower = [
+    { id: "analyses", node: analyses },
+    { id: "checkpoints", node: checkpoints },
+    { id: "left-out", node: leftOut },
+    { id: "times", node: times },
+  ].filter((i) => i.node);
+
   return (
     <>
       <Overview
@@ -168,6 +289,7 @@ export function ProgressPanel() {
             setSelected(null);
           }}
           fileNames={fileNames}
+          facts={facts}
           note={view.note}
           goalsNote={goalsNote}
           selected={selected}
@@ -175,135 +297,39 @@ export function ProgressPanel() {
         />
       )}
 
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        {recent.length > 0 && (
-          <section className="aq-card min-w-0 p-4 sm:p-6">
-            <h2 className="text-base font-semibold text-slate-900">
-              What each analysis found
-            </h2>
-            <ul className="mt-2 divide-y divide-slate-100">
-              {recent.slice(0, RECENT).map((h) => (
-                <AnalysisRow key={h.videoId} h={h} facts={facts[h.videoId]} />
-              ))}
-            </ul>
-            {recent.length > RECENT && (
-              <Disclosure
-                title={`${recent.length - RECENT} earlier`}
-                className="-mx-4 -mb-3 sm:-mx-5 sm:-mb-4"
-              >
-                <ul className="divide-y divide-slate-100">
-                  {recent.slice(RECENT).map((h) => (
-                    <AnalysisRow
-                      key={h.videoId}
-                      h={h}
-                      facts={facts[h.videoId]}
-                    />
-                  ))}
-                </ul>
-              </Disclosure>
-            )}
-          </section>
-        )}
-
-        <div className="min-w-0 space-y-5">
-          {(view.followups.length > 0 || view.openCheckpoints.length > 0) && (
-            <section className="aq-card-tint p-4 sm:p-6">
-              <h2 className="text-base font-semibold text-slate-900">
-                Checkpoints
-              </h2>
-              <ul className="mt-3 space-y-3">
-                {view.openCheckpoints.map((c) => (
-                  <li key={c.id} className="flex gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2 border-sky-600"
-                    />
-                    <div className="min-w-0 text-sm">
-                      <p className="font-medium text-slate-900">{c.title}</p>
-                      <p className="text-slate-600">{c.whatToFilm}</p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        For your next video ·{" "}
-                        {followUpLabel.not_yet_evaluated.toLowerCase()}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-                {view.followups.map((f) => (
-                  <li key={f.checkpointId} className="flex gap-3">
-                    <span
-                      aria-hidden="true"
-                      className="mt-1 h-3.5 w-3.5 shrink-0 rounded-full bg-sky-600"
-                    />
-                    <div className="min-w-0 text-sm">
-                      <p className="font-medium text-slate-900">{f.title}</p>
-                      <p className="text-slate-600">{f.explanation}</p>
-                      <p className="mt-1">
-                        <Badge tone="slate">{followUpLabel[f.state]}</Badge>
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              {view.openCheckpoints.length > 0 && view.latestVideoId && (
-                <Link
-                  href={`/history/${view.latestVideoId}`}
-                  className="mt-2 inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
-                >
-                  Open the video they came from
-                </Link>
-              )}
-            </section>
-          )}
-
-          {left > 0 && (
-            <Disclosure
-              title="What could not be included"
-              hint={`${view.notIncluded.length} ${view.notIncluded.length === 1 ? "swim" : "swims"} left out${view.repeatedLimitations.length ? ` · ${view.repeatedLimitations.length} filming ${view.repeatedLimitations.length === 1 ? "note" : "notes"}` : ""}`}
-            >
-              <ul className="space-y-2.5">
-                {view.repeatedLimitations.map((text) => (
-                  <li key={text} className="text-slate-600">
-                    {text}
-                  </li>
-                ))}
-                {view.notIncluded.map(({ session, reasons }) => (
-                  <li key={session.videoId}>
-                    <Link
-                      href={`/history/${session.videoId}`}
-                      className="font-medium text-sky-700 hover:text-sky-900"
-                    >
-                      {shortDate(session.recordedAt) || "Video"}
-                      {fileNames[session.videoId]
-                        ? ` · ${fileNames[session.videoId]}`
-                        : ""}
-                    </Link>
-                    <span className="text-slate-600">
-                      {" "}
-                      · {reasons.join(" ")}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Disclosure>
-          )}
-
-          {times}
-        </div>
-      </div>
+      <BalancedStacks items={lower} />
     </>
   );
 }
 
+// One analysis on the timeline: when, what it found, and how much of it could be measured.
 function AnalysisRow({
   h,
   facts,
+  last,
 }: {
   h: ProgressView["history"][number];
   facts: VideoFacts | undefined;
+  last: boolean;
 }) {
   const flagged = [...h.priorities, ...h.issueCandidates];
+  const counts = statusCounts(facts);
   return (
-    <li>
+    <li className="relative pl-6">
+      {!last && (
+        <span
+          aria-hidden="true"
+          className="absolute top-7 bottom-[-1.1rem] left-[5px] w-px bg-slate-200"
+        />
+      )}
+      <span
+        aria-hidden="true"
+        className={`absolute top-[1.15rem] left-0 h-[11px] w-[11px] rounded-full border-2 ${
+          flagged.length > 0
+            ? "border-sky-700 bg-sky-700"
+            : "border-sky-600 bg-surface"
+        }`}
+      />
       <Link
         href={`/history/${h.videoId}`}
         className="group flex min-h-12 items-center gap-3 py-2.5"
@@ -320,8 +346,31 @@ function AnalysisRow({
               : "nothing flagged"}
           </span>
         </span>
+        {counts && (
+          <span
+            role="img"
+            aria-label={`${counts.reliable} measurements passed their checks, ${counts.limited} limited${counts.missing !== null ? `, ${counts.missing} not measurable` : ""}`}
+            className="hidden w-24 shrink-0 gap-[2px] sm:flex"
+          >
+            {Array.from(
+              { length: counts.total ?? counts.reliable + counts.limited },
+              (_, i) => (
+                <span
+                  key={i}
+                  className={`h-3 flex-1 rounded-[2px] ${
+                    i < counts.reliable
+                      ? "bg-sky-600"
+                      : i < counts.reliable + counts.limited
+                        ? "bg-sky-600/35"
+                        : "ring-1 ring-slate-300 ring-inset"
+                  }`}
+                />
+              ),
+            )}
+          </span>
+        )}
         {facts?.grade && (
-          <span className="hidden shrink-0 sm:block">
+          <span className="hidden w-[9.5rem] shrink-0 text-right md:block xl:hidden 2xl:block">
             <Badge tone={gradeTone[facts.grade]}>{gradeLabel[facts.grade]}</Badge>
           </span>
         )}

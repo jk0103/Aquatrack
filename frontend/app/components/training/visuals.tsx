@@ -22,7 +22,137 @@ const CATEGORY: Record<string, string> = {
   basic_freestyle: "Freestyle",
   endurance: "Endurance",
   cool_down: "Cool-down",
+  custom: "Your own",
 };
+
+// Each category keeps to one tint of the pool's blues, so a session's make-up can be read
+// from its colours: `tile` for the diagram, `dot` for a small mark, `bar` for a solid
+// segment. Nothing here ranks one category above another.
+type Look = { tile: string; dot: string; bar: string };
+const PLAIN: Look = {
+  tile: "bg-slate-100 text-slate-500",
+  dot: "bg-slate-100 text-slate-600 ring-slate-400/30",
+  bar: "bg-slate-400",
+};
+const LOOK: Record<string, Look> = {
+  warm_up: {
+    tile: "bg-sky-50 text-sky-700",
+    dot: "bg-sky-50 text-sky-800 ring-sky-600/20",
+    bar: "bg-sky-300",
+  },
+  rhythm_awareness: {
+    tile: "bg-teal-50 text-teal-700",
+    dot: "bg-teal-50 text-teal-700 ring-teal-600/25",
+    bar: "bg-teal-500",
+  },
+  body_position: {
+    tile: "bg-indigo-50 text-indigo-700",
+    dot: "bg-indigo-50 text-indigo-700 ring-indigo-600/25",
+    bar: "bg-indigo-500",
+  },
+  breathing: {
+    tile: "bg-cyan-50 text-cyan-700 dark:bg-cyan-400/10 dark:text-cyan-300",
+    dot: "bg-cyan-50 text-cyan-800 ring-cyan-600/25 dark:bg-cyan-400/10 dark:text-cyan-300",
+    bar: "bg-cyan-500",
+  },
+  arm_coordination: {
+    tile: "bg-sky-100 text-sky-800",
+    dot: "bg-sky-100 text-sky-800 ring-sky-700/25",
+    bar: "bg-sky-600",
+  },
+  basic_freestyle: {
+    tile: "bg-blue-50 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300",
+    dot: "bg-blue-50 text-blue-800 ring-blue-600/25 dark:bg-blue-400/15 dark:text-blue-300",
+    bar: "bg-blue-600 dark:bg-blue-400",
+  },
+  endurance: {
+    tile: "bg-[#0a4a7c] text-sky-100",
+    dot: "bg-[#0a4a7c] text-white ring-white/0",
+    bar: "bg-[#0a4a7c] dark:bg-sky-200",
+  },
+  cool_down: {
+    tile: "bg-slate-100 text-slate-600",
+    dot: "bg-slate-100 text-slate-700 ring-slate-400/30",
+    bar: "bg-slate-300 dark:bg-slate-400",
+  },
+};
+export function categoryLook(category: string): Look {
+  return LOOK[category] ?? PLAIN;
+}
+
+// A category as a small labelled mark in its own tint.
+export function CategoryChip({ category }: { category: string }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 text-xs font-medium text-slate-600">
+      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${categoryLook(category).bar}`} />
+      <span className="truncate">{categoryLabel(category)}</span>
+    </span>
+  );
+}
+
+// The stored intensity word as three rising bars. Only the words the library uses are
+// drawn; any other value is shown as the word alone, never guessed into a level.
+const LEVEL: Record<string, number> = { easy: 1, moderate: 2, brisk: 3 };
+export function IntensityMark({ value, onDeep = false }: { value: string; onDeep?: boolean }) {
+  if (!value) return null;
+  const level = LEVEL[value.toLowerCase()];
+  const on = onDeep ? "bg-white" : "bg-sky-600";
+  const off = onDeep ? "bg-white/25" : "bg-slate-300";
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${onDeep ? "text-sky-50" : "text-slate-600"}`}
+    >
+      {level && (
+        <span aria-hidden="true" className="flex items-end gap-[2px]">
+          {[1, 2, 3].map((n) => (
+            <span
+              key={n}
+              className={`w-[4px] rounded-[1px] ${n <= level ? on : off}`}
+              style={{ height: 4 + n * 3 }}
+            />
+          ))}
+        </span>
+      )}
+      <span>
+        <span className="sr-only">Intensity: </span>
+        {value}
+      </span>
+    </span>
+  );
+}
+
+// A session's steps as one bar: a segment per activity, as wide as its planned minutes, in
+// its category's tint. With `showDone` (a session the swimmer marked completed) the
+// activities they did not tick are drawn faint.
+export function SessionShape({
+  items,
+  showDone = false,
+  label = "Activities",
+}: {
+  items: { name: string; minutes: number; category: string; done?: boolean }[];
+  showDone?: boolean;
+  label?: string;
+}) {
+  return (
+    <ol aria-label={label} className="flex h-2 w-full gap-[3px]">
+      {items.map((item, i) => (
+        <li
+          key={`${item.name}-${i}`}
+          title={`${item.name} · ${item.minutes} min`}
+          style={{ flexGrow: Math.max(item.minutes, 1) }}
+          className={`min-w-1.5 basis-0 rounded-full ${categoryLook(item.category).bar} ${
+            showDone && !item.done ? "opacity-25" : ""
+          }`}
+        >
+          <span className="sr-only">
+            {item.name}, {item.minutes} min
+            {showDone ? (item.done ? ", done" : ", not done") : ""}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export function categoryLabel(category: string): string {
   return CATEGORY[category] ?? (category ? category.replace(/_/g, " ") : "Your own");
@@ -199,7 +329,7 @@ export function ActivityArt({
 }) {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-700 dark:bg-sky-400/10 ${className}`}
+      className={`flex shrink-0 items-center justify-center rounded-xl ${categoryLook(category).tile} ${className}`}
     >
       <svg viewBox="0 0 120 72" className="h-full w-full" aria-hidden="true">
         {art(category)}

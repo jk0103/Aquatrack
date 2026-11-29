@@ -10,18 +10,22 @@ import {
   ActivityArt,
   BasisBadge,
   basisShort,
+  categoryLabel,
+  categoryLook,
+  CategoryChip,
   CheckIcon,
   Chip,
   DotsIcon,
   evidenceShort,
+  IntensityMark,
   linkClass,
+  SessionShape,
 } from "@/app/components/training/visuals";
 import { Badge, Button } from "@/app/components/ui";
 import {
   formatDay,
   isConflict,
   localIso,
-  sessionMeta,
   sourceLabel,
   statusLabel,
   statusTone,
@@ -77,7 +81,7 @@ function Step({
         className={`relative z-[1] flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
           showDone && item.done
             ? "bg-sky-700 text-white"
-            : "bg-sky-50 text-sky-800 ring-1 ring-sky-600/20 ring-inset"
+            : `ring-1 ring-inset ${categoryLook(item.category).dot}`
         }`}
       >
         {showDone ? item.done ? <CheckIcon className="h-3.5 w-3.5" /> : "–" : index + 1}
@@ -93,8 +97,12 @@ function Step({
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <Chip>{item.minutes} min</Chip>
           {item.sets && <Chip>{item.sets}</Chip>}
-          {item.intensity && <Chip>{item.intensity}</Chip>}
-          {evidence && <span className="text-xs text-slate-500">{evidence}</span>}
+          <IntensityMark value={item.intensity} />
+        </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
+          {item.category && <span>{categoryLabel(item.category)}</span>}
+          {item.category && evidence && <span aria-hidden="true">·</span>}
+          {evidence && <span>{evidence}</span>}
         </div>
         {more && (
           <>
@@ -270,7 +278,8 @@ export function SessionCard({
   const canceled = session.status === "canceled";
   const doneCount = session.items.filter((i) => i.done).length;
   const quiet = canceled || session.status === "skipped";
-  const shown = session.items.slice(0, 3);
+  const main = mainCategory(session.items);
+  const steps = session.items.length;
 
   return (
     <article
@@ -291,7 +300,7 @@ export function SessionCard({
         <div className={`transition-opacity duration-200 ${quiet && !open ? "opacity-70" : ""}`}>
         <div className="flex gap-3 p-4 sm:gap-4 sm:p-5">
           <span className="relative shrink-0 self-start">
-            <ActivityArt category={mainCategory(session.items)} className="h-12 w-16 sm:h-14 sm:w-20" />
+            <ActivityArt category={main} className="h-12 w-16 sm:h-14 sm:w-20" />
             {completed && (
               <span
                 aria-hidden="true"
@@ -318,9 +327,12 @@ export function SessionCard({
                 {session.title}
               </button>
             </h3>
-            <p className="mt-0.5 text-sm text-slate-600">
-              {sessionMeta(session)}
-              {completed ? ` · ${doneCount} of ${session.items.length} done` : ""}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-slate-600">
+              <span className="font-medium text-slate-800 tabular-nums">{session.minutes} min</span>
+              {session.distance_m ? (
+                <span className="tabular-nums">about {session.distance_m.toLocaleString("en-US")} m</span>
+              ) : null}
+              <IntensityMark value={session.intensity} />
             </p>
           </div>
           <Chevron open={open} />
@@ -332,29 +344,17 @@ export function SessionCard({
             <Badge tone="slate">Edited by you</Badge>
           )}
         </div>
-        {shown.length > 0 && (
+        {steps > 0 && (
           <Fold open={row || !open} className="pointer-events-none">
-            <ol
-              aria-label="Activities"
-              className="-mt-1 flex flex-wrap gap-1.5 px-4 pb-4 text-xs text-slate-700 sm:px-5 sm:pb-5"
-            >
-              {shown.map((item, i) => (
-                <li
-                  key={`${item.name}-${i}`}
-                  className="flex max-w-full items-center gap-1.5 rounded-full bg-slate-100 py-1 pr-2.5 pl-1"
-                >
-                  <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-sky-800 tabular-nums dark:bg-white/10">
-                    {i + 1}
-                  </span>
-                  <span className="truncate">{item.name}</span>
-                </li>
-              ))}
-              {session.items.length > shown.length && (
-                <li className="flex items-center px-1 font-medium text-slate-500">
-                  +{session.items.length - shown.length} more
-                </li>
-              )}
-            </ol>
+            <div className="-mt-1 px-4 pb-4 sm:px-5 sm:pb-5">
+              <SessionShape items={session.items} showDone={completed} />
+              <p className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
+                <CategoryChip category={main} />
+                <span className="tabular-nums">
+                  {completed ? `${doneCount} of ${steps} done` : `${steps} ${steps === 1 ? "step" : "steps"}`}
+                </span>
+              </p>
+            </div>
           </Fold>
         )}
         </div>

@@ -1,0 +1,247 @@
+// ONE real analysis on the DEPLOYED service, through the real upload page, and a copy of
+// everything it stored, for validation. This costs money (a Cloud Run execution and one
+// model call): it runs only when asked for, uploads exactly one file, and is never retried.
+//
+//   DEPLOYED=https://… CLOUD_FILE=/path/clip.mp4 CLOUD_NAME=A_openwater \
+//   CLOUD_EMAIL=… CLOUD_PASSWORD=… [CLOUD_SIGNUP=1] npx playwright test e2e/cloud_run.spec.ts
+//
+// The account is a QA account's own (its credentials come from the environment). Output:
+// docs/private/validation/<CLOUD_NAME>/ (ignored by git): the timeline the open page went
+// through, the stored documents as the Firestore REST API returns them to their owner, the
+// pose files, and pictures of the result page. Nothing here is mocked or cached.
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+import { expect, test, type Page } from "@playwright/test";
+
+import { REPO } from "./helpers";
+
+const BASE = (process.env.DEPLOYED ?? "").replace(/\/$/, "");
+const FILE = process.env.CLOUD_FILE ?? "";
+const NAME = process.env.CLOUD_NAME ?? "run";
+const EMAIL = process.env.CLOUD_EMAIL ?? "";
+const PASSWORD = process.env.CLOUD_PASSWORD ?? "";
+const SIGNUP = process.env.CLOUD_SIGNUP === "1";
+const OUT = path.join(REPO, "docs/private/validation", NAME);
+const PROJECT = "aquaproject-ac6ab";
+const BUCKET = "aquaproject-ac6ab.firebasestorage.app";
+
+test.skip(!BASE || !FILE || !EMAIL, "no cloud run asked for");
+test.describe.configure({ retries: 0 });
+test.setTimeout(30 * 60_000);
+
+const stamp = () => new Date().toISOString();
+
+async function idToken(page: Page): Promise<{ token: string; uid: string }> {
+  return page.evaluate(
+    () =>
+      new Promise<{ token: string; uid: string }>((resolve, reject) => {
+        const open = indexedDB.open("firebaseLocalStorageDb");
+        open.onerror = () => reject(new Error("no auth store"));
+        open.onsuccess = () => {
+          const all = open.result
+            .transaction("firebaseLocalStorage")
+            .objectStore("firebaseLocalStorage")
+            .getAll();
+          all.onsuccess = () => {
+            const v = all.result[0]?.value;
+            resolve({ token: v?.stsTokenManager?.accessToken ?? "", uid: v?.uid ?? "" });
+          };
+        };
+      }),
+  );
+}
+
+test("one real cloud analysis, recorded", async ({ page }) => {
+  mkdirSync(OUT, { recursive: true });
+  const timeline: { at: string; what: string }[] = [];
+  const note = (what: string) => {
+    timeline.push({ at: stamp(), what });
+    console.log(`${stamp()} ${what}`);
+  };
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  if (SIGNUP) {
+    await page.goto(`${BASE}/signup`);
+    await page.getByLabel("Name").fill("QA Swimmer");
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByLabel("Confirm password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Create account" }).click();
+    await page.waitForURL(/\/onboarding/, { timeout: 30_000 });
+    await page.getByRole("button", { name: /Skip for now/ }).click();
+    await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
+    note("account registered");
+  } else {
+    await page.goto(`${BASE}/login`);
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
+  }
+
+  await page.goto(`${BASE}/analyze`);
+  await page.locator('input[type="file"]').setInputFiles(FILE);
+  await page.locator("#stroke").selectOption("Freestyle");
+  note(`file chosen: ${path.basename(FILE)}`);
+  await page.getByRole("button", { name: /Upload|Analyze/ }).last().click();
+  note("upload started");
+  const open = page.getByRole("link", { name: /See the analysis|Open your video/ }).first();
+  await expect(open).toBeVisible({ timeout: 5 * 60_000 });
+  note("upload finished, analysis requested");
+  await open.click();
+  await page.waitForURL(/\/history\/.+/);
+  const videoId = page.url().split("/history/")[1].split(/[?#]/)[0];
+  note(`video ${videoId}`);
+
+  // What the open page shows, as it changes, with no reload.
+  await page.evaluate(() => {
+    const w = window as unknown as { __log: [string, string][]; __state: string };
+    w.__log = [];
+    w.__state = "";
+    const snap = () => {
+      const m = document.querySelector("main");
+      if (!m) return;
+      const s = JSON.stringify({
+        stage: /Waiting to start|Starting|Loading your video|Checking the video|Finding your body[^.\n]*|Measuring your stroke|Saving the result/.exec(
+          m.innerText,
+        )?.[0]?.replace(/frame \d+ of \d+/, "frame n of N"),
+        failed: /couldn.t finish|couldn.t be analy[sz]ed|Analysis failed/i.test(m.innerText),
+        result: !!m.querySelector('section[aria-label="Your swim"]'),
+        pending: /Preparing your coaching/.test(m.innerText),
+        empty: m.querySelector("header h2")?.textContent ?? null,
+        card: m.querySelector('section[aria-label="About this focus"] h2')?.textContent ?? null,
+        frames: [...m.querySelectorAll("img")].filter(
+          (i) => i.complete && i.naturalWidth > 0,
+        ).length,
+      });
+      if (s !== w.__state) {
+        w.__state = s;
+        w.__log.push([new Date().toISOString(), s]);
+      }
+    };
+    new MutationObserver(snap).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+    snap();
+  });
+
+  // Wait for the result or a failure. The job itself is bounded by the worker.
+  const done = await page
+    .waitForFunction(
+      () => {
+        const m = document.querySelector("main");
+        if (!m) return false;
+        if (/couldn.t finish|couldn.t be analy[sz]ed|Analysis failed/i.test(m.innerText))
+          return "failed";
+        return m.querySelector('section[aria-label="Your swim"]') ? "result" : false;
+      },
+      undefined,
+      { timeout: 22 * 60_000, polling: 2000 },
+    )
+    .then((h) => h.jsonValue() as Promise<string>);
+  note(`page shows: ${done}`);
+  if (done === "result") {
+    // The coaching and its frames land a minute or two later, on their own.
+    await page
+      .waitForFunction(() => !/Preparing your coaching/.test(document.body.innerText), undefined, {
+        timeout: 8 * 60_000,
+        polling: 2000,
+      })
+      .catch(() => note("coaching still pending after 8 minutes"));
+    note("coaching no longer pending");
+    await page.waitForTimeout(25_000); // frames are stored and read a few seconds after
+  }
+  const log = await page.evaluate(
+    () => (window as unknown as { __log: [string, string][] }).__log,
+  );
+  const navigations = await page.evaluate(
+    () => performance.getEntriesByType("navigation").length,
+  );
+
+  // Everything stored for this video, read as its owner.
+  const { token, uid } = await idToken(page);
+  const stored = await page.evaluate(
+    async ({ token, videoId, PROJECT }) => {
+      const base = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+      const get = async (p: string) => {
+        const r = await fetch(`${base}/${p}`, { headers: { Authorization: `Bearer ${token}` } });
+        return r.ok ? r.json() : { _status: r.status };
+      };
+      const out: Record<string, unknown> = { video: await get(`videos/${videoId}`) };
+      for (const sub of ["analyses", "interpretations", "feedback", "advice", "frames"])
+        out[sub] = await get(`videos/${videoId}/${sub}?pageSize=20`);
+      return out;
+    },
+    { token, videoId, PROJECT },
+  );
+  writeFileSync(path.join(OUT, "stored.json"), JSON.stringify(stored, null, 1));
+
+  // The pose files named by the analysis document (owner-readable in Storage).
+  const text = JSON.stringify(stored);
+  const poseFiles = [
+    ...new Set(text.match(new RegExp(`analysis/${uid}/${videoId}/[^"]+?\\.npz`, "g")) ?? []),
+  ];
+  for (const file of poseFiles) {
+    const b64 = await page.evaluate(
+      async ({ token, file, BUCKET }) => {
+        const r = await fetch(
+          `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(file)}?alt=media`,
+          { headers: { Authorization: `Firebase ${token}` } },
+        );
+        if (!r.ok) return `status ${r.status}`;
+        const bytes = new Uint8Array(await r.arrayBuffer());
+        let s = "";
+        for (let i = 0; i < bytes.length; i += 0x8000)
+          s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+        return btoa(s);
+      },
+      { token, file, BUCKET },
+    );
+    if (b64.startsWith("status")) note(`pose file not read: ${path.basename(file)} ${b64}`);
+    else writeFileSync(path.join(OUT, path.basename(file)), Buffer.from(b64, "base64"));
+  }
+
+  // Pictures of the result page as it stands.
+  const shot = (name: string, fullPage = true) =>
+    page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage, animations: "disabled" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await shot("result-1440");
+  if (done === "result") {
+    const frames = page.locator('section[aria-label="Your swim"] [aria-label^="Frame at"]');
+    const n = await frames.count();
+    for (let i = 0; i < n; i++) {
+      await frames.nth(i).click();
+      await page.waitForTimeout(1200);
+      await page
+        .locator('section[aria-label="Your swim"]')
+        .screenshot({ path: path.join(OUT, `stage-frame-${i + 1}.png`), animations: "disabled" });
+    }
+    const steps = page.locator('nav[aria-label="Focus points"]');
+    note(`frames on the stage: ${n}; topic navigation: ${(await steps.count()) ? "shown" : "hidden"}`);
+    await page.evaluate(() =>
+      document.querySelectorAll("main details").forEach((d) => ((d as HTMLDetailsElement).open = true)),
+    );
+    await page.waitForTimeout(800);
+    await shot("result-evidence-1440");
+    writeFileSync(
+      path.join(OUT, "page-text.txt"),
+      await page.locator("main").innerText(),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(1500);
+    await shot("result-evidence-390");
+  }
+  writeFileSync(
+    path.join(OUT, "run.json"),
+    JSON.stringify(
+      { name: NAME, file: path.basename(FILE), videoId, uid, outcome: done, navigations, timeline, pageLog: log },
+      null,
+      1,
+    ),
+  );
+  expect(navigations, "the result page was never reloaded").toBe(1);
+});

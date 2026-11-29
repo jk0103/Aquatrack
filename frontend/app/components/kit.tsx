@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 // The shared pieces every page outside the result page is built from (styles: the
 // "AquaTrack surfaces and motion" block in globals.css):
+//   HeroPanel    the page's one deep panel: a swimming photograph under pool-blue water
 //   PageIntro    a page's heading and at most one action
 //   Disclosure   a titled row that opens what is secondary, with a chevron
 //   EmptyState   nothing here yet, and the one thing to do about it
@@ -424,5 +425,50 @@ export function BarStrip({
         </div>
       ))}
     </div>
+  );
+}
+
+// The pictures a hero can sit on (public/images/hero/, sources in CREDITS.md there).
+export const HERO_IMAGES = {
+  freestyle: "/images/hero/freestyle.jpg", // a freestyle swimmer at the surface
+  reach: "/images/hero/underwater-reach.jpg", // under water, arm at full reach
+  pull: "/images/hero/underwater-pull.jpg", // under water, mid-pull, with bubbles
+  lanes: "/images/hero/lanes.jpg", // lane ropes from above
+} as const;
+
+// The page's one deep panel. The photograph shows on `side` and fades into navy on the
+// other, where the words go; on a phone the water covers it evenly. Text inside is white:
+// use `text-white`, `text-sky-100/80` for secondary lines and `.aq-hero-inset` for a
+// frosted block. `position` is the CSS background-position of the picture.
+export function HeroPanel({
+  image,
+  side = "right",
+  position,
+  className = "",
+  children,
+  as: Tag = "section",
+  ...rest
+}: {
+  image: keyof typeof HERO_IMAGES;
+  side?: "left" | "right";
+  position?: string;
+  className?: string;
+  children: ReactNode;
+  as?: "section" | "div" | "header";
+} & Omit<React.HTMLAttributes<HTMLElement>, "className" | "children">) {
+  return (
+    <Tag className={`aq-hero ${className}`} data-side={side} {...rest}>
+      <span
+        aria-hidden="true"
+        className="aq-hero-photo"
+        style={{
+          ["--hero" as string]: `url(${HERO_IMAGES[image]})`,
+          ...(position ? { ["--hero-pos" as string]: position } : {}),
+        }}
+      />
+      <span aria-hidden="true" className="aq-hero-tint" />
+      <span aria-hidden="true" className="aq-hero-water" />
+      {children}
+    </Tag>
   );
 }
