@@ -167,6 +167,12 @@ protocol for a different swimmer are in `docs/STUDENT_TESTING.md`. Open for the 
 Vercel Authentication on the Hobby plan admits one external user, so several students
 cannot reach the web app until that is decided.
 
+9I (2026-11-30): the owner's direction is a student development and QA project. Access is
+open (no Vercel Authentication, no allowlist, ordinary per-owner rules; verified on the
+deployed site with a newly registered account), and every page except the approved result
+page was redesigned on one shared system with no example content left
+(`docs/PHASE_9I_UI_ACCESS.md`). Deployed; browser tests updated and passing locally.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

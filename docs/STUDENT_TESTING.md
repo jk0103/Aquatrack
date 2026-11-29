@@ -1,16 +1,16 @@
-# Controlled student testing: how to run it (2026-11-30)
+# QA testing with other users: how the deployment runs (2026-11-30)
 
 For the owner. The deployment is the one of `PHASE_9E_DEPLOYMENT.md` and
-`PHASE_9G_VALIDATION.md`: restricted to invited accounts, not a public service. Every step
+`PHASE_9G_VALIDATION.md`, open for registration since Phase 9I. A student QA project. Every step
 here uses what already exists; there is no administrator screen and none is planned.
 
 ## 1. What is running
 
 | | |
 | --- | --- |
-| Web app | https://aquatrack-web-beta.vercel.app (Vercel project `aquatrack-web`, team `1kirl`) |
+| Web app | https://aquatrack-web-beta.vercel.app (Vercel project `aquatrack-web`, team `1kirl`), open to anyone |
 | API | https://aquatrack-api.vercel.app (Vercel project `aquatrack-api`) |
-| Firebase | `aquaproject-ac6ab`: Auth (e-mail and password), Firestore and Storage in `us-central1`, bucket `aquaproject-ac6ab.firebasestorage.app`, restricted rules (`firebase/restricted/`) |
+| Firebase | `aquaproject-ac6ab`: Auth (e-mail and password, open sign-up), Firestore and Storage in `us-central1`, bucket `aquaproject-ac6ab.firebasestorage.app`, the ordinary per-owner rules (`firebase/*.rules`) |
 | Worker | Cloud Run job `aquatrack-worker-cpu`, project `aquatrack-9b-test-516210`, `us-central1`: 4 vCPU, 16 GiB, no GPU, 0 retries, 90 minutes |
 | Worker image | `worker@sha256:5e86adcda33161fae9ed81947ba903e5dd628c77895c218a4af8718d01515d9d` (`cpu-9g`, commit `81aee52`) |
 | Rollback image | `worker@sha256:96e86c319ae350e0a6d5a7052303ffe869be3951ddb213a405598d68ea0653f1` (`cpu`, commit `8605363`), kept for now |
@@ -33,54 +33,37 @@ The older image lacks the clean-up of late writes for a deleted video
 (`PHASE_9G_VALIDATION.md`, section 1); everything else is the same. Web and API are rolled
 back in Vercel by promoting the previous deployment (listed in `PHASE_9G_VALIDATION.md`).
 
-## 2. Two doors, and a limit on the first one
+## 2. Access (open since 2026-11-30, owner's decision)
 
-1. **Vercel Authentication** on the web project: every page asks for a Vercel sign-in.
-2. **AquaTrack's own**: a Firebase account whose UID is on the API's allowlist. Sign-up in
-   the app is closed; the security rules require the claim the API sets for listed accounts.
+AquaTrack is a student development and QA project, with no commercial launch planned. The
+earlier gates were removed on the owner's instruction:
 
-**The first door does not fit several students on the current plan.** Vercel's
-documentation (read 2026-11-30): Vercel Authentication admits team members, Vercel users
-who were granted access after a request, and holders of a shareable link; and "Those on the
-Hobby plan can only have one external user per account", with one shareable link in total
-per account. So today only the owner, one more Vercel user, and whoever holds the one link
-can reach the web app at all. Options, for the owner to decide (nothing was changed):
+- Vercel Authentication on the web project is off: the address opens for anyone.
+- The API has no `AQUATRACK_ACCESS` and no `AQUATRACK_ALLOWED_UIDS`: any signed-in Firebase
+  account is accepted. No list, no redeployment to add someone, no access claim.
+- The ordinary rules (`firebase/firestore.rules`, `firebase/storage.rules`) are published:
+  any signed-in account, its own data only.
+- Registration is the app's own sign-up page (e-mail and password).
 
-- Switch the web project to Standard Protection: the production address opens without a
-  Vercel sign-in, preview addresses stay protected. AquaTrack's own door is unchanged, and
-  it is the one that protects the data: no sign-up, allowlist, rules, API tokens. The
-  sign-in page becomes visible to anyone who has the address. Smallest change; recommended
-  for a handful of students.
-- Vercel Pro (paid): more external users or password protection.
-- Keep it as it is and test with one student at a time through the single external seat.
+What still separates accounts, and was checked on the deployed site with a newly registered
+account against another account's stored data: Firestore documents, analyses, advice and
+profile 403; Storage listings and writes into another account's folder 403; the API's
+routes on someone else's video 404. Clients still cannot delete or write analysis files
+directly.
 
-## 3. Adding a student
+What open access means for cost: anyone who registers can start analyses (about $0.20 to
+$0.30 each for a short clip, mostly the model call). The bounds are the ones in section 8
+(20 analysis requests per account per hour, 180 s per video, one task, no retries); there is
+no cap on the number of accounts. Pausing the scheduler does not stop uploads; to stop
+all analysis, set `AQUATRACK_DISPATCH=off` on the API and redeploy.
 
-1. Firebase console, project `aquaproject-ac6ab`, Authentication, Users, **Add user**: the
-   student's e-mail and a first password. Copy the UID.
-   Give the student the address, the e-mail and the password yourself, not in a shared
-   document. There is no password-change screen in the app; a reset link can be sent from
-   the same console page.
-2. Add the UID to `AQUATRACK_ALLOWED_UIDS` of the Vercel project `aquatrack-api`
-   (Production; comma-separated, all allowed UIDs in the one value), then redeploy the API.
-   From a clean copy of `app.py`, `pyproject.toml`, `uv.lock`, `vercel.json`,
-   `.vercelignore` and `src/` linked to `aquatrack-api` (the repository root cannot be
-   deployed as it is: `PHASE_9E_DEPLOYMENT.md`, section 7):
+The restricted mode still exists in the code for the separate school demonstration
+(`AQUATRACK_ACCESS=restricted`); it is not used here.
 
-       vercel env rm AQUATRACK_ALLOWED_UIDS production --scope 1kirl
-       vercel env add AQUATRACK_ALLOWED_UIDS production --scope 1kirl
-       vercel deploy --prod --scope 1kirl
+## 3. Adding a tester
 
-3. Check `https://aquatrack-api.vercel.app/health/ready` answers 200. The first request
-   after the deployment gives every listed account its access claim.
-4. The student opens the web address (door 1, section 2), signs in, and is taken to the app.
-   An account that is not listed is told it has not been invited.
-
-**Limitation:** every added or removed student needs this redeployment (about a minute),
-because the list is an environment variable. The smallest safe improvement, not built: keep
-the list in one Firestore document that only the backend can read or write, edited in the
-Firebase console, and have the API read it (with a short cache) and sync the claims. No
-screen, no new service; it should be reviewed like any change to access control.
+Give them the address. They register on the sign-up page and are taken through a short,
+skippable profile set-up. Nothing has to be done by the owner.
 
 ## 4. What the student does
 
@@ -102,15 +85,12 @@ as suggestions; no coach has looked at the swim; the measurements were checked o
 clips only; videos may show them and are stored in the project until they delete them.
 Videos of minors need the consent the school requires; that is outside this document.
 
-## 5. Removing a student
+## 5. Removing a tester
 
-1. Ask the student to delete their videos or their account in the app (section 4), or do
-   it with them. This is the supported way to remove data.
-2. Remove the UID from `AQUATRACK_ALLOWED_UIDS` and redeploy the API (section 3). From then
-   on the API refuses the account; on the first request after the deployment its claim is
-   removed and its sessions are ended. A browser that was signed in can still read that
-   student's **own** stored data directly for up to an hour, until its token runs out.
-3. Optionally disable or delete the account in the Firebase console.
+1. They delete their videos or their whole account in the app (section 4). This is the
+   supported way to remove data.
+2. To keep an account out afterwards, disable or delete it in the Firebase console
+   (Authentication, Users). There is no list to edit.
 
 If the account was removed before its data: there is no owner-side tool. The data is in
 Firestore (`videos` where `uid` is the student's, their subcollections, `profiles/{uid}`,
@@ -133,7 +113,7 @@ run has shown.
 | Frames arrive after the coaching | The page reads them again for a short while and shows them by itself (seen online, about 6 s). If the frame step fails, the coaching stays readable and the stage shows the video. | Nothing. |
 | Video deleted while it is processed | During the analysis: the worker notices at its next step and stores nothing. After "ready": each late write is checked and removed again. Local and emulator tests only. | Nothing. |
 | The same analysis requested twice | One job per video in the queue (a transaction); the API starts no second execution while one is starting or running (seen online: sweeps during a run started none). | Nothing. |
-| A student's access has been removed | The API answers 403 and the app says the account is not invited; see section 5 for the last hour. | — |
+| An account was disabled in the console | Sign-in fails; a browser already signed in keeps working until its token runs out (up to an hour). | — |
 | Scheduler stopped or failing | Uploads still start a worker directly. What is lost is recovery: a start that failed or a worker that died is not retried until the sweep runs again. | `gcloud scheduler jobs describe aquatrack-sweep --location us-central1`; resume it. |
 
 **Failed coaching, recommended next step (not built):** a "Try the coaching again" button
@@ -172,8 +152,8 @@ Expected, at list prices, before free allowances:
 
 The ₩5,000 budget alert on the compute project sends e-mail; it does not stop spending.
 What bounds spending is in the service: one task per job, no retries, 90 minutes, at most
-3 attempts and 4 start requests per analysis, 20 analysis requests per swimmer per hour,
-and the allowlist.
+3 attempts and 4 start requests per analysis, and 20 analysis requests per account per
+hour. There is no limit on who can register.
 
 ## 9. A different swimmer: test protocol (not run yet)
 

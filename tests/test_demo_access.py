@@ -299,3 +299,56 @@ def test_no_restricted_rule_accepts_a_sign_in_without_the_claim(name):
     text = (ROOT / "firebase/restricted" / name).read_text()
     claim = f"request.auth.token.{config.ACCESS_CLAIM} == true"
     assert text.count("request.auth != null") == text.count(f"request.auth != null && {claim}") > 0
+
+
+# --- the QA deployment since 2026-11-30: open registration, no list ------------------------
+
+QA_PRODUCTION = {
+    "AQUATRACK_ENV": "production",
+    "FIREBASE_PROJECT_ID": "aquaproject-ac6ab",
+    "FIREBASE_STORAGE_BUCKET": "aquaproject-ac6ab.firebasestorage.app",
+    "AQUATRACK_ALLOW_PRODUCTION_FIREBASE": "1",
+    "AQUATRACK_WORKER": "external",
+}
+
+
+def test_a_real_project_needs_no_allowlist_and_any_signed_in_account_gets_in(monkeypatch, client):
+    """The online deployment has no AQUATRACK_ACCESS and no AQUATRACK_ALLOWED_UIDS: that is a
+    valid configuration (nothing about access is reported), the claim sync does nothing, and
+    an account nobody listed is let in. A request with no sign-in is still refused."""
+    env(monkeypatch, **QA_PRODUCTION)
+    assert not config.restricted() and config.is_allowed("an-account-nobody-listed")
+    assert not [p for p in config.validate("api") if "ACCESS" in p or "ALLOWED" in p]
+    monkeypatch.setattr(
+        main, "sync_access_claims", lambda allowed: pytest.fail("no claims in open mode")
+    )
+    main._claims["synced"] = False
+    main.sync_claims_once()
+    assert client.get("/access", headers=STRANGER).json() == {"access": "open", "demo": False}
+    for method, path in ROUTES:
+        kwargs = {"json": {"confirm": "x"}} if (method, path) == ("delete", "/me") else {}
+        assert client.request(method, path, headers=STRANGER, **kwargs).status_code != 403, path
+        assert client.request(method, path, **kwargs).status_code == 401, path
+
+
+def test_open_registration_does_not_open_other_peoples_videos(monkeypatch, client):
+    """Who may sign in is no longer restricted; whose data a signed-in account reaches still
+    is. Someone else's video looks exactly like a missing one, for every action on it."""
+    env(monkeypatch)
+    runner = main.app.dependency_overrides[main.get_runner]()
+    runner.store.videos["theirs"] = {
+        "uid": "uid-allowed",
+        "storagePath": "videos/uid-allowed/theirs.mp4",
+        "status": "ready",
+        "latestAnalysisId": "a1",
+    }
+    for method, path in [
+        ("post", "/videos/theirs/analyze"),
+        ("post", "/videos/theirs/cancel"),
+        ("post", "/videos/theirs/advice"),
+        ("post", "/videos/theirs/interpret"),
+        ("delete", "/videos/theirs"),
+        ("get", "/videos/theirs/compare/theirs"),
+    ]:
+        assert client.request(method, path, headers=STRANGER).status_code == 404, path
+    assert runner.store.videos["theirs"]["status"] == "ready"  # untouched

@@ -18,6 +18,15 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   inquiry, as "a permanently free, noncommercial student research and educational project".
   This does not rule out small infrastructure costs for testing or running the free project
   when the owner explicitly approves each one.
+- **A student development and QA project** (owner's instruction, 2026-11-30): do not treat
+  it as a product awaiting launch. No invitation lists, approval flows, captchas,
+  administrator screens or launch checklists; the online deployment is open (anyone may
+  register with e-mail and password; Vercel Authentication off; ordinary per-owner rules;
+  no `AQUATRACK_ACCESS`/`AQUATRACK_ALLOWED_UIDS`). What stays: each account reaches only
+  its own data. The restricted mode in the code belongs to the school demonstration only.
+  The result page's layout is approved: keep it. No example or sample content in the app:
+  real data or a designed empty state (`frontend/app/components/kit.tsx`,
+  `docs/STUDENT_TESTING.md`).
 - The only user is the individual swimmer. Do not build coach or instructor accounts,
   dashboards, account linking, athlete or team management, assigned workouts, approval
   flows or coach-specific screens. AI text may sound like coaching but must never imply a
