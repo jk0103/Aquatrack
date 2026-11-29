@@ -124,6 +124,119 @@ def test_exit_5_when_a_gpu_was_asked_for_and_the_run_would_be_on_the_cpu(tmp_pat
     assert code == 5 and "GPU" in report["error"] and not list(out.glob("*.npz"))
 
 
+def test_exit_6_before_any_model_is_loaded_when_the_output_folder_cannot_be_written(
+    tmp_path, swim_video, capsys
+):
+    blocked = tmp_path / "out"
+    blocked.write_text("a file where the folder should be")
+
+    class NeverAsked(MockSource):
+        def preflight(self):
+            raise AssertionError("no model may be loaded for a run that cannot be kept")
+
+    code = acceptance.main(
+        ["--video", str(swim_video), "--out-dir", str(blocked)], source=NeverAsked(swim_video)
+    )
+    assert code == 6
+    line = next(
+        x for x in capsys.readouterr().out.splitlines() if x.startswith("ACCEPTANCE_REPORT ")
+    )
+    report = json.loads(line.removeprefix("ACCEPTANCE_REPORT "))  # the log still has it
+    assert "cannot be written" in report["error"] and report["started_at"]
+
+
+def l4_runtime(driver="580.82.07", built_for="13.0", available=True, providers=None, op=None):
+    """MOCKED facts about a GPU machine, in the shape gpu_runtime() returns."""
+    return lambda: {
+        "driver_version": driver,
+        "driver_read_from": "nvml",
+        "gpu_name": "NVIDIA L4",
+        "gpu_memory_total_mb": 22731,
+        "gpu_operation": op or ("ran on cuda:0" if available else None),
+        "torch": {"built_for_cuda": built_for, "cudnn": "92400", "cuda_available": available},
+        "onnxruntime": {
+            "package": "onnxruntime-gpu",
+            "available_providers": providers or ["CUDAExecutionProvider", "CPUExecutionProvider"],
+        },
+    }
+
+
+class NoModelLoaded(MockSource):
+    def preflight(self):
+        raise AssertionError("no model may be loaded on a GPU runtime that does not fit")
+
+
+def test_the_gpu_runtime_is_read_and_recorded_before_the_models_load(tmp_path, swim_video):
+    out = tmp_path / "out"
+    code = acceptance.main(
+        ["--video", str(swim_video), "--out-dir", str(out)],
+        source=MockSource(swim_video),
+        runtime=l4_runtime(),
+    )
+    seen = json.loads((out / "acceptance.json").read_text())["gpu_runtime"]
+    assert code == 0 and seen["driver_version"] == "580.82.07" and seen["gpu_name"] == "NVIDIA L4"
+    assert seen["torch"]["cuda_available"] and seen["gpu_operation"] == "ran on cuda:0"
+
+
+@pytest.mark.parametrize(
+    "runtime, said",
+    [
+        # the case the image must never meet quietly: CUDA 13 libraries on a 535 driver
+        (l4_runtime(driver="535.216.03", available=False), "535.216.03"),
+        (l4_runtime(driver="", available=False), "PyTorch cannot use a GPU"),
+        (l4_runtime(providers=["CPUExecutionProvider"]), "no CUDA provider"),
+        (l4_runtime(op="failed (RuntimeError)"), "first computation on the GPU"),
+    ],
+)
+def test_exit_7_when_the_gpu_runtime_does_not_fit_and_nothing_runs_on_the_cpu(
+    tmp_path, swim_video, runtime, said
+):
+    out = tmp_path / "out"
+    code = acceptance.main(
+        ["--video", str(swim_video), "--out-dir", str(out)],
+        source=NoModelLoaded(swim_video),
+        runtime=runtime,
+    )
+    report = json.loads((out / "acceptance.json").read_text())
+    assert code == 7 and said in report["error"] and "run" not in report
+    assert not list(out.glob("*.npz"))
+
+
+def test_the_driver_floor_follows_the_cuda_version_the_image_was_built_for():
+    old = l4_runtime(driver="535.216.03")()
+    assert "need 580 or newer" in acceptance.runtime_problem(old)  # CUDA 13 on a 535 driver
+    assert acceptance.runtime_problem(l4_runtime(driver="535.216.03", built_for="12.8")()) is None
+    assert acceptance.runtime_problem(l4_runtime(driver="580.65.06")()) is None
+    assert "need 580 or newer" in acceptance.runtime_problem(l4_runtime(driver="570.26")())
+    assert acceptance.runtime_problem(l4_runtime(driver="580.126.09")()) is None
+
+
+def test_exit_5_when_the_gpu_memory_was_never_used(tmp_path, swim_video, monkeypatch):
+    monkeypatch.setattr(acceptance, "gpu_memory_mb", lambda: 3.0)
+    code, report, out = run_acceptance(tmp_path, swim_video, MockSource(swim_video))
+    assert code == 5 and "memory was never used" in report["error"]
+    assert not list(out.glob("*.npz"))
+
+
+def test_the_image_uses_pytorchs_cuda_libraries_and_no_second_set():
+    text = dockerfile()
+    assert '"onnxruntime-gpu>=1.30,<1.31"' in text  # the CUDA 13.0 build, as documented
+    assert "pip install onnxruntime-gpu[" not in text and '"onnxruntime-gpu[' not in text
+    assert "uv sync --locked" in text  # torch 2.14.0 (CUDA 13.0) comes from the lock
+    lock = (ROOT / "uv.lock").read_text()
+    assert 'name = "torch"\nversion = "2.14.0"' in lock
+    assert 'name = "nvidia-cuda-runtime"\nversion = "13.0.' in lock
+    assert 'name = "nvidia-cudnn-cu13"\nversion = "9.' in lock
+
+
+def test_the_test_job_has_its_own_identity_limited_to_the_result_bucket():
+    text = (ROOT / "worker" / "phase9b.sh").read_text()
+    assert '--service-account "${SA}"' in text  # never the project's default identity
+    assert "roles/storage.objectUser" in text and "roles/editor" not in text
+    assert text.count("add-iam-policy-binding") == 1  # one grant, on the one bucket
+    assert 'service-accounts delete "${SA}"' in text  # and it is removed afterwards
+
+
 def test_exit_4_when_the_video_is_not_the_expected_file(tmp_path, swim_video):
     code, report, out = run_acceptance(
         tmp_path, swim_video, MockSource(swim_video), "--video-sha256", "0" * 64

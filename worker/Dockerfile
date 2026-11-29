@@ -19,6 +19,16 @@
 # mounted by Cloud Run (580.x, "13.0" per Google's GPU page). An earlier draft used a CUDA 12
 # base image with an unpinned onnxruntime-gpu, which would have installed a CUDA 13 build
 # against CUDA 12 libraries; that mismatch is what this layout removes.
+# Checked again on 2026-11-29 against the pages themselves: Google's GPU pages for jobs and
+# for services (both last updated 2026-11-18) give the L4 "the current NVIDIA driver
+# version: 580.x.x (13.0)", and the release note of 2026-08-11 announces driver 580.x.x for
+# L4. Before that the L4 had a 535 driver (CUDA 12.2), on which this image cannot work:
+# NVIDIA lists CUDA 13.x as needing a 580 driver or newer. A CUDA 12 image is not a better
+# fit today: PyTorch 2.14 has only a CUDA 12.6 build, and ONNX Runtime's CUDA 12 builds of
+# 1.27 to 1.30 need CUDA 12.8 and are not on PyPI. So the image stays on CUDA 13.0 and the
+# acceptance test reads the real driver first and stops (exit 7) if it is older than 580.
+# onnxruntime-gpu is installed WITHOUT its [cuda,cudnn] extras: those would bring CUDA 13.5
+# libraries, newer than the 13.0 the driver is documented for; it uses PyTorch's 13.0 ones.
 # NOT VERIFIED until a build and a GPU run: that these versions load together on the L4.
 
 # ---- stage 1: export the pose model (a tool chain the worker itself does not need)

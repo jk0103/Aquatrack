@@ -110,13 +110,17 @@ alerts-only budget of $5 for the whole project.
 | Cloud Run job `aquatrack-acceptance` | `phase9b.sh create` | `phase9b.sh stop` or `cleanup` |
 
 No Firebase project, no service-account key, no secret, no personal data. The job runs as
-the project's default identity and needs write access to the one result bucket only. The
+its own service account (`aquatrack-acceptance`, created by `setup`, removed by `cleanup`),
+whose only grant is `roles/storage.objectUser` on the one result bucket; it is not the
+project's default identity, which could edit the whole project (changed 2026-11-29). The
 build uploads only what `.gcloudignore` allows: `pyproject.toml`, `uv.lock`, `README.md`,
 `src/`, `scripts/`, `worker/`.
 
 ## 5. Owner set-up (not done)
 
-1. Create the project in the Google Cloud console and link a billing account.
+1. Create a new, temporary project in the Google Cloud console and link it to the billing
+   account already used for AquaTrack (section 10b); do not create another billing account
+   and do not use the school demonstration's project.
 2. Billing, Budgets and alerts: create the two budgets above.
 3. Open **Cloud Shell** in that project (the Mac has no `gcloud` or `docker`, and must not
    download the weights).
@@ -154,14 +158,15 @@ required outcomes:
 | # | Outcome | Where it shows |
 | --- | --- | --- |
 | 1, 2 | Real YOLO11m and RTMW-x loaded | `preflight.ok`, `preflight.files` (both verified against the manifest), `preflight.smoke_test` |
-| 3 | CUDA active | `preflight.providers` contains `CUDAExecutionProvider`; otherwise exit 5 |
+| 3 | CUDA active, read from the machine | `gpu_runtime`: `driver_version` (NVML, `nvidia-smi` or `/proc`), `gpu_name`, `gpu_memory_total_mb`, `torch.built_for_cuda`, `torch.cudnn`, `torch.cuda_available`, `onnxruntime.available_providers`, `gpu_operation` (one computation on the GPU). Any of them wrong: exit 7 before a model is loaded. Then `preflight.providers` must contain `CUDAExecutionProvider` (exit 5) and the GPU's memory must really have been used (exit 5) |
 | 4 | Video decoded | `run.frames` = 328, `run.video_seconds` = 13.12 |
 | 5, 6 | Detector and pose ran on the frames | `run.detector_s_per_frame`, `run.pose_s_per_frame`, `analysis` |
 | 7 | A new RawPose | `<sha256>.rawpose.npz` in the bucket |
 | 8 | Video SHA-256 matches | checked before the run and again on the RawPose; mismatch is exit 4 |
 | 9 | Model identifiers and checksums | `models.detector`, `models.pose`, `models.config`; library versions in `preflight.versions` |
 | 10 | Comparison with the Phase 1 reference | `comparison.json` from `compare_pose.py` |
-| 11 | Run time and peak memory | `model_load_s`, `run.inference_s`, `run.frames_per_second`, `run.peak_process_memory_mb`, `run.peak_gpu_memory_mb` |
+| 11 | Run time and peak memory | `model_load_s`, `run.inference_s`, `run.frames_per_second`, `run.peak_process_memory_mb`, `run.peak_gpu_memory_mb` (whole device: `nvidia-smi`, or the driver's figure through PyTorch where the container has no `nvidia-smi`); the GPU's name, memory, CUDA and cuDNN in `preflight.gpu` |
+| 11a | Start-up time | `phase9b.sh status` prints each execution's `createTime`, `startTime`, `completionTime`; the report's `started_at` is when the script itself began |
 | 12 | Actual billed usage | the project's billing report the next day (not in the file) |
 | 13 | Shut down and cleaned up | `phase9b.sh cleanup`, `verify`, billing unlinked, project deleted |
 
@@ -202,9 +207,11 @@ as they are, with the versions on both sides.
 | Exit | Meaning | Next |
 | --- | --- | --- |
 | 3 | models missing, altered, or not the expected ONNX contract | a build problem; fix the image, rebuild (counts against the limits) |
-| 5 | the GPU is not in use | the CUDA libraries did not load; the one real compatibility risk (section 10) |
+| 7 | the GPU runtime does not fit the image: driver older than 580, PyTorch cannot use the GPU, ONNX Runtime has no CUDA provider, or a first computation on the GPU failed | nothing was loaded and nothing ran on the CPU; `gpu_runtime` in the report says what the machine really has. If the driver is not 580.x, stop: the image needs another CUDA line (section 10a), which is a new decision |
+| 5 | the pose model is not on the GPU, or the GPU's memory was never used | the CUDA libraries did not load for ONNX Runtime; the one real compatibility risk (section 10) |
 | 4 | the video could not be fetched or is not the expected file | network or source change; nothing ran |
 | 1 with "not comparable" | the pose is not of the same video or sampling | a bug; stop |
+| 6 | the result folder (the mounted bucket) cannot be written | found before any model is loaded; a permission or mount problem, fix the grant or the mount |
 | job timeout | more than 15 minutes | stop; do not raise the limit without a new decision |
 | build fails | a pinned package no longer installs | fix the pin, one more build |
 
@@ -217,11 +224,50 @@ not understood. Then `stop`, `cleanup`, and report.
    mmdet 3.3.0, mmcv-lite 2.1.0, `numpy<2`) installing together today.
 2. That `onnxruntime-gpu` 1.30 and PyTorch 2.14 load the same CUDA 13 / cuDNN 9 pip libraries
    on Cloud Run's driver (580.x). The versions were chosen from ONNX Runtime's and Google's
-   published requirements; they have never been run together by us.
+   published requirements; they have never been run together by us. That an execution
+   really gets a 580 driver is likewise only documented (section 10a) until the test's
+   `gpu_runtime` shows it.
 3. That the L4 quota is granted to a new project on first deployment.
 4. Image size and pull time; cold-start time; frames per second; memory.
 5. That the new ONNX export matches the reference within the tolerances.
 6. The exact form of the detector's hash (pinned at the first build).
+
+## 10a. The L4's driver and the CUDA version (reviewed 2026-11-29)
+
+The owner pointed out that Google's page had listed the L4 with driver 535.x (CUDA 12.2)
+and only the RTX PRO 6000 with 580.x (CUDA 13.0). Read again on 2026-11-29:
+
+- Jobs and services GPU pages (both "Last updated 2026-11-18 UTC"): "L4 GPU with the
+  current NVIDIA driver version: 580.x.x (13.0)". The number 535 is on neither page.
+- Cloud Run release notes, 2026-08-11: "Cloud Run NVIDIA L4 GPU driver version 580.x.x is
+  available for services, jobs, and worker pools." The 535 / 12.2 figure is the earlier state.
+- NVIDIA, CUDA Toolkit release notes: "13.x >= 580", "12.x >= 525 < 580" (newer drivers
+  still run CUDA 12 applications).
+
+So the image's CUDA 13.0 line matches what Google documents today. What a document cannot
+show is the driver a particular execution gets, so the test reads it and refuses (exit 7)
+below 580 instead of trusting the page.
+
+Why not build for CUDA 12 to be safe on either driver: PyTorch 2.14 has one CUDA 12 build
+(12.6, cuDNN 9.10), while ONNX Runtime's CUDA 12 builds of 1.27 to 1.30 need CUDA 12.8 or
+newer and are not published on PyPI (the last PyPI release for CUDA 12 is 1.26). The two
+would not share one set of libraries, which is the requirement this image was arranged
+around. If a run does report a 535 driver, that combination (PyTorch 2.14 cu126 and
+onnxruntime-gpu 1.26 with its own CUDA 12.8 libraries) is the route to examine, as a
+separate decision; the models, their inputs and outputs stay the same either way.
+
+Linux resolution checked on 2026-11-29 without installing anything: `uv lock --check`
+passes; for Linux the lock gives torch 2.14.0 with `nvidia-cuda-runtime` 13.0.96 and
+`nvidia-cudnn-cu13` 9.24.0.43; `onnxruntime-gpu>=1.30,<1.31` resolves to 1.30.0 for
+Python 3.11 on manylinux x86_64, and is installed without its `[cuda,cudnn]` extras (they
+would bring CUDA 13.5 libraries).
+
+## 10b. Which project (owner's direction, 2026-11-29)
+
+A separate, temporary Google Cloud project, linked to the billing account the owner already
+uses for AquaTrack (no new billing account). Not the school demonstration's Firebase
+project, which is not touched: the test needs no Firebase, no user video, no OpenAI key and
+no production credential. The temporary project is deleted afterwards.
 
 ## 11. Emergency stop
 
