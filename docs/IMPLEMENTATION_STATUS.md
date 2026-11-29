@@ -148,6 +148,12 @@ Verified with real services, one public clip. A second account was refused the f
 (rules 403, API 404). Not shown yet: recovery after a cancelled execution, long videos, another swimmer. Not a
 public launch.
 
+9F (2026-11-30): QA of that deployment (`docs/PHASE_9F_QA.md`). Fixed in the web app and
+deployed: frames and a waiting note for coaching that is stored after the result (tested
+with fakes and on the emulator, not yet seen on the real deployment). Fixed in code, not in
+the deployed worker image: advice left behind for a video deleted during the model call.
+The old GPU image was kept because the 9D acceptance job still names it.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,
