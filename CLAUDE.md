@@ -119,8 +119,11 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   pose, and a new file went through the web app end to end. On 2026-11-29 the worker image ran the same clip on a Cloud Run CPU job
   (4 vCPU, no GPU; one execution, within tolerance of the reference; `docs/PHASE_9D_CPU.md`):
   Google refused the L4 quota, so the cloud target is a CPU job for now
-  (`AQUATRACK_POSE_DEVICE=cpu`, always explicit, never a fallback). Not yet run: any GPU
-  (9B), the production worker against Firebase, and a new side-view clip of a different swimmer. Say which of
+  (`AQUATRACK_POSE_DEVICE=cpu`, always explicit, never a fallback). On 2026-11-29/30 one
+  public clip went through the deployed flow (Vercel web app and API, `aquaproject-ac6ab`,
+  the `aquatrack-worker-cpu` job, one OpenAI advice call; restricted to two test accounts;
+  `docs/PHASE_9E_DEPLOYMENT.md`, section 7). Not yet run: any GPU (9B), a cancelled
+  execution's recovery online, and a new side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
   invited accounts, analysing only the approved public video from saved pose data.

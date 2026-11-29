@@ -1,7 +1,9 @@
 # Phase 9E: the first online deployment (Firebase, Cloud Run CPU worker, Vercel)
 
-Status (2026-11-29): **prepared in code and scripts; nothing of this phase has been created
-in the cloud. The full online workflow has not been demonstrated.** Projects (final, owner):
+Status (2026-11-30): **deployed for controlled testing, and one real analysis has gone
+through the whole online flow** (section 7). Access is restricted to two test accounts and
+the web app sits behind Vercel Authentication; this is not a public launch. Not yet shown:
+recovery after a cancelled execution, a longer video, a second swimmer. Projects (final, owner):
 Firebase production `aquaproject-ac6ab`; compute `aquatrack-9b-test-516210`.
 
 ## 1. What the production Firebase project is today (read on 2026-11-29, nothing changed)
@@ -135,3 +137,75 @@ forwarded requests.
 | GPT advice, one call | about $0.15 to $0.25 (measured on earlier real calls) |
 | Firestore, Storage, Auth, Secret Manager, Scheduler, Vercel Hobby | within free allowances at test scale |
 | A 180 s video on the CPU job | up to about $0.50 (80 minutes at $0.37 an hour), plus the advice call |
+
+## 7. What was created and the first real online analysis (2026-11-29/30 UTC)
+
+Created (all by the owner's approval of 2026-11-29; nothing is public):
+
+- Firebase `aquaproject-ac6ab`: Firestore `(default)`, Native mode, `us-central1`; Storage
+  bucket `aquaproject-ac6ab.firebasestorage.app`, `US-CENTRAL1`; Email/Password sign-in; web
+  app "AquaTrack Web" `1:496746132713:web:ac639a8fec6eaa8acfac78` (a second app of the same
+  name, `...74867f07fc8ef886cfac78`, appeared at 15:54 UTC and was removed on the owner's
+  instruction; recoverable for 30 days); the restricted rules (`firebase/restricted/`); two
+  test accounts created by the owner, both on the allowlist and carrying the access claim.
+- Compute `aquatrack-9b-test-516210`: service accounts `aquatrack-worker`, `aquatrack-api`,
+  `aquatrack-scheduler` (no keys); secret `openai-api-key` (version 1, typed in by the
+  owner; readable by the worker account only); workload identity pool and provider
+  `vercel`; image `worker:cpu` (`sha256:96e86c31...`, 4.9 GB, built from commit `8605363`,
+  24 minutes of Cloud Build); job `aquatrack-worker-cpu` (4 vCPU, 16 GiB, no GPU, 1 task,
+  0 retries, 90 minutes); Cloud Scheduler `aquatrack-sweep`, every 2 minutes, enabled after
+  the checks below.
+- Vercel, team `1kirl`: `aquatrack-api` at https://aquatrack-api.vercel.app (deployed from a
+  clean copy of `app.py`, `pyproject.toml`, `uv.lock`, `vercel.json`, `src/`, because the CLI
+  takes the repository root for a "services" project); `aquatrack-web` at
+  https://aquatrack-web-beta.vercel.app, Vercel Authentication on every deployment. The API
+  project has no Vercel Authentication, so that Cloud Scheduler and the web app's rewrite
+  reach it: every route but `/health` needs a Firebase ID token of an allowed account, and
+  the sweep needs Google's signed token.
+
+Verified on the real services:
+
+- Vercel OIDC to Google: the API reads the Firestore queue (`/health/ready` 200), sets the
+  access claim through Firebase Auth administration (both accounts carry it; this needed
+  the Identity Toolkit API enabled in the compute project) and starts the Cloud Run job.
+- Without a token: `/me`, `/access`, `/progress` 401; the sweep 404 with no token and with
+  a made-up one; the web app redirects to Vercel's sign-in.
+- Cloud Scheduler's token is accepted: the sweep answered 200 at 16:22, 16:24 and 16:26 UTC
+  and started no second execution while one was running.
+- The Vercel API key variable equals the registered web app's key (compared by hash).
+
+The one analysis: `sprint_front_crawl_underwater.webm` (Wikimedia Commons, CC BY-SA 4.0,
+1920x1080, 25 fps, 240 frames, 9.6 s; the 13 s reference clip is over the browser tool's
+10 MB upload limit), uploaded through the deployed web app by test account 1, video
+`k0Ze0EdDD0Eev2dQg6kq`, execution `aquatrack-worker-cpu-b4pjk`. Times in UTC, from the
+worker's log and the execution record:
+
+| | |
+| --- | --- |
+| upload finished, job queued, execution requested by the API | about 16:21:20 to 16:21:45 |
+| container started | 16:23:30 (about 2 minutes of start-up, 4.9 GB image) |
+| worker ready (models loaded) | 16:24:46 |
+| download, YOLO11m + RTMW-x on 240 frames, analysis stored (`grade=good`) | 16:26:44, 118 s |
+| interpretation, feedback, one OpenAI call (200), advice frames (1 suggestion, 3 frames) | 16:28:13 |
+| worker stopped after 1 job; execution succeeded | 16:28:38 |
+
+Upload to a complete result: about 7 minutes. The execution ran 308 s: at list price
+(4 vCPU, 16 GiB, $0.000104 a second) about $0.03, before any free allowance; the billing
+page has not been read, so this is an estimate. One OpenAI call was made; its cost was not
+read from OpenAI's usage page (earlier real calls measured $0.15 to $0.25).
+
+The result page showed: tracking Good (97 % pose found), stroke rate 53/min (reliable), no
+measured issue, one AI suggestion with three frames drawn from this video's own pose, and
+the original video. The page first showed the result without the suggestion (the advice is
+stored about 90 s after the analysis); the suggestion was seen after a reload, and whether
+the page picks it up without one was not checked.
+
+This is real inference on a clip the pipeline had analysed before in development, by the
+same swimmer as the reference clip. It is not validation on a new swimmer.
+
+Second account (test account 2, signed in by the owner, 2026-11-30): its History lists 0
+uploads and the first account's video page says "Video not found". With its own ID token:
+Firestore `videos/{id}`, its `analyses` and `advice`, and the first account's profile 403;
+listing Storage under `videos/{uid1}/` and `analysis/{uid1}/` 403; the API's
+`POST /videos/{id}/interpret` and `GET /videos/{id}/compare/{id}` 404; its own `/me` 200.
+A deletion of the other account's video was not attempted.

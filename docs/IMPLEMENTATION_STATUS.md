@@ -137,8 +137,16 @@ was found empty (no app, no Authentication, no Firestore database, no Storage bu
 Implemented and tested locally: videos over 180 s refused before a worker starts, a frame
 limit with its own message, a 90-minute CPU task with an 80-minute job limit and a task
 budget, long-job lease handling (fake clock), a CPU-only image variant (not built) and the
-Vercel entry point, configuration and upload allowlist (not deployed). **The full online
-workflow has not been demonstrated** (`docs/PHASE_9E_DEPLOYMENT.md`).
+Vercel entry point, configuration and upload allowlist.
+
+9E deployment (2026-11-29/30): the Firebase project, the CPU worker job, the two Vercel
+projects and the scheduler exist, restricted to two test accounts behind Vercel
+Authentication. **One real analysis went through the whole online flow** (upload in the
+deployed web app, Firestore queue, Cloud Run CPU job, YOLO11m + RTMW-x, one OpenAI advice
+call, frames, result page; about 7 minutes; `docs/PHASE_9E_DEPLOYMENT.md`, section 7).
+Verified with real services, one public clip. A second account was refused the first one's data
+(rules 403, API 404). Not shown yet: recovery after a cancelled execution, long videos, another swimmer. Not a
+public launch.
 
 ## Result page redesign (2026-11-29)
 
