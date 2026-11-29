@@ -45,8 +45,9 @@ const tabs = ["/", "/analyze", "/training", "/calendar", "/progress"];
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
+  // Comparing two videos is reached from History.
   if (href === "/history")
-    return pathname.startsWith("/history") || pathname.startsWith("/feedback");
+    return pathname.startsWith("/history") || pathname.startsWith("/compare");
   return pathname.startsWith(href);
 }
 
@@ -144,7 +145,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="relative isolate flex min-h-screen flex-1 bg-slate-50 transition-colors duration-300">
       <WaterBackdrop />
-      {/* Sidebar on laptops */}
       {/* Sidebar on laptops: frosted, so the page's water light shows through */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between overflow-hidden border-r border-slate-200/70 bg-surface/70 p-5 backdrop-blur-md lg:flex">
         <div className="relative">

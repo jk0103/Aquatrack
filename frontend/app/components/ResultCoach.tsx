@@ -38,7 +38,7 @@ export function ResultHeader({
   empty: { title: string; lead: string; note: string } | null;
 }) {
   return (
-    <header className="mb-5">
+    <header className="aq-enter mb-5">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
         {title}
       </h1>

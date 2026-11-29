@@ -1,7 +1,12 @@
+import { collection, getDocs, query, where } from "firebase/firestore";
+
 import { api, type ApiResult } from "@/app/lib/api";
+import { db } from "@/app/lib/firebase";
 import {
   parseComparison,
   parseProgress,
+  parseVideoFacts,
+  type VideoFacts,
   type ProgressView,
   type SessionComparison,
 } from "@/app/lib/history";
@@ -28,4 +33,17 @@ export function deleteVideo(
   return api<{ deleted: boolean }>(`/videos/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
+}
+
+// The swimmer's own video documents, read for the few stored facts the Progress page draws
+// (file name and `analysisSummary`). Read-only; keyed by video id.
+export async function fetchVideoFacts(
+  uid: string,
+): Promise<Record<string, VideoFacts>> {
+  const snap = await getDocs(
+    query(collection(db, "videos"), where("uid", "==", uid)),
+  );
+  return Object.fromEntries(
+    snap.docs.map((d) => [d.id, parseVideoFacts(d.id, d.data())]),
+  );
 }

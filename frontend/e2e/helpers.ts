@@ -88,8 +88,19 @@ export async function idToken(page: Page): Promise<string> {
 
 // What is stored, read with the emulator's admin access (bypasses the security rules).
 export async function adminList(collection: string): Promise<{ name: string; fields: Record<string, { stringValue?: string }> }[]> {
-  const res = await fetch(`${DOCS}/${collection}?pageSize=300`, { headers: ADMIN });
-  return ((await res.json()).documents ?? []) as never;
+  // Every page: an emulator that has seen many runs holds more than one page of documents.
+  const all: never[] = [];
+  let token = "";
+  do {
+    const res = await fetch(
+      `${DOCS}/${collection}?pageSize=300${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`,
+      { headers: ADMIN },
+    );
+    const body = await res.json();
+    all.push(...((body.documents ?? []) as never[]));
+    token = body.nextPageToken ?? "";
+  } while (token);
+  return all;
 }
 
 export async function adminOwned(collection: string, owner: string) {

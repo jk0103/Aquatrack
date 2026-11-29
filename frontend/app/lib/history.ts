@@ -395,3 +395,98 @@ export function shortDate(iso: string): string {
         day: "numeric",
       });
 }
+
+// ---- Presentation helpers for the Progress page. Nothing below changes what the API said.
+
+// A few facts the backend keeps on each analysed video document (`analysisSummary`, written
+// by the worker when a job finishes). Every field is optional: older documents lack them.
+export type VideoFacts = {
+  videoId: string;
+  fileName: string;
+  grade: "good" | "limited" | "insufficient" | null;
+  validPosePct: number | null;
+  metricsReliable: number | null;
+  metricsLimited: number | null;
+  // How many measurements that result's schema defines; null when this page does not know.
+  metricsTotal: number | null;
+  cycleCount: number | null;
+};
+
+// Result schema 1.2 defines 12 measurements (docs/BIOMECHANICS_METRICS.md). Other versions
+// are shown by their counts alone, without a total.
+const METRICS_IN_SCHEMA: Record<string, number> = { "1.2": 12 };
+
+export function parseVideoFacts(id: string, raw: unknown): VideoFacts {
+  const v = obj(raw) ?? {};
+  const s = obj(v.analysisSummary) ?? {};
+  const grade = (["good", "limited", "insufficient"] as const).find(
+    (g) => g === s.grade,
+  );
+  const reliable = num(s.metricsReliable);
+  const limited = num(s.metricsLimited);
+  const total = METRICS_IN_SCHEMA[str(s.schemaVersion)] ?? null;
+  return {
+    videoId: id,
+    fileName: str(v.fileName),
+    grade: grade ?? null,
+    validPosePct: num(s.validPosePct),
+    metricsReliable: reliable,
+    metricsLimited: limited,
+    metricsTotal:
+      total !== null && (reliable ?? 0) + (limited ?? 0) <= total ? total : null,
+    cycleCount: num(s.cycleCount),
+  };
+}
+
+// Short names for the switch above the chart; the full label stays on the chart itself.
+const shortMetric: Record<string, string> = {
+  stroke_rate: "Stroke rate",
+  cycle_duration: "Cycle time",
+  rhythm_variation: "Rhythm",
+  body_line_angle: "Body line",
+  leg_line_angle: "Leg line",
+  head_height: "Head",
+  pull_depth: "Pull depth",
+};
+export const shortMetricLabel = (m: { metricKey: string; label: string }) =>
+  shortMetric[m.metricKey] ?? m.label;
+
+// One name per comparable group. Two groups of the same stroke, distance and camera are
+// told apart by the stroke rate their own swims were measured at, never by a guess.
+export function seriesLabels(series: ProgressSeries[]): Record<string, string> {
+  const base = (s: ProgressSeries) =>
+    `${s.distance ? `${s.distance} ` : ""}${s.stroke || "Swim"}`;
+  const out: Record<string, string> = {};
+  series.forEach((s, i) => {
+    let label = base(s);
+    if (series.some((o) => o !== s && base(o) === label)) {
+      const rates = s.sessions
+        .map((v) => v.strokeRate)
+        .filter((r): r is number => r !== null)
+        .sort((a, b) => a - b);
+      label += rates.length
+        ? ` · ${Math.round(rates[Math.floor(rates.length / 2)])}/min`
+        : ` · group ${i + 1}`;
+    }
+    if (Object.values(out).includes(label)) label += ` (${i + 1})`;
+    out[s.key] = label;
+  });
+  return out;
+}
+
+// What to write under each session on a chart: its date, numbered when a day repeats.
+export function sessionLabels(sessions: { recordedAt: string }[]): string[] {
+  const days = sessions.map((s) => shortDate(s.recordedAt) || "Swim");
+  const repeats = new Set(days.filter((d, i) => days.indexOf(d) !== i));
+  const seen: Record<string, number> = {};
+  return days.map((d) => {
+    if (!repeats.has(d)) return d;
+    seen[d] = (seen[d] ?? 0) + 1;
+    return `${d} #${seen[d]}`;
+  });
+}
+
+// A value with its unit, as it is written everywhere on the page.
+export function withUnit(text: string, unit: string): string {
+  return unit === "°" || unit === "%" ? `${text}${unit}` : `${text} ${unit}`;
+}

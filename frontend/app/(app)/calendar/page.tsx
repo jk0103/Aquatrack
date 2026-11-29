@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
-import { ChevronIcon } from "@/app/components/icons";
+import { PageIntro, Segmented } from "@/app/components/kit";
 import { SessionCard } from "@/app/components/training/SessionCard";
 import { SessionEditor } from "@/app/components/training/SessionEditor";
-import { Badge, Button, ButtonLink, Card, LoadingState, PageHeader } from "@/app/components/ui";
+import { ArrowIcon, StatusDot } from "@/app/components/training/visuals";
+import { Badge, Button, ButtonLink, LoadingState } from "@/app/components/ui";
 import {
   addDays,
   byDate,
@@ -23,18 +23,10 @@ import {
   weekDates,
   type Activity,
   type CalendarFeed,
-  type TrainingSession,
 } from "@/app/lib/training";
 import { createSession, fetchCalendar, fetchTraining } from "@/app/lib/trainingApi";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const DOT: Record<TrainingSession["status"], string> = {
-  planned: "bg-sky-600",
-  completed: "bg-teal-500",
-  skipped: "bg-amber-500",
-  canceled: "bg-slate-400",
-  replaced: "bg-slate-300",
-};
 
 export default function CalendarPage() {
   return (
@@ -84,7 +76,7 @@ function Calendar() {
   const rest = useMemo(() => byDate(feed?.rest_days ?? []), [feed]);
   const dayOf = sessions.get(selected) ?? [];
   const upcoming = (feed?.sessions ?? []).filter(
-    (s) => s.status === "planned" && s.date >= today,
+    (s) => s.status === "planned" && s.date >= today && s.date !== selected,
   );
 
   function move(step: number) {
@@ -96,11 +88,12 @@ function Calendar() {
     setSelected(localIso(new Date(target.getFullYear(), target.getMonth(), day, 12)));
   }
 
+  const nav =
+    "flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none";
   return (
-    <>
-      <PageHeader
+    <div className="aq-stagger">
+      <PageIntro
         title="Calendar"
-        subtitle="Your planned and recorded swimming sessions."
         action={<ButtonLink href="/training">Make a plan</ButtonLink>}
       />
       {error && (
@@ -109,53 +102,42 @@ function Calendar() {
         </p>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold text-slate-900" aria-live="polite">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)]">
+        <section className="aq-card-deep px-3 pt-8 pb-8 sm:px-6" aria-labelledby="calendar-heading">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
+            <h2 id="calendar-heading" className="text-2xl font-semibold text-white" aria-live="polite">
               {mode === "month"
                 ? monthTitle(year, month)
                 : `${formatDay(from, { month: "short", day: "numeric" })} – ${formatDay(to, { month: "short", day: "numeric", year: "numeric" })}`}
             </h2>
             <div className="flex items-center gap-1.5">
-              <div className="mr-1 flex rounded-lg border border-slate-300 p-0.5" role="group" aria-label="Calendar view">
-                {(["month", "week"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    aria-pressed={mode === m}
-                    onClick={() => setMode(m)}
-                    className={`rounded-md px-2.5 py-1.5 text-sm font-medium capitalize ${
-                      mode === m ? "bg-sky-700 text-white" : "text-slate-600 hover:bg-slate-100"
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
               <button
                 type="button"
                 onClick={() => move(-1)}
                 aria-label={mode === "month" ? "Previous month" : "Previous week"}
-                className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+                className={nav}
               >
-                <ChevronIcon className="h-5 w-5 rotate-180" />
+                <ArrowIcon back />
               </button>
-              <Button variant="secondary" onClick={() => setSelected(today)}>
+              <button
+                type="button"
+                onClick={() => setSelected(today)}
+                className="h-10 rounded-full bg-white/10 px-3.5 text-sm font-medium text-white transition hover:bg-white/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              >
                 Today
-              </Button>
+              </button>
               <button
                 type="button"
                 onClick={() => move(1)}
                 aria-label={mode === "month" ? "Next month" : "Next week"}
-                className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
+                className={nav}
               >
-                <ChevronIcon className="h-5 w-5" />
+                <ArrowIcon />
               </button>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-semibold text-slate-500">
+          <div className="mt-4 grid grid-cols-7 gap-1 text-center text-xs font-medium text-sky-100/75">
             {WEEKDAYS.map((d) => (
               <div key={d} className="py-1">
                 {d}
@@ -185,26 +167,22 @@ function Calendar() {
                   aria-label={label}
                   aria-current={day === today ? "date" : undefined}
                   aria-pressed={isSelected}
-                  className={`flex flex-col items-center rounded-xl px-0.5 py-1.5 text-sm transition ${
+                  className={`flex flex-col items-center rounded-xl px-0.5 py-1.5 transition focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none ${
                     mode === "week" ? "min-h-24" : "min-h-14 sm:min-h-16"
                   } ${
                     isSelected
-                      ? "bg-sky-700 text-white"
-                      : day === today
-                        ? "bg-sky-50 font-semibold text-sky-800 ring-1 ring-sky-300"
-                        : inMonth
-                          ? "text-slate-800 hover:bg-slate-100"
-                          : "text-slate-400 hover:bg-slate-50"
+                      ? "bg-white text-[#062a4d] shadow-lg"
+                      : `hover:bg-white/15 ${list.length ? "bg-white/10" : ""} ${
+                          inMonth ? "text-white" : "text-white/40"
+                        } ${day === today ? "ring-1 ring-sky-200/80 ring-inset" : ""}`
                   }`}
                 >
-                  <span className="tabular-nums">{Number(day.slice(8, 10))}</span>
-                  <span className="mt-1 flex flex-wrap justify-center gap-0.5">
-                    {list.slice(0, 4).map((s) => (
-                      <span
-                        key={s.id}
-                        aria-hidden="true"
-                        className={`h-1.5 w-1.5 rounded-full ${isSelected ? "bg-white" : DOT[s.status]}`}
-                      />
+                  <span className="font-[family-name:var(--font-display)] text-lg leading-tight font-semibold tabular-nums">
+                    {Number(day.slice(8, 10))}
+                  </span>
+                  <span className="mt-1 flex flex-wrap justify-center gap-1">
+                    {list.slice(0, 3).map((s) => (
+                      <StatusDot key={s.id} status={s.status} onLight={isSelected} />
                     ))}
                   </span>
                   {mode === "week" &&
@@ -217,7 +195,7 @@ function Calendar() {
                       </span>
                     ))}
                   {list.length === 0 && rest.has(day) && (
-                    <span className={`mt-0.5 text-[10px] ${isSelected ? "text-sky-100" : "text-slate-400"}`}>
+                    <span className={`text-[10px] ${isSelected ? "text-[#0a4a7c]" : "text-sky-100/60"}`}>
                       rest
                     </span>
                   )}
@@ -225,31 +203,46 @@ function Calendar() {
               );
             })}
           </div>
-          <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-            {(["planned", "completed", "skipped", "canceled"] as const).map((s) => (
-              <li key={s} className="flex items-center gap-1.5">
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DOT[s]}`} />
-                {statusLabel(s)}
-              </li>
-            ))}
-          </ul>
-          {!feed && !error && <LoadingState label="Loading your sessions…" />}
-        </Card>
 
-        <div className="space-y-6 lg:col-span-2">
-          <Card
-            title={formatDay(selected, { weekday: "long", month: "long", day: "numeric" })}
-            action={
-              !adding ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
+            <ul className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-sky-100/85">
+              {(["planned", "completed", "skipped", "canceled"] as const).map((s) => (
+                <li key={s} className="flex items-center gap-1.5">
+                  <StatusDot status={s} />
+                  {statusLabel(s)}
+                </li>
+              ))}
+            </ul>
+            <div className="[&_[role=radiogroup]]:bg-white/10 [&_button[aria-checked=false]]:text-sky-100">
+              <Segmented
+                label="Calendar view"
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { id: "month", label: "Month" },
+                  { id: "week", label: "Week" },
+                ]}
+              />
+            </div>
+          </div>
+          {!feed && !error && <p className="mt-3 px-1 text-sm text-sky-100/80">Loading your sessions…</p>}
+        </section>
+
+        <div className="space-y-4">
+          <section aria-labelledby="day-heading" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="day-heading" className="text-xl font-semibold text-slate-900">
+                {formatDay(selected, { weekday: "long", month: "long", day: "numeric" })}
+              </h2>
+              {!adding && (
                 <Button variant="secondary" onClick={() => setAdding(true)}>
                   Add a session
                 </Button>
-              ) : undefined
-            }
-          >
+              )}
+            </div>
             {adding && (
-              <div className="mb-4 rounded-2xl border border-slate-200 p-4">
-                <p className="mb-3 text-sm text-slate-600">
+              <div className="aq-card aq-pop p-4 sm:p-5">
+                <p className="mb-3 text-xs text-slate-500">
                   A session you create is yours: nothing in it is marked as recommended.
                 </p>
                 <SessionEditor
@@ -269,47 +262,50 @@ function Calendar() {
               </div>
             )}
             {dayOf.length === 0 && !adding && (
-              <p className="text-sm text-slate-600">
-                {rest.has(selected)
-                  ? `Rest day in your plan. ${rest.get(selected)![0].guidance}`
-                  : "Nothing scheduled on this day."}
-              </p>
+              <div className="aq-card-tint px-5 py-6 text-sm text-slate-600">
+                {rest.has(selected) ? (
+                  <>
+                    <p className="font-semibold text-slate-900">Rest day in your plan</p>
+                    <p className="mt-1">{rest.get(selected)![0].guidance}</p>
+                  </>
+                ) : (
+                  <p>Nothing scheduled on this day.</p>
+                )}
+              </div>
             )}
-            <div className="space-y-3">
-              {dayOf.map((s) => (
-                <SessionCard
-                  key={s.id + s.status + s.items.length}
-                  session={s}
-                  library={library}
-                  videos={feed?.videos ?? []}
-                  onChanged={reload}
-                />
-              ))}
-            </div>
-          </Card>
+            {dayOf.map((s) => (
+              <SessionCard
+                key={s.id + s.status + s.items.length}
+                session={s}
+                library={library}
+                videos={feed?.videos ?? []}
+                onChanged={reload}
+                defaultOpen
+              />
+            ))}
+          </section>
 
-          <Card title="Coming up in this view">
-            {upcoming.length === 0 ? (
-              <p className="text-sm text-slate-600">
-                No planned sessions from today in this {mode}.{" "}
-                <Link href="/training" className="font-medium text-sky-700 hover:text-sky-900">
-                  Make a plan
-                </Link>
-              </p>
-            ) : (
-              <ul className="space-y-2">
-                {upcoming.slice(0, 6).map((s) => (
+          {upcoming.length > 0 && (
+            <section aria-labelledby="upcoming-heading" className="aq-card p-4 sm:p-5">
+              <h2 id="upcoming-heading" className="text-sm font-semibold text-slate-900">
+                Coming up in this {mode}
+              </h2>
+              <ul className="mt-2 divide-y divide-slate-100">
+                {upcoming.slice(0, 5).map((s) => (
                   <li key={s.id}>
                     <button
                       type="button"
-                      onClick={() => setSelected(s.date)}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2.5 text-left hover:bg-slate-100"
+                      onClick={() => {
+                        setSelected(s.date);
+                        setAdding(false);
+                      }}
+                      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-lg py-2 text-left hover:text-sky-800 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-medium text-slate-900">
                           {s.title}
                         </span>
-                        <span className="block text-xs text-slate-500">
+                        <span className="block truncate text-xs text-slate-500">
                           {formatDay(s.date)}
                           {s.time ? ` · ${s.time}` : ""} · {sessionMeta(s)}
                         </span>
@@ -319,10 +315,10 @@ function Calendar() {
                   </li>
                 ))}
               </ul>
-            )}
-          </Card>
+            </section>
+          )}
         </div>
       </div>
-    </>
+    </div>
   );
 }

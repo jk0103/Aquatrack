@@ -132,7 +132,7 @@ export function SessionEditor({
                 <button
                   type="button"
                   onClick={() => setItems(removeItem(draft.items, i))}
-                  className="rounded-lg px-2.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200"
+                  className="min-h-10 rounded-lg px-2.5 text-sm font-medium text-slate-600 hover:bg-slate-200"
                   aria-label={`Remove ${item.name}`}
                 >
                   Remove

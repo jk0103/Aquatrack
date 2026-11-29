@@ -1,15 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { Disclosure } from "@/app/components/kit";
 import { SessionEditor } from "@/app/components/training/SessionEditor";
+import {
+  ActivityArt,
+  BasisBadge,
+  basisShort,
+  CheckIcon,
+  Chip,
+  CloseIcon,
+  DotsIcon,
+  evidenceShort,
+  linkClass,
+} from "@/app/components/training/visuals";
 import { Badge, Button } from "@/app/components/ui";
 import {
-  basisLabel,
-  basisNote,
-  basisTone,
-  evidenceLabel,
   formatDay,
   isConflict,
   localIso,
@@ -30,69 +38,197 @@ import {
 
 type Video = { id: string; file_name: string; recorded_at: string };
 
-// One activity with how it got into the session. Recommended, changed and added activities
-// are never shown alike, and what the swimmer typed in is never called a recommendation.
-export function ActivityRow({ item, showDone }: { item: PlanItem; showDone?: boolean }) {
+const field =
+  "mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900";
+
+// The activity a session is mostly about: its longest one that is not a warm-up or cool-down.
+function mainCategory(items: PlanItem[]): string {
+  const main = items.filter((i) => i.category !== "warm_up" && i.category !== "cool_down");
+  const longest = main.reduce<PlanItem | undefined>(
+    (best, i) => (!best || i.minutes > best.minutes ? i : best),
+    undefined,
+  );
+  return (longest ?? items[0])?.category ?? "";
+}
+
+// One step of a session. Recommended, changed and added activities are never shown alike,
+// and what the swimmer typed in is never called a recommendation.
+function Step({
+  item,
+  index,
+  last,
+  showDone,
+}: {
+  item: PlanItem;
+  index: number;
+  last: boolean;
+  showDone: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const more = item.instructions.length > 0 || item.rest || item.equipment.length > 0;
+  const evidence = item.activity_id ? evidenceShort(item.evidence_class) : "";
   return (
-    <li className="rounded-xl bg-slate-50 px-3 py-2.5">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="text-sm font-medium text-slate-900">
-          {showDone && (
-            <span className="mr-1.5 text-slate-500" aria-hidden="true">
-              {item.done ? "✓" : "–"}
-            </span>
-          )}
-          {item.name}
-          {showDone && <span className="sr-only">{item.done ? " (done)" : " (not done)"}</span>}
-        </p>
-        <p className="text-sm text-slate-600 tabular-nums">
-          {item.minutes} min{item.sets ? ` · ${item.sets}` : ""}
-        </p>
-      </div>
-      <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-slate-500">
-        <span>{sourceLabel(item.source)}</span>
-        {item.source !== "manual" && item.basis && <span>· {basisLabel(item.basis)}</span>}
-        {item.activity_id && item.evidence_class && (
-          <span>· {evidenceLabel(item.evidence_class)}</span>
-        )}
-        {item.intensity && <span>· {item.intensity}</span>}
-      </p>
-      {item.instructions.length > 0 && (
-        <details className="mt-1.5">
-          <summary className="cursor-pointer text-xs font-medium text-sky-700">
-            How to do it
-          </summary>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-700">
-            {item.instructions.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-          {item.rest && <p className="mt-1.5 text-sm text-slate-600">Rest: {item.rest}</p>}
-          {item.equipment.length > 0 && (
-            <p className="mt-1 text-sm text-slate-600">
-              Needs: {item.equipment.map((e) => e.replace("_", " ")).join(", ")}
-            </p>
-          )}
-        </details>
+    <li className="relative flex gap-3 pb-3 last:pb-0">
+      {!last && (
+        <span aria-hidden="true" className="absolute top-8 bottom-0 left-[13px] w-px bg-slate-200" />
       )}
+      <span
+        className={`relative z-[1] flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ${
+          showDone && item.done
+            ? "bg-sky-700 text-white"
+            : "bg-sky-50 text-sky-800 ring-1 ring-sky-600/20 ring-inset"
+        }`}
+      >
+        {showDone ? item.done ? <CheckIcon className="h-3.5 w-3.5" /> : "–" : index + 1}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="text-sm font-semibold text-slate-900">
+            {item.name}
+            {showDone && <span className="sr-only">{item.done ? " (done)" : " (not done)"}</span>}
+          </p>
+          {item.source !== "recommended" && <Badge tone="slate">{sourceLabel(item.source)}</Badge>}
+        </div>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <Chip>{item.minutes} min</Chip>
+          {item.sets && <Chip>{item.sets}</Chip>}
+          {item.intensity && <Chip>{item.intensity}</Chip>}
+          {evidence && <span className="text-xs text-slate-500">{evidence}</span>}
+        </div>
+        {more && (
+          <>
+            <button
+              type="button"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              aria-controls={id}
+              className="mt-1 -ml-1 inline-flex min-h-10 items-center rounded-lg px-1 text-xs font-semibold text-sky-700 hover:text-sky-900 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+            >
+              {open ? "Hide how" : "How to do it"}
+            </button>
+            <div id={id} className="aq-fold" data-open={open} inert={!open}>
+              <div>
+                <ol className="space-y-1.5 pb-1 text-sm text-slate-700">
+                  {item.instructions.map((text, i) => (
+                    <li key={text} className="flex gap-2">
+                      <span className="w-4 shrink-0 text-right text-xs leading-5 font-semibold text-slate-400 tabular-nums">
+                        {i + 1}
+                      </span>
+                      <span>{text}</span>
+                    </li>
+                  ))}
+                </ol>
+                {(item.rest || item.equipment.length > 0) && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {item.rest && <>Rest: {item.rest} </>}
+                    {item.equipment.length > 0 && (
+                      <>Needs: {item.equipment.map((e) => e.replace("_", " ")).join(", ")}</>
+                    )}
+                  </p>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      </div>
     </li>
   );
 }
 
-// A stored session with everything the swimmer can do to it. `onChanged` reloads the page's
-// data after any change; nothing here updates a session without the swimmer asking.
+// The secondary things a swimmer can do to a session, behind one button.
+function MoreMenu({
+  items,
+  disabled,
+}: {
+  items: { label: string; onSelect: () => void }[];
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+        className="flex h-[42px] w-[42px] items-center justify-center rounded-lg border border-slate-300 bg-surface text-slate-600 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none disabled:opacity-60"
+      >
+        <DotsIcon />
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="aq-pop absolute bottom-full left-0 z-20 mb-1.5 min-w-44 rounded-xl border border-slate-200 bg-surface p-1 shadow-xl sm:right-0 sm:left-auto"
+        >
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+              className="flex min-h-10 w-full items-center rounded-lg px-3 text-left text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:bg-slate-100 focus-visible:outline-none"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A session as a card: closed, it is the day, the kind of practice, the time and its steps
+// as chips; opened, the steps in order and everything the swimmer can do to it. A preview
+// session (`readOnly`) has nothing stored yet and so no status and no actions. `onChanged`
+// reloads the page's data after any change; nothing here changes a session by itself.
 export function SessionCard({
   session,
-  library,
+  library = [],
   videos = [],
   onChanged,
+  open: controlled,
+  onOpenChange,
+  defaultOpen = false,
+  readOnly = false,
+  className = "",
 }: {
   session: TrainingSession;
-  library: Activity[];
+  library?: Activity[];
   videos?: Video[];
-  onChanged: () => void;
+  onChanged?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  defaultOpen?: boolean;
+  readOnly?: boolean;
+  className?: string;
 }) {
   const id = useId();
+  const [own, setOwn] = useState(defaultOpen);
+  const open = controlled ?? own;
+  const setOpen = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
   const [mode, setMode] = useState<"view" | "edit" | "complete" | "delete">("view");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -110,309 +246,339 @@ export function SessionCard({
     setBusy(false);
     if (res.ok) {
       setMode("view");
-      onChanged();
+      onChanged?.();
     } else {
       setError(res.error ?? "That did not work.");
       // Changed in another tab or on another device: show what is stored now.
-      if (isConflict(res.status ?? 0)) onChanged();
+      if (isConflict(res.status ?? 0)) onChanged?.();
     }
   }
+  const setStatus = (status: "planned" | "skipped" | "canceled") =>
+    run(() => updateSession(session.id, session.revision, { status }));
 
   const completed = session.status === "completed";
-  const open = session.status === "planned";
+  const planned = session.status === "planned";
+  const doneCount = session.items.filter((i) => i.done).length;
+  const quiet = session.status === "canceled" || session.status === "skipped";
+  const shown = session.items.slice(0, 3);
+
   return (
-    <article className="rounded-2xl border border-slate-200 bg-surface p-4" aria-labelledby={id}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+    <article
+      aria-labelledby={id}
+      className={`aq-card @container ${open ? "" : "aq-lift"} ${quiet && !open ? "opacity-75" : ""} ${className}`}
+    >
+      <div className={`flex gap-3 p-4 sm:gap-4 sm:p-5 ${open ? "relative" : ""}`}>
+        <ActivityArt category={mainCategory(session.items)} className="h-12 w-16 sm:h-14 sm:w-20" />
+        <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-slate-500">
             {formatDay(session.date)}
             {session.time ? ` · ${session.time}` : ""}
           </p>
-          <h3 id={id} className="mt-0.5 font-semibold text-slate-900">
-            {session.title}
-          </h3>
-          <p className="mt-0.5 text-sm text-slate-600">{sessionMeta(session)}</p>
-          {session.planned_date && session.planned_date !== session.date && (
-            <p className="mt-0.5 text-xs text-slate-500">
-              Moved by you from {formatDay(session.planned_date)}. A new plan will not add
-              another session on that day.
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <Badge tone={statusTone(session.status)}>{statusLabel(session.status)}</Badge>
-          <Badge tone={basisTone(session.basis)}>{basisLabel(session.basis)}</Badge>
-          {session.edited && session.origin === "generated" && (
-            <Badge tone="slate">Edited by you</Badge>
-          )}
-        </div>
-      </div>
-      {session.objective && <p className="mt-2 text-sm text-slate-700">{session.objective}</p>}
-      {session.explained && (
-        <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-slate-700">
-          {session.explained}{" "}
-          <span className="text-xs text-slate-500">(Reworded by a language model.)</span>
-        </p>
-      )}
-      <p className="mt-1 text-xs text-slate-500">{basisNote(session.basis)}</p>
-
-      {mode === "edit" ? (
-        <div className="mt-4">
-          <SessionEditor
-            initial={{
-              date: session.date,
-              time: session.time,
-              title: session.title,
-              items: toDraftItems(session.items),
-            }}
-            library={library}
-            submitLabel="Save changes"
-            onCancel={() => setMode("view")}
-            onSubmit={async (draft) => {
-              const res = await updateSession(session.id, session.revision, draft);
-              if (!res.ok) {
-                if (isConflict(res.status)) {
-                  setMode("view");
-                  setError(res.error);
-                  onChanged();
-                  return null;
-                }
-                return res.error;
-              }
-              setMode("view");
-              onChanged();
-              return null;
-            }}
-          />
-        </div>
-      ) : (
-        <ul className="mt-3 space-y-2">
-          {session.items.map((item, i) => (
-            <ActivityRow key={`${item.activity_id}-${item.name}-${i}`} item={item} showDone={completed} />
-          ))}
-        </ul>
-      )}
-
-      {session.checkpoint && mode === "view" && (
-        <div className="mt-3 rounded-xl border border-dashed border-slate-300 px-3 py-2.5 text-sm">
-          <p className="font-medium text-slate-900">{session.checkpoint.title}</p>
-          <p className="mt-0.5 text-slate-700">{session.checkpoint.what_to_film}</p>
-          <p className="mt-0.5 text-xs text-slate-500">{session.checkpoint.note}</p>
-          <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
-            <Link href="/analyze" className="font-medium text-sky-700 hover:text-sky-900">
-              Upload a clip
-            </Link>
-            {session.checkpoint.source_video_id && (
-              <Link
-                href={`/history/${session.checkpoint.source_video_id}`}
-                className="font-medium text-sky-700 hover:text-sky-900"
-              >
-                See the analysis it comes from
-              </Link>
-            )}
-          </p>
-        </div>
-      )}
-
-      {completed && session.completion && (
-        <div className="mt-3 rounded-xl bg-teal-50 px-3 py-2.5 text-sm text-slate-700">
-          <p>
-            You marked this completed on {formatDay(session.completion.completed_on)}.
-          </p>
-          {session.completion.note && (
-            <p className="mt-1">
-              <span className="font-medium">Your note:</span> {session.completion.note}
-            </p>
-          )}
-          {session.linked_video_id && (
-            <Link
-              href={`/history/${session.linked_video_id}`}
-              className="mt-1 inline-block font-medium text-sky-700 hover:text-sky-900"
-            >
-              Linked video
-            </Link>
-          )}
-          {session.linked_video_removed && (
-            <p className="mt-1 text-xs text-slate-500">
-              The video linked to this session has been deleted.
-            </p>
-          )}
-        </div>
-      )}
-
-      {session.safety.length > 0 && mode === "view" && (
-        <details className="mt-3">
-          <summary className="cursor-pointer text-xs font-medium text-slate-600">
-            Safety and rest
-          </summary>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-slate-600">
-            {session.rest_guidance && <li>{session.rest_guidance}</li>}
-            {session.safety.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {mode === "complete" && (
-        <form
-          className="mt-4 space-y-3 rounded-xl bg-slate-50 p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(() =>
-              completeSession(session.id, {
-                revision: session.revision,
-                completed_on: on,
-                done,
-                note,
-                video_id: video,
-              }),
-            );
-          }}
-        >
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-700">What did you do?</legend>
-            <ul className="mt-1.5 space-y-1">
-              {session.items.map((item, i) => (
-                <li key={`${item.name}-${i}`}>
-                  <label className="flex items-center gap-2 text-sm text-slate-700">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-slate-300 text-sky-700"
-                      checked={done.includes(i)}
-                      onChange={(e) =>
-                        setDone(e.target.checked ? [...done, i] : done.filter((x) => x !== i))
-                      }
-                    />
-                    {item.name} ({item.minutes} min)
-                  </label>
-                </li>
-              ))}
-            </ul>
-          </fieldset>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-slate-700">
-              Date you swam
-              <input
-                type="date"
-                value={on}
-                onChange={(e) => setOn(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm"
-              />
-            </label>
-            {videos.length > 0 && (
-              <label className="block text-sm font-medium text-slate-700">
-                Link one of your videos <span className="font-normal text-slate-500">(optional)</span>
-                <select
-                  value={video}
-                  onChange={(e) => setVideo(e.target.value)}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm"
-                >
-                  <option value="">No video</option>
-                  {videos.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.file_name || "Video"} ({v.recorded_at.slice(0, 10)})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-          <label className="block text-sm font-medium text-slate-700">
-            Note <span className="font-normal text-slate-500">(optional, only you see it)</span>
-            <textarea
-              value={note}
-              maxLength={300}
-              rows={2}
-              onChange={(e) => setNote(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-surface px-3 py-2 text-sm"
-            />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy}>
-              {busy ? "Saving…" : "Save as completed"}
-            </Button>
-            <Button variant="secondary" onClick={() => setMode("view")} disabled={busy}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      {mode === "view" && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {open && <Button onClick={() => setMode("complete")}>Mark completed</Button>}
-          {open && (
-            <Button variant="secondary" onClick={() => setMode("edit")}>
-              Edit or reschedule
-            </Button>
-          )}
-          {open && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                run(() => updateSession(session.id, session.revision, { status: "skipped" }))
-              }
-            >
-              Skip
-            </Button>
-          )}
-          {open && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                run(() => updateSession(session.id, session.revision, { status: "canceled" }))
-              }
-            >
-              Cancel session
-            </Button>
-          )}
-          {!open && session.status !== "replaced" && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                run(() => updateSession(session.id, session.revision, { status: "planned" }))
-              }
-            >
-              {completed ? "Undo completion" : "Plan it again"}
-            </Button>
-          )}
-          <button
-            type="button"
-            onClick={() => setMode("delete")}
-            className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
-          >
-            Delete…
-          </button>
-        </div>
-      )}
-      {mode === "delete" && (
-        <div className="mt-4 rounded-xl border border-slate-200 p-3" role="group" aria-label="Confirm deleting this session">
-          <p className="text-sm text-slate-700">
-            Delete this training session? Your videos and analyses are not affected.
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <h3 id={id} className="text-base leading-snug font-semibold text-slate-900">
             <button
               type="button"
-              disabled={busy}
-              onClick={() => run(() => deleteSession(session.id, session.revision))}
-              className="rounded-lg bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              className="rounded text-left after:absolute after:inset-0 after:rounded-[1.25rem] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky-600"
             >
-              {busy ? "Deleting…" : "Yes, delete the session"}
+              {session.title}
             </button>
-            <Button variant="secondary" onClick={() => setMode("view")} disabled={busy}>
-              Keep it
-            </Button>
+          </h3>
+          <p className="mt-0.5 text-sm text-slate-600">
+            {sessionMeta(session)}
+            {completed ? ` · ${doneCount} of ${session.items.length} done` : ""}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {!readOnly && <Badge tone={statusTone(session.status)}>{statusLabel(session.status)}</Badge>}
+            <BasisBadge basis={session.basis} />
+            {session.edited && session.origin === "generated" && (
+              <Badge tone="slate">Edited by you</Badge>
+            )}
           </div>
+        </div>
+        {open && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"
+          >
+            <CloseIcon />
+          </span>
+        )}
+      </div>
+      {!open && shown.length > 0 && (
+        <ol
+          aria-label="Activities"
+          className="pointer-events-none flex flex-wrap gap-1.5 px-4 pb-4 text-xs text-slate-700 sm:px-5 sm:pb-5"
+        >
+          {shown.map((item, i) => (
+            <li
+              key={`${item.name}-${i}`}
+              className="flex max-w-full items-center gap-1.5 rounded-full bg-slate-100 py-1 pr-2.5 pl-1"
+            >
+              <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-white text-[10px] font-semibold text-sky-800 tabular-nums dark:bg-white/10">
+                {i + 1}
+              </span>
+              <span className="truncate">{item.name}</span>
+            </li>
+          ))}
+          {session.items.length > shown.length && (
+            <li className="flex items-center px-1 font-medium text-slate-500">
+              +{session.items.length - shown.length} more
+            </li>
+          )}
+        </ol>
+      )}
+
+      {open && (
+        <div className="aq-fade border-t border-slate-200/80 px-4 pt-4 pb-4 sm:px-5 sm:pb-5">
+          <p className="text-sm text-slate-600">{basisShort(session.basis)}</p>
+          {session.planned_date && session.planned_date !== session.date && (
+            <p className="mt-1 text-xs text-slate-500">
+              Moved by you from {formatDay(session.planned_date)}. A new plan will not refill
+              that day.
+            </p>
+          )}
+
+          {mode === "edit" ? (
+            <div className="mt-4">
+              <SessionEditor
+                initial={{
+                  date: session.date,
+                  time: session.time,
+                  title: session.title,
+                  items: toDraftItems(session.items),
+                }}
+                library={library}
+                submitLabel="Save changes"
+                onCancel={() => setMode("view")}
+                onSubmit={async (draft) => {
+                  const res = await updateSession(session.id, session.revision, draft);
+                  if (!res.ok) {
+                    if (isConflict(res.status)) {
+                      setMode("view");
+                      setError(res.error);
+                      onChanged?.();
+                      return null;
+                    }
+                    return res.error;
+                  }
+                  setMode("view");
+                  onChanged?.();
+                  return null;
+                }}
+              />
+            </div>
+          ) : (
+            <div className="mt-4 grid gap-x-8 gap-y-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <ol aria-label="Steps">
+                {session.items.map((item, i) => (
+                  <Step
+                    key={`${item.activity_id}-${item.name}-${i}`}
+                    item={item}
+                    index={i}
+                    last={i === session.items.length - 1}
+                    showDone={completed}
+                  />
+                ))}
+              </ol>
+
+              <div className="space-y-2.5">
+                {completed && session.completion && (
+                  <div className="rounded-xl bg-sky-50 px-3.5 py-3 text-sm text-slate-700">
+                    <p>You marked this completed on {formatDay(session.completion.completed_on)}.</p>
+                    {session.completion.note && (
+                      <p className="mt-1">
+                        <span className="font-medium">Your note:</span> {session.completion.note}
+                      </p>
+                    )}
+                    {session.linked_video_id && (
+                      <Link href={`/history/${session.linked_video_id}`} className={`mt-1 inline-block ${linkClass}`}>
+                        Linked video
+                      </Link>
+                    )}
+                    {session.linked_video_removed && (
+                      <p className="mt-1 text-xs text-slate-500">
+                        The video linked to this session has been deleted.
+                      </p>
+                    )}
+                  </div>
+                )}
+                {(session.objective || session.explained) && (
+                  <Disclosure title="What this session is for" className="rounded-xl bg-slate-50">
+                    {session.objective && <p>{session.objective}</p>}
+                    {session.explained && (
+                      <p className="mt-2">
+                        {session.explained}{" "}
+                        <span className="text-xs text-slate-500">(Reworded by a language model.)</span>
+                      </p>
+                    )}
+                  </Disclosure>
+                )}
+                {session.checkpoint && (
+                  <Disclosure title={session.checkpoint.title} className="rounded-xl bg-slate-50">
+                    <p>{session.checkpoint.what_to_film}</p>
+                    {session.checkpoint.note && (
+                      <p className="mt-1 text-xs text-slate-500">{session.checkpoint.note}</p>
+                    )}
+                    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                      <Link href="/analyze" className={linkClass}>
+                        Upload a clip
+                      </Link>
+                      {session.checkpoint.source_video_id && (
+                        <Link href={`/history/${session.checkpoint.source_video_id}`} className={linkClass}>
+                          See the analysis it comes from
+                        </Link>
+                      )}
+                    </p>
+                  </Disclosure>
+                )}
+                {(session.safety.length > 0 || session.rest_guidance) && (
+                  <Disclosure title="Safety and rest" className="rounded-xl bg-slate-50">
+                    <ul className="list-disc space-y-1 pl-5">
+                      {session.rest_guidance && <li>{session.rest_guidance}</li>}
+                      {session.safety.map((text) => (
+                        <li key={text}>{text}</li>
+                      ))}
+                    </ul>
+                  </Disclosure>
+                )}
+              </div>
+            </div>
+          )}
+
+          {mode === "complete" && (
+            <form
+              className="aq-fade mt-4 space-y-3 rounded-xl bg-slate-50 p-3.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(() =>
+                  completeSession(session.id, {
+                    revision: session.revision,
+                    completed_on: on,
+                    done,
+                    note,
+                    video_id: video,
+                  }),
+                );
+              }}
+            >
+              <fieldset>
+                <legend className="text-sm font-medium text-slate-700">What did you do?</legend>
+                <ul className="mt-1">
+                  {session.items.map((item, i) => (
+                    <li key={`${item.name}-${i}`}>
+                      <label className="flex min-h-10 items-center gap-2.5 text-sm text-slate-700">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-slate-300 text-sky-700"
+                          checked={done.includes(i)}
+                          onChange={(e) =>
+                            setDone(e.target.checked ? [...done, i] : done.filter((x) => x !== i))
+                          }
+                        />
+                        {item.name} ({item.minutes} min)
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </fieldset>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-sm font-medium text-slate-700">
+                  Date you swam
+                  <input type="date" value={on} onChange={(e) => setOn(e.target.value)} className={field} />
+                </label>
+                {videos.length > 0 && (
+                  <label className="block text-sm font-medium text-slate-700">
+                    Link one of your videos <span className="font-normal text-slate-500">(optional)</span>
+                    <select value={video} onChange={(e) => setVideo(e.target.value)} className={field}>
+                      <option value="">No video</option>
+                      {videos.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.file_name || "Video"} ({v.recorded_at.slice(0, 10)})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+              <label className="block text-sm font-medium text-slate-700">
+                Note <span className="font-normal text-slate-500">(optional, only you see it)</span>
+                <textarea
+                  value={note}
+                  maxLength={300}
+                  rows={2}
+                  onChange={(e) => setNote(e.target.value)}
+                  className={field}
+                />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={busy}>
+                  {busy ? "Saving…" : "Save as completed"}
+                </Button>
+                <Button variant="secondary" onClick={() => setMode("view")} disabled={busy}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          )}
+
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-700">
+              {error}
+            </p>
+          )}
+
+          {!readOnly && mode === "view" && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {planned && <Button onClick={() => setMode("complete")}>Mark completed</Button>}
+              {planned && (
+                <Button variant="secondary" onClick={() => setMode("edit")}>
+                  Edit or reschedule
+                </Button>
+              )}
+              {!planned && session.status !== "replaced" && (
+                <Button variant="secondary" disabled={busy} onClick={() => setStatus("planned")}>
+                  {completed ? "Undo completion" : "Plan it again"}
+                </Button>
+              )}
+              <MoreMenu
+                disabled={busy}
+                items={[
+                  ...(planned
+                    ? [
+                        { label: "Skip", onSelect: () => setStatus("skipped") },
+                        { label: "Cancel session", onSelect: () => setStatus("canceled") },
+                      ]
+                    : []),
+                  { label: "Delete…", onSelect: () => setMode("delete") },
+                ]}
+              />
+            </div>
+          )}
+          {mode === "delete" && (
+            <div
+              className="aq-fade mt-4 rounded-xl border border-slate-200 p-3.5"
+              role="group"
+              aria-label="Confirm deleting this session"
+            >
+              <p className="text-sm text-slate-700">
+                Delete this training session? Your videos and analyses are not affected.
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => deleteSession(session.id, session.revision))}
+                  className="rounded-lg bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
+                >
+                  {busy ? "Deleting…" : "Yes, delete the session"}
+                </button>
+                <Button variant="secondary" onClick={() => setMode("view")} disabled={busy}>
+                  Keep it
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </article>

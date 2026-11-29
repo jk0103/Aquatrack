@@ -8,8 +8,8 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & {
 };
 
 const inputClass =
-  "block w-full rounded-lg border border-slate-300 bg-surface px-3.5 py-2.5 text-slate-900 " +
-  "shadow-sm placeholder:text-slate-500 focus:border-sky-600 focus:outline-none " +
+  "block min-h-11 w-full rounded-xl border border-slate-300 bg-surface px-3.5 py-2.5 text-slate-900 " +
+  "placeholder:text-slate-500 focus:border-sky-600 focus:outline-none " +
   "focus:ring-4 focus:ring-sky-600/15";
 
 export function TextField({ label, hint, id, ...props }: FieldProps) {
@@ -55,7 +55,7 @@ export function PasswordField({ label, hint, id, ...props }: FieldProps) {
         <button
           type="button"
           onClick={() => setVisible((v) => !v)}
-          className="absolute inset-y-0 right-0 px-3.5 text-sm font-medium text-sky-700 hover:text-sky-900"
+          className="absolute inset-y-0 right-0 min-w-11 rounded-r-xl px-3.5 text-sm font-medium text-sky-700 hover:text-sky-900"
           aria-label={visible ? "Hide password" : "Show password"}
         >
           {visible ? "Hide" : "Show"}
@@ -75,7 +75,7 @@ export function FormError({ message }: { message?: string | null }) {
   return (
     <p
       role="alert"
-      className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+      className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
     >
       {message}
     </p>
@@ -87,7 +87,7 @@ export function SubmitButton({ pending, children }: { pending: boolean; children
     <button
       type="submit"
       disabled={pending}
-      className="flex w-full items-center justify-center rounded-lg bg-sky-700 px-4 py-2.5 font-semibold text-white shadow-sm transition hover:bg-sky-800 focus:outline-none focus:ring-4 focus:ring-sky-600/30 disabled:cursor-not-allowed disabled:opacity-70"
+      className="flex min-h-12 w-full items-center justify-center rounded-full bg-sky-700 px-5 font-semibold text-white shadow-sm transition hover:bg-sky-800 focus:outline-none focus:ring-4 focus:ring-sky-600/30 disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? "Please wait…" : children}
     </button>

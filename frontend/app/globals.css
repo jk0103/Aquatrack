@@ -285,3 +285,151 @@ h3 {
   letter-spacing: 0.01em;
   text-wrap: balance;
 }
+
+/*
+ * AquaTrack surfaces and motion (2026-11-30), taken from the result page: white panels on
+ * a pale ground, one deep pool-blue panel per page for the thing that matters most, and
+ * the dashed lane line as the only ornament.
+ */
+.aq-card {
+  position: relative;
+  background: var(--surface);
+  border: 1px solid rgb(226 232 240 / 0.9);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -16px rgb(3 105 161 / 0.18);
+}
+.dark .aq-card {
+  border-color: rgb(255 255 255 / 0.07);
+  box-shadow: none;
+}
+.aq-card-tint {
+  position: relative;
+  background: linear-gradient(180deg, #f0f9ff, #e8f4fc);
+  border: 1px solid rgb(186 230 253 / 0.7);
+  border-radius: 1.25rem;
+}
+.dark .aq-card-tint {
+  background: linear-gradient(180deg, rgb(56 189 248 / 0.1), rgb(56 189 248 / 0.05));
+  border-color: rgb(56 189 248 / 0.16);
+}
+/* The deep panel: pool water from above, lane lines running along it. Text on it is white. */
+.aq-card-deep {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  border-radius: 1.5rem;
+  background: linear-gradient(135deg, #062a4d 0%, #0a4a7c 55%, #0b6aa6 100%);
+}
+.aq-card-deep::before,
+.aq-card-deep::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 3px dashed rgb(125 211 252 / 0.28);
+  z-index: -1;
+  pointer-events: none;
+}
+.aq-card-deep::before {
+  top: 14px;
+}
+.aq-card-deep::after {
+  bottom: 14px;
+}
+.aq-card-mid {
+  position: relative;
+  color: #fff;
+  border-radius: 1.25rem;
+  background: linear-gradient(135deg, #0b6aa6, #0e8fc4);
+}
+.aq-lift {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+@media (hover: hover) {
+  .aq-lift:hover {
+    transform: translateY(-2px);
+    border-color: rgb(125 211 252 / 0.9);
+    box-shadow: 0 2px 4px rgb(15 23 42 / 0.05), 0 16px 32px -18px rgb(3 105 161 / 0.35);
+  }
+}
+
+@keyframes aq-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+}
+@keyframes aq-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes aq-draw {
+  from {
+    stroke-dashoffset: var(--len, 1000);
+  }
+}
+@keyframes aq-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes aq-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* A page's panels settle in from above, one after another. */
+  .aq-enter,
+  .aq-stagger > * {
+    animation: aq-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aq-stagger > *:nth-child(2) { animation-delay: 0.05s; }
+  .aq-stagger > *:nth-child(3) { animation-delay: 0.1s; }
+  .aq-stagger > *:nth-child(4) { animation-delay: 0.15s; }
+  .aq-stagger > *:nth-child(5) { animation-delay: 0.2s; }
+  .aq-stagger > *:nth-child(6) { animation-delay: 0.25s; }
+  .aq-stagger > *:nth-child(n + 7) { animation-delay: 0.3s; }
+  .aq-fade {
+    animation: aq-fade 0.3s ease-out both;
+  }
+  .aq-pop {
+    animation: aq-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aq-draw {
+    stroke-dasharray: var(--len, 1000);
+    animation: aq-draw 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aq-grow {
+    transform-origin: bottom;
+    transform-box: fill-box;
+    animation: aq-grow 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  /* Expanding panels: the row opens and the content fades in behind it. */
+  .aq-fold {
+    transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+  }
+  .aq-chevron {
+    transition: transform 0.22s ease;
+  }
+}
+.aq-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.aq-fold[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.aq-fold > * {
+  overflow: hidden;
+  min-height: 0;
+}
+.aq-chevron[data-open="true"] {
+  transform: rotate(180deg);
+}

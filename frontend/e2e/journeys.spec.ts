@@ -44,8 +44,9 @@ test("A. a new swimmer signs up, completes the survey and reaches an honest empt
   await expect(page.getByRole("heading", { name: /Welcome back, Test/ })).toBeVisible();
   await expect(page.getByText("No swims yet.")).toBeVisible();
   await expect(page.getByText("No sessions planned.")).toBeVisible();
-  // example content is still labelled as example
-  await expect(page.getByText("Everything below is example data")).toBeVisible();
+  // a new account sees its own (empty) dashboard: one action, and no example content
+  await expect(page.getByText(/example (data|analys|feedback)|^example$|sample/i)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Analyze a swim" })).not.toHaveCount(0);
 
   await page.goto("/training");
   await expect(page.getByText("Stroke consistency (main)")).toBeVisible();
@@ -66,6 +67,17 @@ test("A. a new swimmer signs up, completes the survey and reaches an honest empt
   await expect(page.getByText(/No (swims|uploads|videos)/i).first()).toBeVisible();
   await page.goto("/progress");
   await expect(page.getByText("Training you recorded")).toBeVisible();
+  // No page shows example, sample or demonstration content to a real account, and nothing
+  // mentions invitations: registration is open.
+  for (const route of ["/", "/progress", "/history", "/profile", "/analyze", "/training"]) {
+    await page.goto(route);
+    await expect(page.getByRole("heading").first()).toBeVisible();
+    await expect(
+      page
+        .locator("main")
+        .getByText(/example (data|analys|feedback|content)|^example$|sample|invited|demonstration/i),
+    ).toHaveCount(0);
+  }
 });
 
 test("A. a wrong password is refused and a signed-out visitor cannot open the app", async ({ browser }) => {
@@ -171,7 +183,8 @@ test("C. an edit from a stale tab is refused instead of overwriting", async ({ b
   const date = target.fields.date.stringValue!;
   await page.goto(`/calendar?date=${date}`);
   const first = page.getByRole("article").first();
-  await expect(first.getByRole("button", { name: "Skip" })).toBeVisible();
+  // Skip sits in the session's "More actions" menu
+  await expect(first.getByRole("button", { name: "More actions" })).toBeVisible();
 
   // "another device" changes the same session through the API
   const token = await idToken(page);
@@ -183,7 +196,8 @@ test("C. an edit from a stale tab is refused instead of overwriting", async ({ b
   });
   expect(elsewhere.status).toBe(200);
 
-  await first.getByRole("button", { name: "Skip" }).click(); // this tab still has revision 1
+  await first.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Skip" }).click(); // this tab still has revision 1
   await expect(page.getByText(/changed somewhere else/)).toBeVisible();
   await expect(page.getByText("05:45").first()).toBeVisible(); // reloaded to what is stored
   const stored = (await adminOwned("training_sessions", owner)).find((d) => d.name.endsWith(id))!;

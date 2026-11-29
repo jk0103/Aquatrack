@@ -99,39 +99,43 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-1 flex-col overflow-hidden bg-gradient-to-b from-sky-50 to-cyan-50">
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 400 100"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-40 w-full text-sky-200/60"
-      >
-        {[30, 60, 90].map((y) => (
-          <path
-            key={y}
-            d={`M0 ${y} Q50 ${y - 10} 100 ${y} T200 ${y} T300 ${y} T400 ${y}`}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="3"
-          />
-        ))}
-      </svg>
-
-      <header className="relative px-4 py-5 sm:px-8">
+    <div className="flex min-h-screen flex-1 flex-col bg-background">
+      <header className="px-4 py-5 sm:px-8">
         <Logo className="text-sky-800" />
       </header>
 
-      <main className="relative flex flex-1 items-start justify-center px-4 pb-16 sm:items-center sm:px-8">
-        <div className="w-full max-w-xl">
-          {/* Lane-style step indicator */}
-          <ol className="mb-6 grid grid-cols-4 gap-2" aria-label="Survey steps">
+      <main className="flex flex-1 items-start justify-center px-4 pb-16 sm:items-center sm:px-8">
+        <div className="aq-enter w-full max-w-xl">
+          {/* The survey as a pool lane: one marker per step, filled up to this one. */}
+          <ol className="relative mb-5 flex justify-between" aria-label="Survey steps">
+            <span
+              aria-hidden="true"
+              className="absolute inset-x-4 top-4 border-t-[3px] border-dashed border-sky-200"
+            />
+            <span
+              aria-hidden="true"
+              className="absolute left-4 top-4 border-t-[3px] border-sky-600 transition-[width] duration-300"
+              style={{ width: `calc((100% - 2rem) * ${step / (steps.length - 1)})` }}
+            />
             {steps.map((s, i) => (
-              <li key={s.title}>
+              <li
+                key={s.title}
+                aria-current={i === step ? "step" : undefined}
+                className="relative flex w-8 flex-col items-center"
+              >
                 <span
-                  className={`block h-1.5 rounded-full ${i <= step ? "bg-sky-600" : "bg-sky-200"}`}
-                />
+                  className={`flex h-8 w-8 items-center justify-center rounded-full font-[family-name:var(--font-display)] text-base font-semibold transition-colors ${
+                    i < step
+                      ? "bg-sky-600 text-white"
+                      : i === step
+                        ? "bg-sky-700 text-white ring-4 ring-sky-600/20"
+                        : "border-2 border-sky-200 bg-surface text-slate-500"
+                  }`}
+                >
+                  {i + 1}
+                </span>
                 <span
-                  className={`mt-2 hidden text-xs font-medium sm:block ${i === step ? "text-sky-800" : "text-slate-500"}`}
+                  className={`mt-1.5 hidden text-xs font-medium whitespace-nowrap sm:block ${i === step ? "text-sky-800" : "text-slate-500"}`}
                 >
                   {s.title}
                 </span>
@@ -139,24 +143,18 @@ export default function OnboardingPage() {
             ))}
           </ol>
 
-          <form
-            onSubmit={onSubmit}
-            noValidate
-            className="rounded-2xl glass p-6 sm:p-8"
-          >
-            <p className="text-sm font-medium text-sky-700">
+          <form onSubmit={onSubmit} noValidate className="aq-card p-5 sm:p-7">
+            <h1 className="text-3xl font-semibold tracking-tight text-slate-900">{title}</h1>
+            <p className="text-sm text-slate-500 sm:hidden">
               Step {step + 1} of {steps.length}
             </p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight text-slate-900">
-              {title}
-            </h1>
 
-            <div className="space-y-5">
+            <div key={step} className="aq-fade mt-4 space-y-4">
               <FormError message={error} />
               <Fields draft={draft} set={set} />
             </div>
 
-            <div className="mt-8 flex items-center justify-between gap-3">
+            <div className="mt-6 flex items-center justify-between gap-3">
               {step > 0 ? (
                 <button
                   type="button"
@@ -164,7 +162,7 @@ export default function OnboardingPage() {
                     setError(null);
                     setStep(step - 1);
                   }}
-                  className="rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                  className="min-h-11 rounded-full px-4 text-sm font-semibold text-slate-600 hover:bg-slate-100"
                 >
                   Back
                 </button>
@@ -172,7 +170,7 @@ export default function OnboardingPage() {
                 <button
                   type="button"
                   onClick={() => router.replace("/")}
-                  className="rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-500 hover:bg-slate-100"
+                  className="min-h-11 rounded-full px-4 text-sm font-semibold text-slate-500 hover:bg-slate-100"
                 >
                   Skip for now
                 </button>
@@ -180,15 +178,13 @@ export default function OnboardingPage() {
               <button
                 type="submit"
                 disabled={pending}
-                className="rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-sky-800 focus:outline-none focus:ring-4 focus:ring-sky-600/30 disabled:opacity-70"
+                className="min-h-11 rounded-full bg-sky-700 px-6 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-800 focus:ring-4 focus:ring-sky-600/30 focus:outline-none disabled:opacity-70"
               >
                 {pending
                   ? "Saving…"
-                  : !last
-                    ? "Continue"
-                    : draft.pbs.some((pb) => pb.time.trim())
-                      ? "Finish"
-                      : "Skip and finish"}
+                  : last
+                    ? "Finish"
+                    : "Continue"}
               </button>
             </div>
           </form>

@@ -21,7 +21,7 @@ type FieldsProps = {
 };
 
 const inputClass =
-  "block w-full rounded-lg border border-slate-300 bg-surface px-3.5 py-2.5 text-slate-900 shadow-sm " +
+  "block min-h-11 w-full rounded-xl border border-slate-300 bg-surface px-3.5 py-2 text-slate-900 " +
   "placeholder:text-slate-500 focus:border-sky-600 focus:outline-none focus:ring-4 focus:ring-sky-600/15";
 
 function NumberField({
@@ -75,7 +75,7 @@ function Chip({
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+      className={`min-h-10 rounded-full px-4 text-sm font-medium transition focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-1 focus-visible:outline-none ${
         on
           ? "bg-sky-700 text-white shadow-sm"
           : "border border-slate-300 bg-surface text-slate-700 hover:border-sky-400"
@@ -88,7 +88,7 @@ function Chip({
 
 export function BodyFields({ draft, set }: FieldsProps) {
   return (
-    <div className="grid gap-5 sm:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-3">
       <NumberField
         label="Age"
         unit="years"
@@ -128,9 +128,9 @@ export function LevelField({ draft, set }: FieldsProps) {
           return (
             <label
               key={level.value}
-              className={`cursor-pointer rounded-xl border p-4 transition ${
+              className={`cursor-pointer rounded-xl border px-4 py-3 transition focus-within:ring-4 focus-within:ring-sky-600/20 ${
                 on
-                  ? "border-sky-600 bg-sky-50 ring-4 ring-sky-600/10"
+                  ? "border-sky-600 bg-sky-50"
                   : "border-slate-200 hover:border-slate-300"
               }`}
             >
@@ -145,7 +145,7 @@ export function LevelField({ draft, set }: FieldsProps) {
               <span className="block font-medium text-slate-900">
                 {level.label}
               </span>
-              <span className="text-sm text-slate-500">{level.note}</span>
+              <span className="block text-sm text-slate-500">{level.note}</span>
             </label>
           );
         })}
@@ -214,8 +214,8 @@ export function PbFields({ draft, set }: FieldsProps) {
     });
   }
   return (
-    <div className="space-y-4">
-      <p className="text-sm text-slate-600">Optional</p>
+    <div className="space-y-3">
+      <p className="text-sm text-slate-500">Optional. Your own timed results.</p>
       <ul className="space-y-3">
         {rows.map((row, i) => (
           <li
@@ -267,7 +267,7 @@ export function PbFields({ draft, set }: FieldsProps) {
               type="button"
               onClick={() => set({ pbs: rows.filter((_, j) => j !== i) })}
               aria-label="Remove this time"
-              className="col-start-2 row-start-1 self-start rounded-lg px-2 py-1 text-lg text-slate-500 hover:bg-surface hover:text-slate-700 sm:col-start-auto sm:row-start-auto sm:self-end sm:py-2.5"
+              className="col-start-2 row-start-1 flex h-10 w-10 items-center justify-center self-start rounded-full text-lg text-slate-500 hover:bg-surface hover:text-slate-700 sm:col-start-auto sm:row-start-auto sm:h-11 sm:self-end"
             >
               ×
             </button>
@@ -278,7 +278,7 @@ export function PbFields({ draft, set }: FieldsProps) {
         <button
           type="button"
           onClick={() => set({ pbs: [...rows, newPb()] })}
-          className="text-sm font-semibold text-sky-700 hover:text-sky-900"
+          className="min-h-10 text-sm font-semibold text-sky-700 hover:text-sky-900"
         >
           + Add another time
         </button>
@@ -302,16 +302,15 @@ export function GoalFields({ draft, set }: FieldsProps) {
     });
   }
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <fieldset>
         <legend className="mb-1 text-sm font-medium text-slate-700">
           What would you like to work on?{" "}
           <span className="font-normal text-slate-500">Optional</span>
         </legend>
-        <p className="mb-3 text-sm text-slate-500">
-          Pick any that fit. Goals help us decide what to show first. They
-          don&apos;t change what a video can show: some of these, like
-          breathing, can&apos;t be measured from video yet.
+        <p className="mb-3 text-xs text-slate-500">
+          Goals set what is shown first. They don&apos;t change what a video can show:
+          some, like breathing, can&apos;t be measured from video yet.
         </p>
         <div className="flex flex-wrap gap-2">
           {GOALS.map((g) => (
@@ -408,7 +407,7 @@ export function GoalFields({ draft, set }: FieldsProps) {
           className={inputClass}
         />
         <span className="block text-xs text-slate-500">
-          Kept on your profile as a note to yourself. It isn&apos;t analysed.
+          A note to yourself. It isn&apos;t analysed.
         </span>
       </label>
     </div>

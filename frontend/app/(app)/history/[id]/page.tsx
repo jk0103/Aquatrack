@@ -551,16 +551,6 @@ export default function UploadPage() {
             analysisError={analysisError}
             onSeek={url ? seek : undefined}
           />
-          <p className="text-sm text-slate-600">
-            Drills and training plans aren&apos;t available yet.{" "}
-            <Link
-              href="/feedback/a-1042"
-              className="inline-flex items-center gap-0.5 font-medium text-sky-700 hover:text-sky-900"
-            >
-              See an example of what they will look like{" "}
-              <ChevronIcon className="h-4 w-4" />
-            </Link>
-          </p>
         </div>
         <div className="lg:col-span-2">
           <SessionCard video={video} />

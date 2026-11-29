@@ -35,7 +35,7 @@ function Checks({
           return (
             <label
               key={o.value}
-              className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-medium ${
+              className={`inline-flex min-h-10 cursor-pointer items-center rounded-full border px-3.5 text-sm font-medium has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-sky-600 has-[:focus-visible]:ring-offset-2 ${
                 on
                   ? "border-sky-700 bg-sky-700 text-white"
                   : "border-slate-300 bg-surface text-slate-700 hover:bg-slate-50"

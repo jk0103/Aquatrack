@@ -18,7 +18,7 @@ export default function SignupPage() {
 function SignupClosed() {
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Sign-up is closed</h1>
+      <h1 className="text-4xl font-semibold tracking-tight text-slate-900">Sign-up is closed</h1>
       <p className="mt-4 text-sm text-slate-600">
         {INVITED_ONLY} New accounts can&apos;t be created here.
       </p>
@@ -57,9 +57,10 @@ function SignupForm() {
 
   return (
     <>
-      <h1 className="text-3xl font-semibold tracking-tight text-slate-900">Create your account</h1>
+      <h1 className="text-4xl font-semibold tracking-tight text-slate-900">Create your account</h1>
+      <p className="mt-1 text-sm text-slate-600">Free. An email and a password are all it takes.</p>
 
-      <form onSubmit={onSubmit} className="mt-8 space-y-5" noValidate>
+      <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate>
         <FormError message={error} />
         <TextField label="Name" name="name" autoComplete="name" placeholder="Your name" required />
         <TextField
@@ -87,9 +88,9 @@ function SignupForm() {
         <SubmitButton pending={pending}>Create account</SubmitButton>
       </form>
 
-      <p className="mt-8 text-center text-sm text-slate-600">
+      <p className="mt-6 text-center text-sm text-slate-600">
         Already have an account?{" "}
-        <Link href="/login" className="font-semibold text-sky-700 hover:text-sky-900">
+        <Link href="/login" className="tap-target font-semibold text-sky-700 hover:text-sky-900">
           Log in
         </Link>
       </p>

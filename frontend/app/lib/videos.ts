@@ -151,7 +151,39 @@ export type VideoRecord = VideoDetails & {
   // page whether more is still on its way (lib/coachingArrival.ts).
   adviceAnalysisId: string | null;
   finishedAt: Date | null;
+  // The few numbers the backend copies onto the video when an analysis finishes
+  // (`analysisSummary`, src/aquatrack/api/jobs.py), so lists need not open every analysis.
+  // Null for a video with no finished analysis or one analysed before the summary existed.
+  summary?: AnalysisSummary | null;
 };
+
+export type AnalysisSummary = {
+  grade: "good" | "limited" | "insufficient" | null; // tracking grade
+  validPosePct: number | null;
+  strokeMeasurable: boolean;
+  cyclesPerMin: number | null; // null: not measurable in that clip
+  strokeCount: number | null;
+  cycleCount: number | null;
+  metricsReliable: number | null;
+  metricsLimited: number | null;
+};
+
+function toSummary(raw: unknown): AnalysisSummary | null {
+  if (!raw || typeof raw !== "object") return null;
+  const s = raw as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return {
+    grade:
+      s.grade === "good" || s.grade === "limited" || s.grade === "insufficient" ? s.grade : null,
+    validPosePct: num(s.validPosePct),
+    strokeMeasurable: s.strokeMeasurable === true,
+    cyclesPerMin: num(s.cyclesPerMin),
+    strokeCount: num(s.strokeCount),
+    cycleCount: num(s.cycleCount),
+    metricsReliable: num(s.metricsReliable),
+    metricsLimited: num(s.metricsLimited),
+  };
+}
 
 export const statusLabel: Record<VideoStatus, string> = {
   uploaded: "Not analyzed yet",
@@ -318,6 +350,7 @@ function toRecord(id: string, v: DocumentData): VideoRecord {
     adviceAnalysisId:
       typeof v.adviceSummary?.analysisId === "string" ? v.adviceSummary.analysisId : null,
     finishedAt: v.job?.finishedAt instanceof Timestamp ? v.job.finishedAt.toDate() : null,
+    summary: toSummary(v.analysisSummary),
   };
 }
 
