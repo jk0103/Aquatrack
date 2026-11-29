@@ -161,6 +161,12 @@ the waiting note, the advice and its frames appeared on the open page without a 
 (`docs/PHASE_9G_VALIDATION.md`). Fit for controlled testing by a few invited accounts; not
 validated on other swimmers and not a public launch.
 
+9H (2026-11-30): the branch is on GitHub; the 9D acceptance job and the GPU image were
+removed; how to run testing with invited students, what happens on failures, costs and the
+protocol for a different swimmer are in `docs/STUDENT_TESTING.md`. Open for the owner:
+Vercel Authentication on the Hobby plan admits one external user, so several students
+cannot reach the web app until that is decided.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

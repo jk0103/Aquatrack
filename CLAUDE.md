@@ -123,7 +123,8 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   public clip went through the deployed flow (Vercel web app and API, `aquaproject-ac6ab`,
   the `aquatrack-worker-cpu` job, one OpenAI advice call; restricted to two test accounts;
   `docs/PHASE_9E_DEPLOYMENT.md`, section 7), and a second, new file with the rebuilt worker
-  (`docs/PHASE_9G_VALIDATION.md`; same swimmer). Not yet run: any GPU (9B), a cancelled
+  (`docs/PHASE_9G_VALIDATION.md`; same swimmer). Running it for invited students:
+  `docs/STUDENT_TESTING.md`. Not yet run: any GPU (9B), a cancelled
   execution's recovery online, and a new side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
