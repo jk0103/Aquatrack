@@ -190,7 +190,7 @@ export default function UploadPage() {
     const t = setTimeout(() => setNowMs(Date.now()), wait + 250);
     return () => clearTimeout(t);
   }, [arrivingUntil]);
-  const pendingCoaching = !!video && coachingPending(video, nowMs);
+  const coachingExpected = !!video && coachingPending(video, nowMs);
   const [adv, setAdv] = useState<{ id: string; value: Advice | null } | null>(null);
   useEffect(() => {
     if (!id || !adviceId) return;
@@ -203,6 +203,13 @@ export default function UploadPage() {
     };
   }, [id, adviceId]);
   const advice = adv && adv.id === adviceId ? adv.value : null;
+  // Named on the video document but not read yet: for that moment nothing is said about
+  // the coaching either way ("no clear issue" would be taken back a blink later).
+  const adviceLoading = !!adviceId && adv?.id !== adviceId;
+  // The note stays up through that moment when the advice has only just landed.
+  const pendingCoaching =
+    coachingExpected ||
+    (adviceLoading && arrivingUntil !== null && nowMs < arrivingUntil);
 
   // Frames from the video that show the feedback's priorities, stored per feedback document.
   const [fr, setFr] = useState<{
@@ -378,7 +385,7 @@ export default function UploadPage() {
           title={heading}
           meta={meta}
           empty={
-            topic || pendingCoaching
+            topic || pendingCoaching || adviceLoading
               ? null
               : emptyHeadline(
                   advice,
