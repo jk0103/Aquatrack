@@ -227,10 +227,13 @@ def test_dispatch_through_firestore_starts_one_worker_for_concurrent_requests_an
     threads = [threading.Thread(target=ask) for _ in range(6)]
     [t.start() for t in threads]
     [t.join() for t in threads]
-    assert launcher.starts == 1 and actions.count("started") == 1, actions
     video = store.get_video(swimmer.video)
     if video.status != "queued":
+        # A dev API running against the same emulator has an embedded worker that claims
+        # within moments, sometimes between the queueing above and the requests: then
+        # nothing needed a worker and nothing was started, which is correct but not this test.
         pytest.skip("a local dev API's embedded worker took the job; stop it to run this test")
+    assert launcher.starts == 1 and actions.count("started") == 1, actions
     assert video.job["dispatches"] == 1 and video.job["dispatchedAt"] is not None
     state = store.get_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
     assert state["starts"] == 1 and state["lastReason"] == "event"
@@ -288,3 +291,140 @@ def test_advice_frames_are_stored_for_the_owner_only_and_removed_with_the_video(
     jobs.delete_video(store, swimmer.video, swimmer.uid)
     assert store.get_problem_frames(swimmer.video, frames_id) is None
     assert not any(store._bucket.blob(path).exists() for path in images)
+
+
+class FakeCloudRun:
+    """FAKE Cloud Run Admin API (an HTTP session): `jobs.run` creates an execution, listing
+    returns them. It starts no container; the test plays the worker itself. It shows the
+    requests the API would send, never that a real job, permission or GPU exists."""
+
+    def __init__(self, refuse_first=0):
+        self.calls, self.executions, self.refuse = [], [], refuse_first
+        self._lock = threading.Lock()
+
+    def request(self, method, url, **kwargs):
+        with self._lock:
+            self.calls.append((method, url, kwargs.get("json")))
+            if method == "POST":
+                if self.refuse > 0:
+                    self.refuse -= 1
+                    return _Answer(429, {"error": {"status": "RESOURCE_EXHAUSTED"}})
+                name = f"{url.split('/v2/')[1].removesuffix(':run')}/executions/x{len(self.executions)}"
+                self.executions.insert(0, {"name": name})
+                return _Answer(200, {"metadata": {"name": name}})
+            return _Answer(200, {"executions": list(self.executions)})
+
+    def posts(self):
+        return [c for c in self.calls if c[0] == "POST"]
+
+    def finish_all(self):
+        for execution in self.executions:
+            execution["completionTime"] = "2026-11-29T12:00:00Z"
+
+
+class _Answer:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+
+JOB_PATH = "projects/aquatrack-gpu/locations/us-central1/jobs/aquatrack-worker"
+
+
+def _quiet_queue(store):
+    from aquatrack.api import dispatch
+    from aquatrack.api.store import SYSTEM_COLLECTION
+
+    store.delete_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
+    if store.list_pending_videos():
+        pytest.skip("other jobs are waiting in the shared emulator; stop the dev API to run this")
+
+
+def test_an_upload_reaches_a_worker_in_another_project_and_its_result_is_stored(
+    store, swimmer, swim_video
+):
+    """Queue, automatic dispatch to a job in the GPU project, the worker's lease, the stored
+    result and the idle sweep, through real Firestore and Storage in the emulator. The Cloud
+    Run API is FAKE and inference is FAKE (a synthetic swimmer): this is the integration of
+    our own parts, not proof that the cloud side works."""
+    from aquatrack.api import dispatch
+    from aquatrack.api.store import SYSTEM_COLLECTION
+
+    _quiet_queue(store)
+    cloud = FakeCloudRun()
+    launcher = dispatch.CloudRunJobLauncher(
+        "aquatrack-gpu", "us-central1", "aquatrack-worker", session=cloud
+    )
+    dispatcher = dispatch.Dispatcher(store, launcher)
+    assert jobs.request_analysis(store, swimmer.video, swimmer.uid).started
+    barrier, actions = threading.Barrier(4), []
+
+    def ask():
+        barrier.wait()
+        actions.append(dispatcher.request("upload").action)
+
+    threads = [threading.Thread(target=ask) for _ in range(4)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    video = store.get_video(swimmer.video)
+    if video.status != "queued":
+        pytest.skip("a local dev API's embedded worker took the job; stop it to run this test")
+    # one execution asked for, in the GPU project, with nothing the API could have altered
+    assert cloud.posts() == [("POST", f"https://run.googleapis.com/v2/{JOB_PATH}:run", {})], actions
+    assert actions.count("started") == 1
+    # while that execution has not finished, a sweep asks for nothing more
+    assert dispatcher.request("sweep").action == "worker_running" and len(cloud.posts()) == 1
+    # the execution's worker: claims under the lease, analyses, stores, releases
+    assert jobs.Worker(store, FakeInference(swim_video), "gpu-execution").run_once()
+    cloud.finish_all()
+    done = store.get_video(swimmer.video)
+    assert done.status == "ready" and done.job["dispatches"] == 0
+    assert done.job.get("poseSource") == "fake"  # never mistaken for real inference
+    stored = store.get_analysis(swimmer.video, done.latest_analysis_id)
+    assert stored["uid"] == swimmer.uid and done.latest_feedback_id
+    # the owner's browser reads the result; nobody else does (what the result page relies on)
+    url = f"{DOCS}/videos/{swimmer.video}/analyses/{done.latest_analysis_id}"
+    assert httpx.get(url, headers=swimmer.firestore).status_code == 200
+    assert httpx.get(url, headers=User().firestore).status_code == 403
+    # nothing left to do: the next sweep is idle and starts nothing
+    assert dispatcher.request("sweep").action == "idle" and len(cloud.posts()) == 1
+    store.delete_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
+
+
+def test_a_refused_start_such_as_no_gpu_quota_is_asked_again_by_the_sweep(
+    store, swimmer, swim_video
+):
+    """Cloud Run refusing the run (as with an exhausted or missing GPU quota) leaves the job
+    queued and counted; the sweep asks again after the job's wait, then the worker arrives.
+    FAKE Cloud Run API and FAKE inference."""
+    from datetime import timedelta
+
+    from aquatrack.api import dispatch
+    from aquatrack.api.store import SYSTEM_COLLECTION
+
+    _quiet_queue(store)
+    cloud = FakeCloudRun(refuse_first=1)
+    launcher = dispatch.CloudRunJobLauncher(
+        "aquatrack-gpu", "us-central1", "aquatrack-worker", session=cloud
+    )
+    start = jobs._now()
+    later = [timedelta(0)]
+    dispatcher = dispatch.Dispatcher(store, launcher, clock=lambda: start + later[0])
+    assert jobs.request_analysis(store, swimmer.video, swimmer.uid).started
+    first = dispatcher.request("upload").action
+    video = store.get_video(swimmer.video)
+    if video.status != "queued":
+        pytest.skip("a local dev API's embedded worker took the job; stop it to run this test")
+    assert first == "start_failed"
+    assert video.job["dispatches"] == 1  # still queued, never shown to the swimmer as failed
+    state = store.get_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
+    assert state["failures"] == 1 and state["lastError"] == "LaunchError"
+    assert dispatcher.request("sweep").action in ("throttled", "waiting")  # not hammered
+    assert len(cloud.posts()) == 1
+    later[0] = timedelta(seconds=jobs.DISPATCH_WAIT_S + 5)
+    assert dispatcher.request("sweep").action == "started" and len(cloud.posts()) == 2
+    assert jobs.Worker(store, FakeInference(swim_video), "gpu-execution").run_once()
+    assert store.get_video(swimmer.video).status == "ready"
+    store.delete_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)

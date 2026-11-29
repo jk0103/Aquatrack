@@ -10,11 +10,12 @@ from contextlib import asynccontextmanager
 from functools import cache
 from typing import Annotated
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 
 from aquatrack import __version__
 from aquatrack.analysis.explain import explainer_from_env
-from aquatrack.api import account, config, demo, dispatch, limits, training
+from aquatrack.api import account, config, demo, dispatch, gcp, limits, training
 from aquatrack.api.firebase import CurrentUser, delete_auth_user, sync_access_claims
 from aquatrack.api.jobs import (
     JobRequestError,
@@ -56,6 +57,17 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Aquatrack", version=__version__, lifespan=lifespan)
+
+
+@app.middleware("http")
+async def platform_identity(request: Request, call_next):
+    """On Vercel every request carries the deployment's short-lived identity token, which is
+    what the API exchanges for its Google credential (api/gcp.py). Kept for this request
+    only; elsewhere the header is absent and nothing happens."""
+    if gcp.auth_mode() == "vercel_oidc":
+        gcp.remember_request_token(request.headers.get(gcp.TOKEN_HEADER))
+        await run_in_threadpool(gcp.keep_fresh)
+    return await call_next(request)
 
 
 @cache

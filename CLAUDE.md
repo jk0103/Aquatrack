@@ -43,7 +43,10 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
 - `src/aquatrack/api/`: FastAPI. `main.py` (routes), `jobs.py` (the job queue: the video
   documents themselves, claimed in a transaction with a lease, heartbeats, recovery,
   cancel, timeout; `Worker` loop), `store.py` (Firestore/Storage; refuses a real project
-  unless the environment says so), `config.py` (`AQUATRACK_ENV`, `validate()`), `limits.py`
+  unless the environment says so), `gcp.py` (the one source of Google credentials, no key
+  files: Vercel OIDC federation for the API with `AQUATRACK_GCP_AUTH=vercel_oidc`, the
+  attached service account for the worker; `docs/PHASE_9C_INTEGRATION.md`,
+  `worker/phase9c.sh`: prepared, never run), `config.py` (`AQUATRACK_ENV`, `validate()`), `limits.py`
   (per-swimmer request limits, in memory), `account.py` (account deletion and the guard that
   refuses new work during it). `dispatch.py` (starts a separate worker when a job is
   queued and from `POST /internal/dispatch/sweep`: `AQUATRACK_DISPATCH` off / local /

@@ -446,8 +446,14 @@ class FirebaseStore:
             self._db = firestore.Client(project=project, credentials=credentials)
             self._bucket = storage.Client(project=project, credentials=credentials).bucket(bucket)
         else:
-            self._db = firestore.Client(project=project)
-            self._bucket = storage.Client(project=project).bucket(bucket)
+            # The Firebase project is named outright: the process may be running in another
+            # Google Cloud project (the GPU job) or outside Google (the API). `None` leaves
+            # the library's default credential, the attached service account.
+            from aquatrack.api import gcp
+
+            credentials = gcp.credentials()
+            self._db = firestore.Client(project=project, credentials=credentials)
+            self._bucket = storage.Client(project=project, credentials=credentials).bucket(bucket)
         self._firestore = firestore
 
     def _ref(self, video_id: str):

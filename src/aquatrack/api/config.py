@@ -45,8 +45,9 @@ def dispatch_mode() -> str:
 
 
 def gpu_job() -> tuple[str, str, str]:
-    """Project, region and name of the Cloud Run job that runs the worker. The project
-    defaults to the Firebase project: the worker and its data live together."""
+    """Project, region and name of the Cloud Run job that runs the worker. In production the
+    job is in its own Google Cloud project and AQUATRACK_GPU_PROJECT must name it
+    (validate()); elsewhere it defaults to the Firebase project."""
     env = os.environ
     project = env.get("AQUATRACK_GPU_PROJECT", "").strip() or env.get("FIREBASE_PROJECT_ID", "")
     return (
@@ -169,6 +170,22 @@ def validate(role: str = "api") -> list[str]:
             problems.append(
                 "Production runs the worker as its own process: AQUATRACK_WORKER=external."
             )
+        if name == "production":
+            # Two projects, no key (docs/PHASE_9C_INTEGRATION.md). Nothing is guessed.
+            if not env.get("FIREBASE_STORAGE_BUCKET", "").strip():
+                problems.append(
+                    "FIREBASE_STORAGE_BUCKET must name the Firebase project's bucket: the "
+                    "default guess is not safe in production."
+                )
+            if env.get("GOOGLE_APPLICATION_CREDENTIALS") and (
+                env.get("AQUATRACK_ALLOW_SERVICE_ACCOUNT_KEY") != "1"
+            ):
+                problems.append(
+                    "GOOGLE_APPLICATION_CREDENTIALS points at a key file. Production uses no "
+                    "service-account key: the API federates (AQUATRACK_GCP_AUTH=vercel_oidc) "
+                    "and the worker runs as its own service account. If there is truly no "
+                    "alternative, AQUATRACK_ALLOW_SERVICE_ACCOUNT_KEY=1 accepts the key."
+                )
     if access_mode() not in ("open", "restricted"):
         problems.append("AQUATRACK_ACCESS must be 'open' or 'restricted'.")
     if demo_mode():
@@ -184,6 +201,9 @@ def validate(role: str = "api") -> list[str]:
         problems.append(
             "AQUATRACK_ACCESS=restricted with no AQUATRACK_ALLOWED_UIDS: nobody can sign in."
         )
+    from aquatrack.api import gcp
+
+    problems.extend(gcp.problems(role, local=name in ("emulator", "test")))
     if worker_mode() not in ("embedded", "external"):
         problems.append("AQUATRACK_WORKER must be 'embedded' or 'external'.")
     dispatch = dispatch_mode()
@@ -204,6 +224,11 @@ def validate(role: str = "api") -> list[str]:
             if not all(gpu_job()):
                 problems.append(
                     "AQUATRACK_DISPATCH=cloud_run needs AQUATRACK_GPU_JOB and AQUATRACK_GPU_REGION."
+                )
+            if name == "production" and not env.get("AQUATRACK_GPU_PROJECT", "").strip():
+                problems.append(
+                    "AQUATRACK_GPU_PROJECT must name the Google Cloud project of the GPU job: "
+                    "in production it is not assumed to be the Firebase project."
                 )
             if not (
                 len(env.get("AQUATRACK_DISPATCH_TOKEN", "")) >= 32

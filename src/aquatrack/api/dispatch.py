@@ -241,8 +241,9 @@ class CloudRunJobLauncher:
 
     The job itself (image, GPU, service account, timeout, no retries) is created once by the
     owner; this only runs it and lists its executions. It needs `run.jobs.run` and
-    `run.executions.list` on that one job and nothing else. Credentials are Google's
-    application default credentials of the process: no key is read or handled here.
+    `run.executions.list` on that one job and nothing else. Credentials are the process's
+    own (api/gcp.py): federated on Vercel, Google's default elsewhere. No key is read or
+    handled here.
     """
 
     name = "cloud_run"
@@ -259,7 +260,13 @@ class CloudRunJobLauncher:
             import google.auth
             from google.auth.transport.requests import AuthorizedSession
 
-            credentials, _ = google.auth.default(scopes=self.SCOPES)
+            from aquatrack.api import gcp
+
+            # The API's own credential: federated on Vercel, the default one elsewhere. The
+            # job may be in another project than Firebase's; the path above names it.
+            credentials = gcp.credentials()
+            if credentials is None:
+                credentials, _ = google.auth.default(scopes=self.SCOPES)
             self._session = AuthorizedSession(credentials)
         return self._session
 

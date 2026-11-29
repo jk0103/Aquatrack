@@ -228,6 +228,12 @@ made (about US$0.2).
 
 ## 10. Going live (each step needs the owner's approval; none taken)
 
+Superseded in its details on 2026-11-29: the GPU job lives in its own project
+(`aquatrack-9b-test-516210`), apart from the Firebase project, and the API uses no key.
+The identities, grants, settings and the step-by-step script are in
+`docs/PHASE_9C_INTEGRATION.md` and `worker/phase9c.sh`. The list below is the earlier
+outline.
+
 1. A Google Cloud / Firebase production project with billing, and a budget alert.
 2. Phase 9B first (`docs/PHASE_9B_EXECUTION.md`): build the image once with Cloud Build and
    run the acceptance job. This is the smallest useful real test: 1 build, 1 to 2 executions

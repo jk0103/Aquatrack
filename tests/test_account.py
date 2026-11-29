@@ -219,6 +219,7 @@ REAL = {
     "AQUATRACK_ALLOW_PRODUCTION_FIREBASE": "1",
     "AQUATRACK_WORKER": "external",
     "AQUATRACK_POSE_SOURCE": "local",
+    "FIREBASE_STORAGE_BUCKET": "aquatrack-live.firebasestorage.app",
 }
 ALL = [
     *EMULATORS,

@@ -13,7 +13,7 @@ import firebase_admin
 from fastapi import Depends, Header, HTTPException, status
 from firebase_admin import auth, credentials
 
-from aquatrack.api import config
+from aquatrack.api import config, gcp
 from aquatrack.api.config import FIREBASE_CREDENTIALS, FIREBASE_PROJECT_ID
 
 
@@ -29,7 +29,10 @@ def _app() -> firebase_admin.App:
     # With a service account key the backend can also read Firestore and Storage.
     # Verifying logins only needs the project id. When FIREBASE_AUTH_EMULATOR_HOST is set,
     # tokens from the local emulator are accepted instead.
-    cred = credentials.Certificate(FIREBASE_CREDENTIALS) if FIREBASE_CREDENTIALS else None
+    # On Vercel the credential is the federated one (api/gcp.py): no key file.
+    cred = gcp.firebase_credential()
+    if cred is None and FIREBASE_CREDENTIALS:
+        cred = credentials.Certificate(FIREBASE_CREDENTIALS)
     project = FIREBASE_PROJECT_ID
     if not project and os.environ.get("FIREBASE_AUTH_EMULATOR_HOST"):
         project = "demo-aquatrack"  # the emulator project; never a real one

@@ -561,6 +561,9 @@ REAL = {
     "AQUATRACK_GPU_JOB": "aquatrack-worker",
     "AQUATRACK_GPU_REGION": "us-central1",
     "AQUATRACK_DISPATCH_TOKEN": TOKEN,
+    # two projects: Firebase in one, the GPU job in the other
+    "AQUATRACK_GPU_PROJECT": "aquatrack-gpu",
+    "FIREBASE_STORAGE_BUCKET": "aquatrack-live.firebasestorage.app",
 }
 NAMES = [
     *REAL,
@@ -568,7 +571,6 @@ NAMES = [
     "FIRESTORE_EMULATOR_HOST",
     "STORAGE_EMULATOR_HOST",
     "GOOGLE_APPLICATION_CREDENTIALS",
-    "AQUATRACK_GPU_PROJECT",
     "AQUATRACK_DISPATCH_OIDC_AUDIENCE",
     "AQUATRACK_DISPATCH_OIDC_EMAIL",
     "AQUATRACK_ACCESS",
@@ -587,8 +589,11 @@ def configured(monkeypatch, env):
 def test_dispatch_settings_are_checked(monkeypatch):
     configured(monkeypatch, REAL)
     assert config.validate("api") == []
-    assert config.gpu_job() == ("aquatrack-live", "us-central1", "aquatrack-worker")
-    assert isinstance(dispatch.launcher_from_env(), CloudRunJobLauncher)
+    assert config.gpu_job() == ("aquatrack-gpu", "us-central1", "aquatrack-worker")
+    launcher = dispatch.launcher_from_env()
+    assert isinstance(launcher, CloudRunJobLauncher)
+    # the job is addressed in the GPU project, never in the Firebase one
+    assert launcher.path == "projects/aquatrack-gpu/locations/us-central1/jobs/aquatrack-worker"
 
     def complaint(**change):
         env = {k: v for k, v in (REAL | change).items() if v is not None}
@@ -596,6 +601,10 @@ def test_dispatch_settings_are_checked(monkeypatch):
         return " ".join(config.validate("api"))
 
     assert "AQUATRACK_GPU_JOB" in complaint(AQUATRACK_GPU_JOB=None)
+    # production never assumes the GPU job sits in the Firebase project, or guesses a bucket
+    assert "AQUATRACK_GPU_PROJECT must name" in complaint(AQUATRACK_GPU_PROJECT=None)
+    assert "FIREBASE_STORAGE_BUCKET must name" in complaint(FIREBASE_STORAGE_BUCKET=None)
+    assert "no service-account key" in complaint(GOOGLE_APPLICATION_CREDENTIALS="/keys/k.json")
     assert "no caller it can trust" in complaint(AQUATRACK_DISPATCH_TOKEN=None)
     assert "at least 32" in complaint(AQUATRACK_DISPATCH_TOKEN="short")
     assert "local development only" in complaint(AQUATRACK_DISPATCH="local")

@@ -111,6 +111,20 @@ a fake model; run end to end with three real model calls on saved pose data (two
 clips, one synthetic swimmer). Off by default. **Not validated for accuracy on real
 swimmers; not deployed.** Details and limits: `docs/ADVICE.md`.
 
+## Phase 9B and 9C (2026-11-29)
+
+9B: the worker image **built** in the GPU project `aquatrack-9b-test-516210` (Cloud Build,
+28 minutes; model files identical to the development copies). Creating the GPU job was
+refused: the L4 quota is 0 and a request is pending. **No GPU has run; nothing about the GPU
+runtime is verified** (`docs/PHASE_9B_EXECUTION.md`, 10c).
+
+9C: the integration of the Firebase project, the API and the GPU project is implemented and
+tested locally with the emulators, a fake Cloud Run API and fake inference: one credential
+source without key files (`api/gcp.py`: Vercel OIDC federation for the API, the attached
+service account for the worker), production checks for the two projects, and the prepared
+set-up script `worker/phase9c.sh`. **Nothing of it exists in the cloud and none of it is
+verified against real Vercel or Google endpoints** (`docs/PHASE_9C_INTEGRATION.md`).
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,
