@@ -40,6 +40,7 @@ touches Firebase; it is not repeated in each line.
 | Feedback | Rewording by an OpenAI model | 2 (mocked) | Off by default. **No real call has ever been made**; account access and real output unverified |
 | History | Upload list, filters, detail page, video deletion | 1, 3 | |
 | History | Result page in the example's layout, with problem frames from the swimmer's video (`docs/PROBLEM_FRAMES.md`) | 1, 3 (empty case), 2 (frames) | Real clip through the worker in the emulator: no priority, so no frames (the intended result). Frames and arrow placement checked on real frames and real saved pose only with a SYNTHETIC priority. Frames are not remade on `POST /interpret` |
+| History | AI suggestions on frames of the video with a targeted skeleton overlay; one topic at a time on the stage (`docs/ADVICE_FRAMES.md`) | 1, 3, 7 (two clips, by eye) | Moments chosen by code from the suggestion's citations. Looked at in a browser on two public clips with two stored real advice answers; a measured priority only as a SYNTHETIC one. Joint placement not validated beyond those clips |
 | History | Session comparison, progress series, checkpoint follow-up | 2 | No real swimmer has two comparable sessions; on the real pair the answer is "not comparable" |
 | Training | Activity library with checked sources | 1, 7 | 14 activities; nothing tested on swimmers |
 | Training | Goal-based single session and 7-day plan | 1, 7 | |
@@ -109,3 +110,27 @@ storage, API route and the Advice section of the result page: implemented; unit-
 a fake model; run end to end with three real model calls on saved pose data (two public
 clips, one synthetic swimmer). Off by default. **Not validated for accuracy on real
 swimmers; not deployed.** Details and limits: `docs/ADVICE.md`.
+
+## Result page redesign (2026-11-29)
+
+The result page now leads with the chosen topic (title, one instruction), then the stage,
+then one coaching card beside the original video; measurements, evidence, stroke data and
+session details are folded into "Measurements & evidence"; general practice and the
+separate feedback, suggestions and "what looks consistent" cards are no longer on the page.
+Implemented; unit-tested (`frontend/tests/stageTopics.test.ts`, `advice.test.ts`);
+checked in a browser on emulator data (`frontend/e2e/stage_review.spec.ts`,
+`journeys.spec.ts`) with saved pose data and two stored real model answers. The
+three-suggestion and measured-priority cases are hand-made test data. **Not checked with
+swimmers; the wording of stored advice still contains numbers (shown under "Why this
+suggestion"); not deployed.** Layout: `docs/ADVICE_FRAMES.md`.
+
+Topic navigation (2026-11-29, later the same day): the tabs on the stage were replaced by
+Previous / Next in the coaching card. Implemented; tested in the browser on desktop and
+phone widths (`frontend/e2e/stage_review.spec.ts`) with one real suggestion and with
+hand-MODIFIED / SYNTHETIC data for two and three topics. Not checked with swimmers.
+The page heading is now the swim itself (stroke · distance, date, camera) and stays the
+same; the topic's title, label and instruction moved into the coaching card. Tested the
+same way.
+Playing from a frame is now one button on the original video's own heading, following the
+chosen frame and topic; the buttons on the stage and in the card were removed. Tested the
+same way (times checked against the frame's own time, desktop and phone widths).

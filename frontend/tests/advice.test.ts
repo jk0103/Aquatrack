@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { categoryLabel, evidenceLabel, parseAdvice, resultHeadline } from "../app/lib/advice.ts";
+import { categoryLabel, emptyHeadline, evidenceLabel, parseAdvice } from "../app/lib/advice.ts";
 
 const suggestion = (n: number, extra: Record<string, unknown> = {}) => ({
   id: `s${n}`,
@@ -91,16 +91,26 @@ test("a tentative suggestion keeps the reasons the backend gave", () => {
   assert.equal(parseAdvice(doc())!.suggestions[0].tentative, false); // older documents
 });
 
-test("the headline says what kind of evidence there is without overstating it", () => {
-  const withAi = parseAdvice(doc({ suggestions: [suggestion(1), suggestion(2)] }));
-  const none = parseAdvice(doc({ suggestions: [] }));
-  assert.equal(resultHeadline("Uneven stroke rhythm", withAi).title, "Uneven stroke rhythm");
-  assert.match(resultHeadline(null, withAi).title, /2 things to try/);
-  assert.match(resultHeadline(null, withAi).note, /not a diagnosis/);
-  assert.match(resultHeadline(null, parseAdvice(doc())).title, /One thing to try/);
-  assert.equal(resultHeadline(null, none).title, "No clear technique issue in this clip");
-  assert.equal(resultHeadline(null, null).title, "No clear technique issue in this clip");
-  assert.match(resultHeadline(null, none).note, /normal result/);
+test("with nothing to work on the top of the result says which kind of nothing it is", () => {
+  const none = parseAdvice(doc({ suggestions: [] }))!;
+  const off = parseAdvice(doc({ source: "deterministic", fallback_reason: "AI advice is not enabled" }))!;
+  // the AI read the swim and suggests nothing: its own summary, nothing added
+  assert.deepEqual(emptyHeadline(none, true, ""), {
+    title: "No clear technique issue in this clip",
+    lead: "A steady rhythm.",
+    note: "",
+  });
+  // no AI answer: the measurements found nothing, and the page says AI was not run
+  const h = emptyHeadline(off, true, "");
+  assert.equal(h.title, "No clear technique issue in this clip");
+  assert.match(h.lead, /Nothing measured in this clip/);
+  assert.match(h.note, /AI coaching wasn't run for this video \(it is switched off\)/);
+  assert.equal(emptyHeadline(null, true, "").note, "");
+  // a clip that could not be measured is not called issue-free; the filming tip is the feedback's
+  const short = emptyHeadline(off, false, "Film from the side.");
+  assert.equal(short.title, "Not enough clear swimming to coach from");
+  assert.match(short.lead, /didn't show enough clear strokes/);
+  assert.equal(short.note, "Film from the side.");
 });
 
 test("an exploratory suggestion is marked as such; older documents count as measured", () => {

@@ -203,15 +203,18 @@ test("B. a video is uploaded, analysed by the worker and its feedback shown (dev
   // processing state first, then the result, without reloading
   await expect(page.getByRole("heading", { name: "No clear technique issue in this clip" })).toBeVisible({ timeout: 110_000 });
   // saved pose data is disclosed without opening anything
-  await expect(page.getByText(/extracted earlier from this\s+exact video/)).toBeVisible();
-  // AI advice is off in these journeys: the page says so plainly and still gives practice
-  await expect(page.getByText(/AI coaching suggestions weren.t made for this video/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: "General practice" })).toBeVisible();
-  await page.getByText("Full analysis details").click();
-  await expect(page.getByRole("heading", { name: "Improvement priorities" })).toBeVisible();
-  await expect(page.getByText("Measured in your video")).toBeVisible();
-  await expect(page.getByText(/No priorities from this video/)).toBeVisible();
-  await expect(page.getByText(/This video gives no reason to correct anything/)).toBeVisible();
+  await expect(page.getByText(/pose data saved earlier from this\s+exact video/)).toBeVisible();
+  // AI advice is off in these journeys: the page says so in one line and invents nothing.
+  // General practice is not shown on a result: it is not about this video.
+  await expect(page.getByText(/AI coaching wasn.t run for this video/)).toBeVisible();
+  await expect(page.getByText(/Nothing measured in this clip stands out/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "General practice" })).toHaveCount(0);
+  // the numbers are there for whoever wants them, folded away
+  await expect(page.getByText("Measured in your video")).toBeHidden();
+  await page.getByText("Measurements & evidence").click();
+  await page.getByText("Measurements", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Measured in your video" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Improvement priorities" })).toHaveCount(0);
   // a supporting timestamp moves the player
   const stamp = page.getByRole("button", { name: /\d+(\.\d+)? ?s/ }).first();
   if (await stamp.count()) {
@@ -220,8 +223,9 @@ test("B. a video is uploaded, analysed by the worker and its feedback shown (dev
   }
   await page.reload();
   await expect(page.getByRole("heading", { name: "No clear technique issue in this clip" })).toBeVisible();
-  await page.getByText("Full analysis details").click();
-  await expect(page.getByText("Measured in your video")).toBeVisible();
+  await page.getByText("Measurements & evidence").click();
+  await page.getByText("Measurements", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Measured in your video" })).toBeVisible();
   const videos = await adminOwned("videos", owner);
   expect(videos.map((v) => v.fields.status.stringValue)).toContain("ready");
 });
@@ -242,7 +246,8 @@ test("D. history lists sessions; a compatible pair is compared neutrally and a d
   await expect(page.getByText(/^(Increased|Decreased)$/)).toHaveCount(0); // nothing is put side by side
   // checkpoint follow-up from the previous video, on the later one
   await page.goto(`/history/${b}`);
-  await page.getByText("Full analysis details").click();
+  await page.getByText("Measurements & evidence").click();
+  await page.getByText("Measurements", { exact: true }).click();
   await expect(page.getByText("Checkpoints from your previous video")).toBeVisible();
   await page.goto("/progress");
   await expect(page.getByText(/What each analysis found/)).toBeVisible();

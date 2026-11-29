@@ -38,10 +38,8 @@ export function SavedPoseNotice() {
   return (
     <Notice>
       <p>
-        The pose data behind this result was extracted earlier from this
-        exact video by pretrained AI pose-estimation models. It was not
-        produced by a live model run. The measurements and feedback were
-        calculated from that pose data by AquaTrack.
+        This result uses pose data saved earlier from this exact video by
+        the pose-estimation models. It was not produced by a live model run.
       </p>
     </Notice>
   );

@@ -200,6 +200,24 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   stored once (`videos/{id}/advice/{id}`); opening a result never calls a model. The app
   must stay useful when the API is unavailable (deterministic fallback). Bump
   `PROMPT_VERSION` / `ADVICE_VERSION` / `PROFILE_VERSION` on any change.
+- Frames for AI suggestions (`analysis/advice_frames.py`, `docs/ADVICE_FRAMES.md`): code
+  chooses the moments from the stroke events a suggestion cites; the model never picks a
+  frame or a coordinate. Only that frame's own joints are drawn, never an ideal position;
+  unverified joints (arm outside a followed pull, far arm, legs) are drawn as estimates and
+  state no angle. The stage shows one topic at a time and keeps the labels apart (Measured /
+  AI suggestion / tentative / exploratory). Stored once at
+  `videos/{id}/frames/advice-{adviceId}`; opening a result generates nothing.
+- Result page (owner's instruction, 2026-11-29): what to improve, how, and where it shows in
+  the video come first; everything else is optional. The page's heading names the swim (stroke, distance,
+  date, camera) and never changes; one topic at a time in the coaching card under the stage,
+  moved through with Previous / Next: its title, one instruction, one plain observation and the drill, the original
+  video right there, and the numbers folded into "Measurements & evidence". Short, direct
+  wording; no paragraphs of disclaimers, no general practice, no card that repeats another.
+  This changes how things are said, not what is true: evidence labels stay on every topic
+  (explained on demand), a tentative or exploratory suggestion is never worded as a fact, a
+  reference difference is never a fault, sentences shown are the stored ones (never
+  rewritten in the browser), and no instruction is invented for a measurement that has
+  none. `components/ResultCoach.tsx`, `lib/stageTopics.ts` (`coachCopy`), `docs/ADVICE_FRAMES.md`.
 - Scientific references are used only after verifying title, authors, year, DOI/URL,
   population and limitations. Never cite from memory. Do not apply elite-adult findings to
   beginners or young swimmers without saying so. Correlation is never stated as causation.

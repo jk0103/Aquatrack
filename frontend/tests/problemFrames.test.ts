@@ -75,3 +75,148 @@ test("timestamps read as minutes and seconds", () => {
   assert.equal(formatClock(3.24), "0:03.24");
   assert.equal(formatClock(65.5), "1:05.50");
 });
+
+// ---------- skeletons and the frames of AI suggestions ----------
+
+import { adviceFramesId, parseAdviceFrames, parseSkeleton } from "../app/lib/problemFrames.ts";
+
+const skeleton = (extra: Record<string, unknown> = {}) => ({
+  side: "right",
+  joints: [
+    { name: "shoulder", at: [0.55, 0.4], verified: true },
+    { name: "elbow", at: [0.5, 0.55], verified: true },
+    { name: "wrist", at: [0.45, 0.7], verified: true },
+  ],
+  segments: ["shoulder-elbow", "elbow-wrist"],
+  angle_at: "elbow",
+  angle_deg: 121.4,
+  trail_of: "wrist",
+  trail: [
+    { x: 0.6, y: 0.5 },
+    { x: 0.52, y: 0.62 },
+    { x: 0.45, y: 0.7 },
+  ],
+  ...extra,
+});
+
+test("a frame stored before skeletons existed is read as before, with none", () => {
+  const parsed = parseProblemFrames({ feedback_id: "f", frames: [frame(1)] });
+  assert.ok(parsed);
+  assert.equal(parsed.frames[0].skeleton, null);
+  assert.equal(parsed.frames[0].caption, "");
+  assert.equal(parsed.frames[0].role, "");
+});
+
+test("a skeleton keeps only joints inside the picture and what can be drawn from them", () => {
+  const whole = parseSkeleton(skeleton());
+  assert.ok(whole);
+  assert.deepEqual(whole.segments, [
+    ["shoulder", "elbow"],
+    ["elbow", "wrist"],
+  ]);
+  assert.equal(whole.angleDeg, 121.4);
+  assert.deepEqual(whole.trail[2], [0.45, 0.7]);
+  // the wrist was placed outside the picture: no line, angle or path may use it
+  const cut = parseSkeleton(
+    skeleton({
+      joints: [
+        { name: "shoulder", at: [0.55, 0.4], verified: true },
+        { name: "elbow", at: [0.5, 0.55], verified: true },
+        { name: "wrist", at: [1.2, 0.7], verified: true },
+      ],
+    }),
+  );
+  assert.ok(cut);
+  assert.deepEqual(cut.segments, [["shoulder", "elbow"]]);
+  assert.deepEqual(cut.trail, []);
+  assert.equal(cut.trailOf, "");
+  // fewer than two joints, or nonsense: no skeleton at all
+  assert.equal(parseSkeleton(skeleton({ joints: [{ name: "wrist", at: [0.4, 0.7] }] })), null);
+  assert.equal(parseSkeleton("skeleton"), null);
+  // an impossible angle is not shown, and "verified" must be said outright
+  const odd = parseSkeleton(
+    skeleton({
+      angle_deg: 400,
+      joints: [
+        { name: "shoulder", at: [0.55, 0.4] },
+        { name: "elbow", at: [0.5, 0.55], verified: "yes" },
+        { name: "wrist", at: [0.45, 0.7], verified: true },
+      ],
+    }),
+  );
+  assert.ok(odd);
+  assert.equal(odd.angleDeg, null);
+  assert.equal(odd.angleAt, "");
+  assert.deepEqual(
+    odd.joints.map((j) => j.verified),
+    [false, false, true],
+  );
+});
+
+const group = (id: string, extra: Record<string, unknown> = {}) => ({
+  suggestion_id: id,
+  feature: "front_phase_s",
+  shows: "The reach and the catch.",
+  evidence: "tracked",
+  frames: [1, 2].map((n) => frame(n, { item_id: id, skeleton: skeleton(), role: n === 1 ? "start" : "end" })),
+  empty_reason: "",
+  ...extra,
+});
+
+test("advice frames are read per suggestion, at most three each, never another's", () => {
+  const parsed = parseAdviceFrames({
+    kind: "advice",
+    advice_id: "abc",
+    suggestions: [
+      group("s1", {
+        frames: [1, 2, 3, 4].map((n) => frame(n, { item_id: "s1", skeleton: skeleton() })),
+      }),
+      group("s2", { frames: [frame(1, { item_id: "s1" }), frame(2, { item_id: "s2" })] }),
+      { feature: "x" }, // no suggestion id
+    ],
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.adviceId, "abc");
+  assert.equal(parsed.suggestions.length, 2);
+  assert.equal(parsed.suggestions[0].frames.length, 3);
+  assert.deepEqual(
+    parsed.suggestions[1].frames.map((f) => f.t),
+    [2],
+  );
+  assert.equal(parsed.suggestions[0].frames[0].skeleton?.joints.length, 3);
+  assert.equal(adviceFramesId("abc"), "advice-abc");
+});
+
+test("a problem-frames document is not mistaken for advice frames, and the reverse", () => {
+  assert.equal(parseAdviceFrames({ feedback_id: "f", frames: [frame(1)] }), null);
+  assert.equal(parseAdviceFrames(null), null);
+  assert.equal(parseProblemFrames({ kind: "advice", suggestions: [group("s1")] }), null);
+});
+
+test("frames with an unverified joint are never passed on as tracked", () => {
+  const loose = skeleton({
+    joints: [
+      { name: "shoulder", at: [0.55, 0.4], verified: true },
+      { name: "elbow", at: [0.5, 0.55], verified: false },
+      { name: "wrist", at: [0.45, 0.7], verified: false },
+    ],
+  });
+  const parsed = parseAdviceFrames({
+    kind: "advice",
+    suggestions: [
+      group("s1", { frames: [frame(1, { item_id: "s1", skeleton: loose })] }),
+      group("s2", { evidence: "exploratory", frames: [frame(1, { item_id: "s2", skeleton: skeleton() })] }),
+      group("s3", { frames: [], empty_reason: "no_frame_rule" }),
+      group("s4", { frames: [frame(1, { item_id: "s4", arrows: [] })], empty_reason: "" }),
+    ],
+  });
+  assert.ok(parsed);
+  assert.deepEqual(
+    parsed.suggestions.map((g) => g.evidence),
+    ["estimated", "exploratory", "tracked", "tracked"],
+  );
+  assert.deepEqual(
+    parsed.suggestions.map((g) => g.emptyReason),
+    ["", "", "no_frame_rule", "no_trusted_frame"],
+  );
+});

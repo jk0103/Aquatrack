@@ -1,0 +1,165 @@
+# Advice frames and the skeleton overlay (frames 1.1, advice frames 1.0)
+
+Still frames from the swimmer's own video for the AI suggestions of an Advice document, and
+the joints drawn on every frame of the result page's stage. Code:
+`src/aquatrack/analysis/advice_frames.py` (which moments), `analysis/problem_frames.py`
+(`skeleton`, shared with the measured priority's frames), contracts `AdviceFrames`,
+`FrameSkeleton` in `src/aquatrack/contracts.py`, `api/jobs.py` (`advice_frames_for`), parser
+`frontend/app/lib/problemFrames.ts`, the stage's model `frontend/app/lib/stageTopics.ts`,
+stage `frontend/app/components/ProblemFrameStage.tsx`. Tests: `tests/test_advice_frames.py`,
+`tests/test_emulator_backend.py`, `frontend/tests/problemFrames.test.ts`,
+`frontend/tests/stageTopics.test.ts`, `frontend/e2e/stage_review.spec.ts` (on request).
+
+Status (2026-11-28): implemented; unit-tested on synthetic swimmers; looked at in a browser
+on two public clips with two stored real advice answers. **Joint placement was checked by
+eye on those clips only; it is not validated on other swimmers. Not deployed.**
+
+## 1. Who chooses the frame
+
+Code, never the model. A suggestion already carries `evidence_refs` (checked when the advice
+was built). The first reference that has an entry in `advice_frames.SPECS` decides what is
+shown; a rhythm citation (`cycle_duration`) is used only when nothing more specific is cited.
+
+| Cited value (or metric) | Moments shown | Drawn |
+| --- | --- | --- |
+| `front_phase_s` | full reach, then the start of the catch | arm; the wrist's path between the two |
+| `catch_to_mid_pull_s`, `catch_forearm_angle` | start of the catch, then hand under the shoulder | arm, elbow angle, wrist path |
+| `mid_pull_to_exit_s` | hand under the shoulder, then the end of the followed pull | arm, elbow angle, wrist path |
+| `elbow_angle_at_mid_pull_deg` | the mid-pull that starts each cycle | arm, elbow angle |
+| `min_elbow_angle_in_cycle_deg`, `elbow_angle_min` | the frame of the cycle with the most bent elbow (followed pull only) | arm, elbow angle |
+| `wrist_deepest_below_shoulder`, `pull_depth`, `pull_path_variation` | hand under the shoulder | arm, elbow angle |
+| `wrist_furthest_ahead_of_shoulder` | full reach | arm |
+| `cycle_duration_s`, `cycle_duration`, `stroke_rate`, `rhythm_variation` | the mid-pull that starts each cycle, labelled with that cycle's time | arm, wrist path |
+| `hip_below_shoulder_line`, `body_line_angle`, `leg_line_angle` | the same moment of different cycles | shoulder, hip, ankle if seen |
+| `head_ahead_of_shoulder`, `head_height` | the same moment of different cycles | head, shoulder, hip |
+| `knee_angle_range_deg`, `ankle_below_hip_line` | the most and the least bent knee of one cycle | hip, knee, ankle: always exploratory |
+
+Not shown, with the reason stored (`empty_reason`): a citation with no entry, for example
+`exit_to_next_reach_s`, the recovery above the water (`no_frame_rule`); no trusted cycle
+(`no_cycles`); no frame whose joints pass the checks (`no_trusted_frame`).
+
+Which cycles: the one with the largest value of the cited feature and the one with the
+smallest (plus the middle one for single moments), so the frames show the difference the
+suggestion talks about. The times a suggestion names (`times_s`) only narrow this to the
+cycles whose own event lies within 0.13 s of one of them, when at least two do; a time is
+never used as a frame. At most three frames per suggestion; an interval is always shown as
+both its ends or not at all. If the event's frame fails the checks, up to two frames either
+side may stand in, and the stored time is the frame actually shown.
+
+Labels state only values of the motion profile the advice was made from ("Catch begins
+0.84 s after reach") or the angle as pictured in that frame.
+
+## 2. What is drawn, and how far it is relied on
+
+`FrameSkeleton`: two or three joints with their positions (0 to 1 of the stored image, the
+unmirrored picture), the segments between them, optionally the angle at the middle joint
+(a 2-D angle measured in the picture's pixels, so it matches what is drawn) and the path one
+joint took (the model's own points only). Never the 133-point skeleton, never an ideal or
+corrected position, never an interpolated point.
+
+A joint is used only when it is the model's own point (not filled in), has confidence of at
+least 0.5 and lies at least 2% inside the picture. Each joint is then `verified` or not:
+
+| Joint | Verified when |
+| --- | --- |
+| shoulder, hip, head | always (the body line metrics are measured from them) |
+| elbow, wrist | the arm is the camera-side arm and the frame is inside an underwater pull that was followed (`usability`), the same rule the metrics use |
+| knee, ankle | never: leg positions are not a measurement AquaTrack stands behind |
+
+An arm angle is stated only for a verified arm; a frame that would have to state one from an
+unverified arm is rejected. A leg drawing that is plainly not a leg (knee or ankle nearer the
+shoulder than the hip, thigh or shin outside 0.2 to 1.5 trunk lengths) is not shown at all.
+
+Per suggestion, `evidence`: `tracked` (every drawn joint verified), `estimated` (some are
+the model's estimate only: typical for the reach, which lies before the followed pull),
+`exploratory` (legs, or a suggestion the advice checks marked exploratory). The interface
+draws verified joints solid and the others hollow with dashed lines, and says which it is
+under the stage.
+
+The measured priority's frames (`docs/PROBLEM_FRAMES.md`) are chosen exactly as before and
+now also carry the timing arm's skeleton, without an angle.
+
+## 3. The stage
+
+One topic is shown at a time (`stageTopics.buildTopics`): each measured priority and each AI
+suggestion is a topic with its own frames. The swimmer moves between topics with Previous /
+Next at the top of the coaching card under the stage (`ResultCoach.CoachCard`, "1 / 3";
+hidden when there is one topic; the ends are marked disabled; left/right arrow keys work on
+the buttons; the short names from `tabNames` are the buttons' accessible names). The stage
+has no topic tabs any more (owner's instruction, 2026-11-29): it only follows. The frames
+(starting at the topic's first), the callout and the card (title, label, instruction and
+the rest) all follow the chosen topic; the page's heading does not (it names the swim); the filmstrip moves only between that topic's frames.
+Nothing rotates by itself, and after a press the page is moved only by as much as the
+buttons would otherwise have shifted, so they stay under the finger. It opens on
+a measured priority that has frames, else on the first topic that has frames.
+
+Labels, never merged: Measured; AI suggestion; AI suggestion · tentative; AI suggestion ·
+exploratory. What a label means is one sentence shown on demand (`LABEL_HELP`), not a block
+of explanation. General practice is not shown on a result (it is not about the video).
+
+## The result page around the stage (2026-11-29)
+
+Order, top to bottom (`frontend/app/(app)/history/[id]/page.tsx`,
+`components/ResultCoach.tsx`):
+
+1. `ResultHeader`: the swim, from the upload's stored details: stroke and distance as the
+   heading ("Freestyle · 50 m"; the file name when neither was stored), the date and the
+   filming angle under it. It never changes with the topic (owner's instruction,
+   2026-11-29); the file name is in the breadcrumb above it.
+2. The stage.
+3. `CoachCard` beside (desktop) or above (phone) the original video: "Main focus" or "Also
+   worth trying", the evidence label, the topic's title and one lead: what to do (the
+   suggestion's `try_this`) or, for a measured priority, what was found (a measured
+   priority has no instruction of its own and none is written for it); one plain observation
+   (`plainSentences`: the stored sentences that carry no number, word for word), the drill,
+   and "Why this suggestion" (folded: the full observation with its numbers, why it
+   matters, what to check next time, why it is tentative). The card has no playback button.
+   Playing from a frame (owner's instruction, 2026-11-29): one button, in the heading of the
+   original video directly on top of the player (`ResultCoach.PlayFromFrame`: "Your original
+   video", "Frame 2 of 3 above is at 0:04.56", with "Play from 0:04.56" on the left). Its time is the frame
+   chosen on the stage (the page keeps that choice), so it follows the filmstrip and
+   Previous / Next. It seeks and plays; the page moves only if the player is not already in
+   view. The stage and the card no longer carry "Play from here" / "Watch in your video".
+   With no frames the stage is the player, and the times the suggestion cites are offered
+   right above it ("Play from 0:02.48 ..."). There is one player on the page.
+4. The saved-pose notice when it applies, and this week's plan as one row.
+5. "Measurements & evidence", folded: what the coaching is based on (measured statements,
+   what was repeated well, tracking limits), measurements, stroke data and tracking quality,
+   what to film next, session details.
+
+With nothing to work on (`emptyHeadline`) the header says, under the swim, which case it is: the clip could
+not be measured; the AI read it and suggests nothing (its own summary); or no AI answer (the
+measurements found nothing, and AI coaching was not run). Nothing is filled in.
+
+No frames: the stage shows the video with the reason, and the suggestion stays readable.
+No priority and no suggestion: "No measured issue to mark on the video", as before.
+
+The close-up button shows the part of the picture around the marked joints (the swimmer is
+often small in the frame); only the view changes, every mark keeps its place on the image.
+
+## 4. Storage
+
+The worker stores the frames once, right after the advice, while the video and raw pose are
+on disk: Firestore `videos/{id}/frames/advice-{adviceId}` (the existing `frames` rule: owner
+read, backend write), JPEGs in Storage beside the problem frames,
+`analysis/{uid}/{id}/{analysisId}/frames/advice-{adviceId}/{videoFrame}.jpg` (a frame used by
+two suggestions is stored once). A job that is run again finds the document and writes
+nothing. Opening a result reads the document and the images; nothing is generated and no
+model is called. Removed with the video.
+
+A failure of this step leaves the analysis, the feedback and the advice as they are. Older
+analyses and advice generated again with `POST /videos/{id}/advice` (the API has no video
+file) have no advice frames: the suggestions are shown as text.
+
+## 5. Limits
+
+- Placement was checked by eye on two public clips. On a clip where the pose model is wrong
+  the overlay is wrong in the same way; the checks only remove points the cleanup already
+  distrusts.
+- The frames show where values differ, not that the difference matters. They carry the
+  suggestion's own label and never make it a finding.
+- A 2-D picture: angles and paths ignore movement toward or away from the camera.
+- No real clip has produced a measured priority, so "measured" and "both" were looked at
+  with a SYNTHETIC priority on real cycle measurements.
+- Callout text scales with the picture and is small on a phone.
+- Still frames only; no overlay during playback.

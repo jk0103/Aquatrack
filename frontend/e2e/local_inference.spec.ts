@@ -33,10 +33,10 @@ test("a clip with no saved pose is analysed by the models and its result and adv
   await expect(page).toHaveURL(/\/history\/.+/);
   // the job runs on the page: progress first, then the result, without a reload
   await expect(page.getByText(/Analyzing your swim|Waiting to start/).first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("heading", { name: "Coaching suggestions" })).toBeVisible({ timeout: 800_000 });
+  await expect(page.getByText("Measurements & evidence")).toBeVisible({ timeout: 800_000 });
   // not saved pose data: the notice for it must be absent
-  await expect(page.getByText(/extracted earlier from this\s+exact video/)).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "General practice" })).toBeVisible();
+  await expect(page.getByText(/pose data saved earlier from this\s+exact video/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "General practice" })).toHaveCount(0);
   await page.screenshot({ path: "e2e-results/local-inference-result.png", fullPage: true });
 
   const video = (await adminOwned("videos", owner))[0];
@@ -49,7 +49,7 @@ test("a clip with no saved pose is analysed by the models and its result and adv
   const adviceId = doc.fields.latestAdviceId.stringValue;
   // opening the page again reads the stored advice: the id does not change
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Coaching suggestions" })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Measurements & evidence")).toBeVisible({ timeout: 60_000 });
   const again = await (await fetch(`${DOCS}/videos/${id}`, { headers: admin })).json();
   expect(again.fields.latestAdviceId.stringValue).toBe(adviceId);
   const advice = await fetch(`${DOCS}/videos/${id}/advice`, { headers: admin }).then((r) => r.json());

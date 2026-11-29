@@ -105,11 +105,18 @@ suggestions (unverified leg tracking); and pieces that failed a check, which are
 
 ## The headline of a result
 
-`resultHeadline` (frontend) chooses the page's title from the evidence there is: a measured
-priority's own title; otherwise "N things to try from this swim" when AI suggestions exist
-(with the sentence that these are suggestions, not a diagnosis); otherwise "No clear
-technique issue in this clip", stated as a normal result. A short key above the advice
-explains the three kinds of content: Measured, AI suggestion, General practice.
+The page's title is the chosen topic's own title, with its evidence label beside it: a
+measured priority first, else the first AI suggestion. With neither, `emptyHeadline`
+(frontend) says "No clear technique issue in this clip", or that the clip could not be
+measured. The suggestions are shown with the video, one at a time; what they rest on is in
+the folded "Measurements & evidence"; general practice is not shown on a result. See
+`docs/ADVICE_FRAMES.md`, "The result page around the stage".
+
+## Frames for a suggestion
+
+Each suggestion is shown on frames of the swimmer's own video where its citations can be
+shown, chosen by code from the stroke events, with the joints it is about drawn from that
+frame's pose: `docs/ADVICE_FRAMES.md`. The frames never change a suggestion's label.
 
 ## Falling back
 

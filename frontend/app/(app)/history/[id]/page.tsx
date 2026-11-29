@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import { AdvicePanel } from "@/app/components/AdvicePanel";
+import { AdviceEvidence, hasAdviceEvidence } from "@/app/components/AdvicePanel";
 import { AnalysisPanel } from "@/app/components/AnalysisPanel";
 import { SavedPoseNotice } from "@/app/components/DemoNotice";
 import { FeedbackPanel } from "@/app/components/FeedbackPanel";
@@ -13,19 +13,17 @@ import {
   ProblemFrameStage,
   ResultPills,
 } from "@/app/components/ProblemFrameStage";
-import {
-  NextVideoCard,
-  ResultFeedbackCard,
-  SuggestedPlanCard,
-} from "@/app/components/ResultLower";
+import { CoachCard, PlayFromFrame, ResultHeader } from "@/app/components/ResultCoach";
+import { NextVideoList, SuggestedPlanCard } from "@/app/components/ResultLower";
 import { useUser } from "@/app/components/AppShell";
 import { ChevronIcon } from "@/app/components/icons";
 import { Badge, ButtonLink, Card, LoadingState } from "@/app/components/ui";
 import { VideoPlayer } from "@/app/components/VideoPlayer";
 import { loadAnalysis } from "@/app/lib/analysisLoad";
 import type { AnalysisV1 } from "@/app/lib/analysisV1";
-import { resultHeadline, type Advice } from "@/app/lib/advice";
+import { emptyHeadline, type Advice } from "@/app/lib/advice";
 import { loadAdvice } from "@/app/lib/adviceLoad";
+import { buildTopics, currentTopic } from "@/app/lib/stageTopics";
 import type { Feedback } from "@/app/lib/feedback";
 import { loadFeedback } from "@/app/lib/feedbackLoad";
 import type { Interpretation } from "@/app/lib/interpretation";
@@ -33,9 +31,10 @@ import { loadInterpretation } from "@/app/lib/interpretationLoad";
 import { describeFirebaseError } from "@/app/lib/firebase";
 import { deleteVideo } from "@/app/lib/historyApi";
 import { formatSwimTime } from "@/app/lib/profile";
-import { framesForPriorities } from "@/app/lib/problemFrames";
 import {
+  loadAdviceFrames,
   loadProblemFrames,
+  type LoadedAdviceFrames,
   type LoadedFrames,
 } from "@/app/lib/problemFramesLoad";
 import {
@@ -204,28 +203,65 @@ export default function UploadPage() {
   const priorities = (feedback?.items ?? [])
     .filter((i) => i.category === "priority")
     .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
-  const mainFix = priorities[0] ?? null;
-  const frames =
-    loadedFrames && loadedFrames !== null
-      ? {
-          ...loadedFrames,
-          frames: framesForPriorities(
-            loadedFrames,
-            priorities.map((p) => p.id),
-          ),
-        }
-      : loadedFrames;
 
+  // Frames for the advice's AI suggestions, stored once when the video was analysed. The
+  // moments were chosen by code from what each suggestion cites; nothing is generated here.
+  const [afr, setAfr] = useState<{
+    id: string;
+    value: LoadedAdviceFrames | null;
+  } | null>(null);
+  const adviceFramesWanted = advice?.source === "ai" && advice.suggestions.length > 0;
+  useEffect(() => {
+    if (!id || !adviceId || !adviceFramesWanted) return;
+    let live = true;
+    loadAdviceFrames(id, adviceId)
+      .then((value) => live && setAfr({ id: adviceId, value }))
+      .catch(() => live && setAfr({ id: adviceId, value: null }));
+    return () => {
+      live = false;
+    };
+  }, [id, adviceId, adviceFramesWanted]);
+  const loadedAdviceFrames = !adviceId || !adviceFramesWanted
+    ? null
+    : afr && afr.id === adviceId
+      ? afr.value
+      : undefined;
+
+  // What the stage can show: one topic per measured priority and per AI suggestion. The
+  // chosen topic is shared by the header, the stage and the coaching card (where the
+  // swimmer moves between topics), so the frames and the words always belong together.
+  const topics = buildTopics(priorities, loadedFrames, advice, loadedAdviceFrames);
+  const [chosenTopic, setChosenTopic] = useState<string | null>(null);
+  const topic = currentTopic(topics, chosenTopic);
+  // The frame chosen within a topic; another topic starts at its first frame.
+  const [pick, setPick] = useState<{ topic: string; i: number }>({ topic: "", i: 0 });
+  const frameIndex =
+    topic && pick.topic === topic.id ? Math.min(pick.i, Math.max(topic.frames.length - 1, 0)) : 0;
+  const frameUrls = { ...(loadedFrames?.urls ?? {}), ...(loadedAdviceFrames?.urls ?? {}) };
+  const framesLoading =
+    loadedFrames === undefined ||
+    loadedAdviceFrames === undefined ||
+    (!!adviceId && adv?.id !== adviceId);
+
+  // The original video sits right under the coaching, with its "Play from" button on top
+  // of it, so going to a moment is a short move or none. (With no frames to show, the
+  // stage itself is the video.) The page moves only when the player is not already in view.
   function seek(seconds: number) {
     const player = document.querySelector<HTMLVideoElement>("main video");
     if (!player) return;
     player.currentTime = seconds;
-    player.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const box = (player.closest("[data-original-video]") ?? player).getBoundingClientRect();
+    if (box.top < 72 || box.bottom > window.innerHeight - 72)
+      player.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   function playFrom(seconds: number) {
     seek(seconds);
-    void document.querySelector<HTMLVideoElement>("main video")?.play();
+    // A play() cut short by a pause or another seek rejects; that is not an error here.
+    document
+      .querySelector<HTMLVideoElement>("main video")
+      ?.play()
+      .catch(() => {});
   }
 
   const back = (
@@ -299,94 +335,130 @@ export default function UploadPage() {
     </div>
   );
 
-  // A finished analysis: the example page's layout and motion, filled from the real result.
+  // A finished analysis: which swim it is (header), where the coaching shows in the video
+  // (stage), what to work on and what to do (coaching card, beside the original video),
+  // and everything else folded away.
   if (video.status === "ready" && analysis) {
     const dateText = date
-      ? date.toLocaleDateString("en-US", {
-          weekday: "long",
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        })
-      : "Date not recorded";
-    const hasFrames = !!frames && frames.frames.length > 0;
+      ? date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+      : "";
+    // The heading names the swim, from what was stored with the upload; it does not
+    // change with the coaching topic. Nothing is filled in for a missing value.
+    const heading = [video.stroke, video.distance].filter(Boolean).join(" · ") || video.fileName;
+    const meta = [dateText, video.camera].filter(Boolean).join(" · ");
+    const hasFrames = !!topic && topic.frames.length > 0;
+    const onSeek = url ? seek : undefined;
     return (
       <>
         {back}
-        <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
-              {resultHeadline(mainFix?.title ?? null, advice).title}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-sm text-slate-700">
-              {resultHeadline(mainFix?.title ?? null, advice).note}
-            </p>
-            <p className="mt-1.5 text-slate-600">
-              {[dateText, [video.stroke, video.distance].filter(Boolean).join(" "), video.camera]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
-        </div>
-        <div className="mb-5">
-          <ResultPills analysis={analysis} />
-        </div>
-        {/* Saved pose data is not a model run on this upload: say so where it is seen, not
-            only inside the folded details below. */}
-        {analysis.poseSource === "precomputed" && (
-          <div className="mb-4">
-            <SavedPoseNotice />
-          </div>
-        )}
+        <ResultHeader
+          title={heading}
+          meta={meta}
+          empty={
+            topic
+              ? null
+              : emptyHeadline(
+                  advice,
+                  analysis.stroke.measurable,
+                  feedback?.recordingTips[0] ?? "",
+                )
+          }
+        />
         <ProblemFrameStage
           video={video}
           analysis={analysis}
-          mainFix={mainFix}
-          frames={frames}
+          topics={topics}
+          topicId={topic?.id ?? null}
+          frame={frameIndex}
+          onFrame={(i) => topic && setPick({ topic: topic.id, i })}
+          urls={frameUrls}
+          loading={framesLoading}
           videoUrl={url}
           onPlayFrom={playFrom}
         />
-        {/* What to work on comes before the measurements: coaching suggestions (AI, to
-            try), what looks consistent, and general practice. */}
-        {advice && (
-          <div className="mb-6">
-            <AdvicePanel advice={advice} onSeek={url ? seek : undefined} />
+        {/* The rest of the chosen topic, and the original video right beside or under it.
+            The stage shows the video itself when there are no frames. */}
+        {(topic || hasFrames) && (
+          <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
+            {topic && (
+              <div className={`min-w-0 ${hasFrames ? "lg:col-span-2" : "lg:col-span-5"}`}>
+                <CoachCard
+                  topic={topic}
+                  main={topic.id === topics[0]?.id}
+                  topics={topics}
+                  onTopic={setChosenTopic}
+                />
+              </div>
+            )}
+            {hasFrames && (
+              <div
+                data-original-video
+                className={`min-w-0 ${topic ? "lg:col-span-3" : "lg:col-span-5"}`}
+              >
+                {url && topic && topic.frames[frameIndex] && (
+                  <PlayFromFrame
+                    frame={topic.frames[frameIndex]}
+                    index={frameIndex}
+                    count={topic.frames.length}
+                    onPlay={playFrom}
+                  />
+                )}
+                {player}
+              </div>
+            )}
           </div>
         )}
-        {/* Below the stage, as on the example page: feedback card and plan card */}
-        <div className="grid gap-6 lg:grid-cols-5">
-          <div className="min-w-0 space-y-6 lg:col-span-3">
-            {feedback ? (
-              <ResultFeedbackCard feedback={feedback} comment={video.comments || undefined} />
-            ) : (
-              interpretation && (
-                <InterpretationPanel
-                  interpretation={interpretation}
-                  onSeek={url ? seek : undefined}
-                />
-              )
-            )}
-            {/* The stage shows the video itself when there are no frames */}
-            {hasFrames && player}
+        {/* Saved pose data is not a model run on this upload: said on the page itself, not
+            only inside the folded details. */}
+        {analysis.poseSource === "precomputed" && (
+          <div className="mt-4">
+            <SavedPoseNotice />
           </div>
-          <div className="min-w-0 space-y-6 lg:col-span-2">
-            <SuggestedPlanCard videoId={video.id} />
-            {feedback && <NextVideoCard feedback={feedback} />}
-            <SessionCard video={video} />
-          </div>
+        )}
+        <div className="mt-6">
+          <SuggestedPlanCard videoId={video.id} />
         </div>
-        <details className="group mt-6 rounded-2xl glass p-5 sm:p-6">
+        <details className="group mt-4 rounded-2xl glass p-5 sm:p-6">
           <summary className="cursor-pointer text-sm font-semibold text-slate-900">
-            Full analysis details
+            Measurements &amp; evidence
+            <span className="ml-2 font-normal text-slate-500">
+              the numbers behind this result
+            </span>
           </summary>
-          <div className="mt-5 space-y-6">
-            {feedback && <FeedbackPanel feedback={feedback} onSeek={url ? seek : undefined} />}
-            <AnalysisPanel
-              video={video}
-              analysis={analysis}
-              analysisError={analysisError}
-              onSeek={url ? seek : undefined}
-            />
+          <div className="evidence-flat mt-4">
+            {advice && hasAdviceEvidence(advice) && (
+              <Fold title="What the coaching is based on">
+                <AdviceEvidence advice={advice} onSeek={onSeek} />
+              </Fold>
+            )}
+            <Fold title="Measurements">
+              <div className="space-y-6">
+                <ResultPills analysis={analysis} />
+                {feedback ? (
+                  <FeedbackPanel feedback={feedback} onSeek={onSeek} evidence />
+                ) : (
+                  interpretation && (
+                    <InterpretationPanel interpretation={interpretation} onSeek={onSeek} />
+                  )
+                )}
+              </div>
+            </Fold>
+            <Fold title="Stroke data and tracking quality">
+              <AnalysisPanel
+                video={video}
+                analysis={analysis}
+                analysisError={analysisError}
+                onSeek={onSeek}
+              />
+            </Fold>
+            {feedback && (feedback.checkpoints.length > 0 || feedback.recordingTips.length > 0) && (
+              <Fold title="For your next video">
+                <NextVideoList feedback={feedback} />
+              </Fold>
+            )}
+            <Fold title="Session details">
+              <SessionCard video={video} />
+            </Fold>
           </div>
         </details>
         <DeleteVideo id={video.id} stuck={false} />
@@ -540,6 +612,18 @@ function DeleteVideo({ id, stuck }: { id: string; stuck: boolean }) {
         </button>
       )}
     </div>
+  );
+}
+
+// One line of the folded details: closed until asked for.
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="border-t border-slate-200/70 py-3 first:border-t-0">
+      <summary className="cursor-pointer text-sm font-medium text-slate-800 hover:text-sky-800">
+        {title}
+      </summary>
+      <div className="mt-4 pb-2">{children}</div>
+    </details>
   );
 }
 

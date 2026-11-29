@@ -6,6 +6,10 @@ page (`/history/[id]`). Code: `src/aquatrack/analysis/problem_frames.py`, contra
 stage `frontend/app/components/ProblemFrameStage.tsx`. Tests: `tests/test_problem_frames.py`,
 `frontend/tests/problemFrames.test.ts`.
 
+Since frames 1.1 every frame also carries the timing arm's skeleton (shoulder, elbow, wrist as
+placed in that frame), and the stage shows AI suggestions as separate topics with their own
+frames: `docs/ADVICE_FRAMES.md`. What follows is unchanged.
+
 ## What may be shown
 
 - Only feedback items with category `priority` (ranked). An unranked focus is not a "fix" and

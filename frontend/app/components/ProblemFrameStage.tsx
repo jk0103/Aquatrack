@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   GaugeTile,
   LaneProgress,
-  MainFix,
   PillRow,
   PoolBackdrop,
   RateGauge,
@@ -14,14 +13,23 @@ import {
 } from "@/app/components/FeedbackStage";
 import { Badge } from "@/app/components/ui";
 import type { AnalysisV1, MetricV1 } from "@/app/lib/analysisV1";
-import type { FeedbackItem } from "@/app/lib/feedback";
-import { formatClock, type ProblemFrame } from "@/app/lib/problemFrames";
-import type { LoadedFrames } from "@/app/lib/problemFramesLoad";
+import { formatClock, type FrameSkeleton, type ProblemFrame } from "@/app/lib/problemFrames";
+import {
+  LABEL_TEXT,
+  currentTopic,
+  evidenceNote,
+  stageNote,
+  type StageTopic,
+} from "@/app/lib/stageTopics";
 import type { VideoRecord } from "@/app/lib/videos";
 
 // The real result in the example page's layout (/feedback/a-1042): the pool-blue stage with
 // the floating card, but the drawn swimmer is replaced by still frames from the swimmer's
-// own video, chosen by the backend for the feedback's priorities (lib/problemFrames.ts).
+// own video, chosen by the backend for the feedback's priorities and for the advice's AI
+// suggestions (lib/problemFrames.ts, lib/stageTopics.ts). One topic is shown at a time, and
+// its kind (measured / AI suggestion / tentative / exploratory) is always written on it.
+// The words for the chosen topic are the page's (components/ResultCoach.tsx): above the
+// stage what to do, below it the rest and the original video.
 // Every number comes from the stored analysis; anything it did not measure is left out.
 
 const ENTER_STAGGER_MS = 60; // the example's feedback-list stagger
@@ -58,32 +66,44 @@ export function ResultPills({ analysis }: { analysis: AnalysisV1 }) {
 export function ProblemFrameStage({
   video,
   analysis,
-  mainFix,
-  frames,
+  topics,
+  topicId,
+  frame,
+  onFrame,
+  urls,
+  loading,
   videoUrl,
   onPlayFrom,
 }: {
   video: VideoRecord;
   analysis: AnalysisV1;
-  mainFix: FeedbackItem | null;
-  frames: LoadedFrames | null | undefined; // undefined while loading
+  // What can be shown: measured priorities and AI suggestions, each with its own frames
+  // (lib/stageTopics.ts). The stage only ever shows the chosen topic's frames.
+  topics: StageTopic[];
+  // Chosen in the coaching card under the stage (ResultCoach.tsx); the stage only follows.
+  topicId: string | null;
+  // The frame chosen within the topic (kept by the page: the original video's "Play
+  // from" button under the stage starts at this frame's time).
+  frame: number;
+  onFrame: (i: number) => void;
+  urls: Record<string, string>;
+  loading: boolean; // frames are still being fetched
   videoUrl: string | null;
   onPlayFrom: (t: number) => void;
 }) {
   const [overlay, setOverlay] = useState(true);
+  // Close-up of the joints a frame is about (the swimmer is often small in the picture);
+  // the other state is the whole frame, as before.
+  const [closeUp, setCloseUp] = useState(true);
   const [cardOpen, setCardOpen] = useState(true);
-  const [selected, setSelected] = useState(0);
-  const shown = frames?.frames ?? [];
-  const current = shown[Math.min(selected, shown.length - 1)];
-
-  const note =
-    frames === undefined
-      ? null
-      : !mainFix
-        ? "No measured issue to mark on the video"
-        : !shown.length
-          ? "Not enough clear frames to show this"
-          : null;
+  const topic = currentTopic(topics, topicId);
+  const shown = topic?.frames ?? [];
+  const selected = Math.max(0, Math.min(frame, shown.length - 1));
+  // With no frame to show, the stage is the player: the moments the suggestion cites are
+  // offered right on top of it.
+  const cited = shown.length === 0 ? (topic?.suggestion?.timesS ?? []).slice(0, 4) : [];
+  const current = shown[selected];
+  const note = loading ? null : stageNote(topics, topic);
 
   return (
     <>
@@ -93,54 +113,73 @@ export function ProblemFrameStage({
       >
         <PoolBackdrop />
 
-        <div className="relative aspect-[4/3] w-full sm:aspect-[16/8] lg:aspect-auto lg:h-[560px]">
+        <div className="relative aspect-[4/3] w-full sm:aspect-[16/8] lg:aspect-auto lg:h-[520px]">
           {/* Frames sit where the example's swimmer does, to the right of the card */}
-          <div className="absolute inset-y-4 right-14 left-2 sm:right-16 lg:top-10 lg:bottom-8 lg:left-[41%] lg:right-20">
-            {current ? (
+          <div
+            className="absolute top-4 right-14 bottom-4 left-2 sm:right-16 lg:top-8 lg:right-20 lg:bottom-8 lg:left-[41%]"
+          >
+            {current && topic ? (
               <div className="flex h-full flex-col gap-2 sm:gap-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-full bg-white/90 px-2.5 py-1 font-display text-sm font-semibold text-slate-900 tabular-nums dark:bg-white/90 dark:text-[#0f172a]">
-                    {formatClock(current.t)}
-                    {current.cycleIndex > 0 && (
-                      <span className="ml-1.5 font-sans text-xs font-medium text-[#475569]">
-                        cycle {current.cycleIndex}
-                      </span>
-                    )}
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-white/90 px-2.5 py-1 font-display text-sm font-semibold text-slate-900 tabular-nums dark:bg-white/90 dark:text-[#0f172a]">
+                      {formatClock(current.t)}
+                      {current.cycleIndex > 0 && (
+                        <span className="ml-1.5 font-sans text-xs font-medium text-[#475569]">
+                          cycle {current.cycleIndex}
+                        </span>
+                      )}
+                    </span>
+                    <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>
                   </span>
-                  {videoUrl && (
-                    <button
-                      type="button"
-                      onClick={() => onPlayFrom(current.t)}
-                      className="tap-target rounded-full bg-white/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur transition hover:bg-white/30"
-                    >
-                      Play from here
-                    </button>
-                  )}
                 </div>
                 <div className="relative min-h-0 flex-1">
                   <AnnotatedFrame
-                    key={current.image}
+                    key={`${topic.id}-${current.image}-${current.role}`}
                     frame={current}
-                    url={frames?.urls[current.image] ?? ""}
+                    url={urls[current.image] ?? ""}
                     overlay={overlay}
+                    closeUp={closeUp}
                     delayMs={ENTER_MS}
                   />
                 </div>
                 {shown.length > 1 && (
                   <Filmstrip
+                    key={topic.id}
                     frames={shown}
-                    urls={frames?.urls ?? {}}
+                    urls={urls}
                     selected={selected}
-                    onSelect={setSelected}
+                    onSelect={onFrame}
                   />
                 )}
               </div>
             ) : (
               <div className="flex h-full flex-col gap-2">
-                {note && (
-                  <span className="self-start rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
-                    {note}
+                {(note || topic) && (
+                  <span className="flex flex-wrap items-center gap-1.5 self-start">
+                    {topic && <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>}
+                    {note && (
+                      <span className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
+                        {note}
+                      </span>
+                    )}
                   </span>
+                )}
+                {videoUrl && cited.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-white">
+                    <span className="font-medium text-white/85">Play from</span>
+                    {cited.map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => onPlayFrom(t)}
+                        aria-label={`Play your video from ${formatClock(t)}`}
+                        className="tap-target rounded-full bg-white/20 px-3 py-1 font-semibold tabular-nums backdrop-blur transition hover:bg-white/30"
+                      >
+                        {formatClock(t)}
+                      </button>
+                    ))}
+                  </div>
                 )}
                 {videoUrl ? (
                   <video
@@ -162,6 +201,16 @@ export function ProblemFrameStage({
 
           {current && (
             <div className="absolute right-2.5 bottom-2.5 flex flex-col gap-1.5 sm:right-4 sm:bottom-4 sm:gap-2">
+              {focusBox(current) && (
+                <RoundButton
+                  label={closeUp ? "Show the whole frame" : "Zoom in on the swimmer"}
+                  active={closeUp}
+                  onClick={() => setCloseUp(!closeUp)}
+                >
+                  <circle cx="11" cy="11" r="6" />
+                  <path d="m20 20-4.5-4.5M8.5 11h5M11 8.5v5" />
+                </RoundButton>
+              )}
               <RoundButton
                 label={overlay ? "Hide markings" : "Show markings"}
                 active={overlay}
@@ -173,11 +222,12 @@ export function ProblemFrameStage({
           )}
 
           {cardOpen ? (
-            <div className="absolute top-5 bottom-5 left-5 hidden w-[min(39%,440px)] lg:block">
+            <div
+              className="absolute top-5 bottom-5 left-5 hidden w-[min(39%,440px)] lg:block"
+            >
               <ResultStatsCard
                 video={video}
                 analysis={analysis}
-                mainFix={mainFix}
                 onClose={() => setCardOpen(false)}
               />
             </div>
@@ -191,45 +241,57 @@ export function ProblemFrameStage({
           )}
         </div>
       </section>
-      <div className="mt-2 mb-6 flex flex-wrap justify-between gap-2 px-1 text-xs text-slate-500">
+      <div className="mt-2 flex flex-wrap justify-between gap-2 px-1 text-xs text-slate-500">
         <span>
           {current
             ? `Frame ${selected + 1} of ${shown.length} from your video`
             : "Your video, no markings"}
         </span>
-        {current && <span>{overlay ? "Arrows placed from this frame's pose" : "Markings hidden"}</span>}
-      </div>
-
-      <div className="mb-6 lg:hidden">
-        <ResultStatsCard video={video} analysis={analysis} mainFix={mainFix} />
+        {current && topic && (
+          <span>{overlay ? evidenceNote(topic) : "Markings hidden"}</span>
+        )}
       </div>
     </>
   );
 }
 
-// One frame, drawn in an SVG the size of the image so arrows stay on the body points
-// whatever size it is shown at. The callout uses the example's yellow highlight.
+export const labelTone = {
+  measured: "sky",
+  ai: "indigo",
+  tentative: "amber",
+  exploratory: "amber",
+} as const;
+
+// One frame, drawn in an SVG the size of the image so everything stays on the body points
+// whatever size it is shown at. The callout uses the example's yellow highlight; the joints
+// the frame is about are drawn under it in white, from that frame's own pose.
 function AnnotatedFrame({
   frame,
   url,
   overlay,
+  closeUp,
   delayMs,
 }: {
   frame: ProblemFrame;
   url: string;
   overlay: boolean;
+  closeUp: boolean;
   delayMs: number;
 }) {
   const w = frame.width || 1280;
   const h = frame.height || 720;
-  const k = w / 400; // the example's callout is drawn on a 400-unit-wide frame
+  // The part of the picture shown: all of it, or the box around what the frame is about.
+  // Only the view changes; every mark keeps its place on the image.
+  const box = (closeUp && focusBox(frame)) || { x: 0, y: 0, w, h };
+  const k = box.w / 400; // the example's callout is drawn on a 400-unit-wide frame
+  const said = frame.arrows.map((a) => a.label).join("; ");
   return (
     <svg
-      viewBox={`0 0 ${w} ${h}`}
+      viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
       className="feedback-enter h-full w-full"
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={`Frame at ${formatClock(frame.t)}: ${frame.arrows.map((a) => a.label).join("; ")}`}
+      aria-label={`Frame at ${formatClock(frame.t)}: ${said}`}
     >
       <defs>
         <marker
@@ -243,15 +305,41 @@ function AnnotatedFrame({
         >
           <path d="M0 0 L10 5 L0 10 z" fill="#fbbf24" />
         </marker>
+        <marker
+          id={`trail-${frame.frameIndex}`}
+          viewBox="0 0 10 10"
+          refX="7"
+          refY="5"
+          markerWidth="5"
+          markerHeight="5"
+          orient="auto"
+        >
+          <path d="M0 0 L10 5 L0 10 z" fill="#7dd3fc" />
+        </marker>
       </defs>
       <image href={url} width={w} height={h} preserveAspectRatio="xMidYMid meet" />
+      {overlay && frame.skeleton && (
+        <SkeletonOverlay
+          skeleton={frame.skeleton}
+          w={w}
+          h={h}
+          k={k}
+          markerId={`trail-${frame.frameIndex}`}
+          // The callout already states the angle: the arc is drawn without repeating it.
+          angleSaid={frame.skeleton.angleDeg !== null && said.includes(`${Math.round(frame.skeleton.angleDeg)}°`)}
+          delayMs={delayMs / 2}
+        />
+      )}
       {overlay &&
         frame.arrows.map((a, n) => {
           const [tx, ty] = [a.to[0] * w, a.to[1] * h];
           const [lx, ly] = [a.labelAt[0] * w, a.labelAt[1] * h];
           const boxW = (a.label.length * 5.9 + 18) * k;
           const boxH = 26 * k;
-          const bx = Math.min(Math.max(lx - boxW / 2, 4 * k), w - boxW - 4 * k);
+          const bx = Math.min(
+            Math.max(lx - boxW / 2, box.x + 4 * k),
+            box.x + box.w - boxW - 4 * k,
+          );
           const by = ly - boxH / 2;
           // Stop the line short of the joint dot so the arrowhead stays visible.
           const dx = tx - lx;
@@ -291,6 +379,174 @@ function AnnotatedFrame({
         })}
     </svg>
   );
+}
+
+const FOCUS_MIN_SHARE = 0.4; // never closer than this share of the picture's width
+const FOCUS_MAX_SHARE = 0.85; // wider than this and a close-up would change nothing
+
+// The box around everything a frame marks (joints, path, callout), with room around it, in
+// the picture's own proportions and inside the picture. null when the frame has no joints
+// or they already fill the picture.
+export function focusBox(
+  frame: ProblemFrame,
+): { x: number; y: number; w: number; h: number } | null {
+  const w = frame.width || 1280;
+  const h = frame.height || 720;
+  if (!frame.skeleton) return null;
+  const points = [
+    ...frame.skeleton.joints.map((j) => j.at),
+    ...frame.skeleton.trail,
+    ...frame.arrows.flatMap((a) => [a.to, a.labelAt]),
+  ].map(([x, y]) => [x * w, y * h]);
+  const xs = points.map((p) => p[0]);
+  const ys = points.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // Room for the callout box and the body around the joints.
+  let bw = Math.max((x1 - x0) * 1.9, (y1 - y0) * 1.7 * (w / h), FOCUS_MIN_SHARE * w);
+  if (bw >= FOCUS_MAX_SHARE * w) return null;
+  bw = Math.min(bw, w);
+  const bh = bw * (h / w);
+  const cx = (x0 + x1) / 2;
+  const cy = (y0 + y1) / 2;
+  return {
+    x: Math.min(Math.max(cx - bw / 2, 0), w - bw),
+    y: Math.min(Math.max(cy - bh / 2, 0), h - bh),
+    w: bw,
+    h: bh,
+  };
+}
+
+// The joints a frame is about and the lines between them, where the pose model placed them
+// in this frame. Verified joints are solid; joints the analysis does not stand behind are
+// hollow with dashed lines. Nothing ideal or corrected is ever drawn.
+function SkeletonOverlay({
+  skeleton,
+  w,
+  h,
+  k,
+  markerId,
+  angleSaid,
+  delayMs,
+}: {
+  skeleton: FrameSkeleton;
+  w: number;
+  h: number;
+  k: number;
+  markerId: string;
+  angleSaid: boolean;
+  delayMs: number;
+}) {
+  const at = new Map(skeleton.joints.map((j) => [j.name, j] as const));
+  const px = (p: [number, number]): [number, number] => [p[0] * w, p[1] * h];
+  const arc = angleArc(skeleton, w, h, 15 * k);
+  return (
+    <g className="feedback-enter" style={{ animationDelay: `${delayMs}ms` }}>
+      {skeleton.trail.length >= 3 && (
+        <polyline
+          points={skeleton.trail.map((p) => px(p).join(",")).join(" ")}
+          fill="none"
+          stroke="#7dd3fc"
+          strokeWidth={1.6 * k}
+          strokeDasharray={`${3 * k} ${3 * k}`}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          markerEnd={`url(#${markerId})`}
+        />
+      )}
+      {skeleton.segments.map(([a, b]) => {
+        const ja = at.get(a);
+        const jb = at.get(b);
+        if (!ja || !jb) return null;
+        const [x1, y1] = px(ja.at);
+        const [x2, y2] = px(jb.at);
+        const solid = ja.verified && jb.verified;
+        return (
+          <g key={`${a}-${b}`}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0c4a6e" strokeOpacity={0.45} strokeWidth={4.2 * k} strokeLinecap="round" />
+            <line
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              stroke="#fff"
+              strokeWidth={2.2 * k}
+              strokeLinecap="round"
+              strokeDasharray={solid ? undefined : `${4 * k} ${4 * k}`}
+              strokeOpacity={solid ? 1 : 0.9}
+            />
+          </g>
+        );
+      })}
+      {arc && (
+        <g>
+          <path d={arc.d} fill="none" stroke="#fff" strokeWidth={1.4 * k} />
+          {!angleSaid && skeleton.angleDeg !== null && (
+            <text
+              x={arc.tx}
+              y={arc.ty}
+              textAnchor="middle"
+              dominantBaseline="middle"
+              fontSize={10 * k}
+              fontWeight={700}
+              fill="#fff"
+              stroke="#0c4a6e"
+              strokeWidth={2.4 * k}
+              paintOrder="stroke"
+            >
+              {Math.round(skeleton.angleDeg)}°
+            </text>
+          )}
+        </g>
+      )}
+      {skeleton.joints.map((j) => {
+        const [cx, cy] = px(j.at);
+        return j.verified ? (
+          <circle key={j.name} cx={cx} cy={cy} r={3.6 * k} fill="#fff" stroke="#0284c7" strokeWidth={1.6 * k} />
+        ) : (
+          <circle
+            key={j.name}
+            cx={cx}
+            cy={cy}
+            r={3.8 * k}
+            fill="#0c4a6e"
+            fillOpacity={0.35}
+            stroke="#fff"
+            strokeWidth={1.4 * k}
+            strokeDasharray={`${2 * k} ${1.6 * k}`}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
+// The arc of the pictured angle at its joint, between the two segments that meet there.
+function angleArc(
+  skeleton: FrameSkeleton,
+  w: number,
+  h: number,
+  r: number,
+): { d: string; tx: number; ty: number } | null {
+  if (!skeleton.angleAt || skeleton.angleDeg === null) return null;
+  const i = skeleton.joints.findIndex((j) => j.name === skeleton.angleAt);
+  const mid = skeleton.joints[i];
+  const a = skeleton.joints[i - 1];
+  const b = skeleton.joints[i + 1];
+  if (!mid || !a || !b) return null;
+  const [mx, my] = [mid.at[0] * w, mid.at[1] * h];
+  const ua = Math.atan2(a.at[1] * h - my, a.at[0] * w - mx);
+  const ub = Math.atan2(b.at[1] * h - my, b.at[0] * w - mx);
+  let sweep = ub - ua;
+  while (sweep > Math.PI) sweep -= 2 * Math.PI;
+  while (sweep < -Math.PI) sweep += 2 * Math.PI;
+  const [x1, y1] = [mx + r * Math.cos(ua), my + r * Math.sin(ua)];
+  const [x2, y2] = [mx + r * Math.cos(ub), my + r * Math.sin(ub)];
+  const half = ua + sweep / 2;
+  return {
+    d: `M ${x1} ${y1} A ${r} ${r} 0 0 ${sweep > 0 ? 1 : 0} ${x2} ${y2}`,
+    tx: mx + r * 1.9 * Math.cos(half),
+    ty: my + r * 1.9 * Math.sin(half),
+  };
 }
 
 function Filmstrip({
@@ -340,12 +596,10 @@ function Filmstrip({
 function ResultStatsCard({
   video,
   analysis,
-  mainFix,
   onClose,
 }: {
   video: VideoRecord;
   analysis: AnalysisV1;
-  mainFix: FeedbackItem | null;
   onClose?: () => void;
 }) {
   const rate = metric(analysis, "stroke_rate");
@@ -438,7 +692,6 @@ function ResultStatsCard({
         </GaugeTile>
       </div>
 
-      {mainFix && <MainFix issue={mainFix} />}
     </div>
   );
 }

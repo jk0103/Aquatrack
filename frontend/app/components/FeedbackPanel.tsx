@@ -13,9 +13,14 @@ import { followUpLabel } from "@/app/lib/history";
 export function FeedbackPanel({
   feedback: f,
   onSeek,
+  evidence = false,
 }: {
   feedback: Feedback;
   onSeek?: (seconds: number) => void;
+  // Inside a result's folded details: only what was measured and what it rests on. The
+  // priorities are shown with the video, what to film next has its own place, and general
+  // information for a goal is not about this video.
+  evidence?: boolean;
 }) {
   const of = (category: FeedbackItem["category"]) =>
     f.items.filter((i) => i.category === category);
@@ -27,6 +32,7 @@ export function FeedbackPanel({
   const reference = of("reference");
   return (
     <div className="space-y-6">
+      {(!evidence || priorities.length > 0) && (
       <Card title="Improvement priorities">
         {priorities.length > 0 ? (
           <ol className="divide-y divide-slate-100">
@@ -43,7 +49,9 @@ export function FeedbackPanel({
           </p>
         )}
       </Card>
+      )}
 
+      {(!evidence || focus.length > 0) && (
       <Card title="What may deserve attention">
         {focus.length > 0 ? (
           <>
@@ -65,7 +73,9 @@ export function FeedbackPanel({
           </p>
         )}
       </Card>
+      )}
 
+      {!evidence && (
       <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-700">
         {priorities.length + focus.length > 0
           ? "Practice linked to what is listed above is on your Training page, marked Analysis-based where this analysis supports it."
@@ -74,14 +84,11 @@ export function FeedbackPanel({
           Open Training
         </Link>
       </p>
+      )}
 
       <Card title="Measured in your video">
         {observations.length > 0 ? (
           <>
-            <p className="mb-4 text-sm text-slate-600">
-              What the video shows, as measurements. Nothing here is compared
-              with other swimmers or with an ideal stroke.
-            </p>
             <ul className="divide-y divide-slate-100">
               {observations.map((item) => (
                 <Item key={item.id} item={item} onSeek={onSeek} />
@@ -117,7 +124,7 @@ export function FeedbackPanel({
         </Card>
       )}
 
-      {f.checkpoints.length > 0 && (
+      {!evidence && f.checkpoints.length > 0 && (
         <Card title="For your next video">
           <p className="mb-4 text-sm text-slate-600">
             What to film and what to look for next time. These are checkpoints,
@@ -167,13 +174,9 @@ export function FeedbackPanel({
 
       {reference.length > 0 && (
         <Card title="Compared with strong swimmers">
-          <p className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
-            <span className="font-medium text-slate-900">
-              For orientation only.
-            </span>{" "}
+          <p className="mb-4 text-sm text-slate-600">
             The same measurements on a few strong swimmers filmed the same way.
-            Good swimmers differ from each other, so a value outside their range
-            only says where yours sits.
+            A reference, not a target: a difference is not a fault.
           </p>
           <ul className="divide-y divide-slate-100">
             {reference.map((item) => (
@@ -183,7 +186,7 @@ export function FeedbackPanel({
         </Card>
       )}
 
-      {education.length > 0 && (
+      {!evidence && education.length > 0 && (
         <Card title="General information for your goals">
           <p className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">
             <span className="font-medium text-slate-900">
@@ -202,10 +205,6 @@ export function FeedbackPanel({
       )}
 
       <Card title="What we could not determine">
-        <p className="mb-3 text-sm text-slate-600">
-          Limits of this video and of what can be concluded from it. None of
-          these says anything about how well you swim.
-        </p>
         <ul className="space-y-2.5">
           {insufficient.map((item) => (
             <li key={item.id} className="text-sm">
@@ -214,7 +213,7 @@ export function FeedbackPanel({
             </li>
           ))}
         </ul>
-        {f.recordingTips.length > 0 && (
+        {!evidence && f.recordingTips.length > 0 && (
           <div className="mt-4 rounded-xl bg-slate-50 p-3">
             <p className="mb-1 text-xs font-medium tracking-wide text-slate-500 uppercase">
               Filming tips for a video that can be analyzed

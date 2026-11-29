@@ -155,31 +155,35 @@ export function evidenceLabel(ref: string): string {
     .replace(/^\w/, (c) => c.toUpperCase());
 }
 
-// The headline of a result: what kind of evidence it has, in words that don't overstate it.
-//   a confirmed priority from the measurement rules -> its title (passed in)
-//   AI suggestions only -> suggestions to try, not a diagnosis
-//   neither -> nothing established, which is a normal result
-export function resultHeadline(
-  priorityTitle: string | null,
+// What the top of a result says when there is nothing to work on. Three different cases,
+// none of them filled with general practice:
+//   the clip could not be measured  -> say so, with the filming tip the feedback carries
+//   the AI read it and suggests nothing -> its own short summary
+//   no AI answer                      -> the measurements found nothing; say AI was not run
+export function emptyHeadline(
   advice: Advice | null,
-): { title: string; note: string } {
-  const n = advice?.suggestions.length ?? 0;
-  if (priorityTitle)
+  measurable: boolean,
+  filmingTip: string,
+): { title: string; lead: string; note: string } {
+  if (!measurable)
     return {
-      title: priorityTitle,
-      note:
-        n > 0
-          ? "This pattern was measured in your video. The AI suggestions below are separate ideas to try."
-          : "This pattern was measured in your video.",
+      title: "Not enough clear swimming to coach from",
+      lead: "This clip didn't show enough clear strokes to measure.",
+      note: filmingTip,
     };
-  if (n > 0)
-    return {
-      title: n === 1 ? "One thing to try from this swim" : `${n} things to try from this swim`,
-      note:
-        "The measurements alone don't establish a technique fault. An AI model read how you moved and suggests what to try next. These are suggestions, not a diagnosis.",
-    };
+  const title = "No clear technique issue in this clip";
+  if (advice?.source === "ai")
+    return { title, lead: advice.summary || "Nothing in this clip stands out as something to fix.", note: "" };
   return {
-    title: "No clear technique issue in this clip",
-    note: "Nothing in the measurements points to something you need to fix, which is a normal result. General practice is below.",
+    title,
+    lead: "Nothing measured in this clip stands out as something to fix.",
+    note: advice ? `AI coaching wasn't run for this video${aiOffReason(advice.fallbackReason)}.` : "",
   };
+}
+
+function aiOffReason(reason: string): string {
+  if (reason.includes("not enabled")) return " (it is switched off)";
+  if (reason.includes("no stroke cycle")) return " (no stroke cycle could be measured)";
+  if (reason) return " (the AI step did not produce a usable answer)";
+  return "";
 }
