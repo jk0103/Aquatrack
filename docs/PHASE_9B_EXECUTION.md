@@ -269,6 +269,44 @@ uses for AquaTrack (no new billing account). Not the school demonstration's Fire
 project, which is not touched: the test needs no Firebase, no user video, no OpenAI key and
 no production credential. The temporary project is deleted afterwards.
 
+## 10b-1. The project is kept (owner's decision, 2026-11-29, later the same day)
+
+`aquatrack-9b-test-516210` is not deleted after the test: it becomes AquaTrack's permanent
+Cloud Run GPU project, separate from the Firebase project and connected to it by IAM
+(`docs/PHASE_9C_INTEGRATION.md`). Sections 4, 11 and 12 below still describe unlinking
+billing and deleting the project as the last resort and the original clean-up; they no longer
+apply as routine steps. `phase9b.sh cleanup` removes the acceptance job, its bucket and its
+service account; removing the image repository is now a separate decision, because the
+production worker job uses the same image.
+
+## 10c. First real attempt, 2026-11-29: built, then stopped by GPU quota
+
+Run from Cloud Shell in the owner's Chrome, in the temporary project
+`aquatrack-9b-test-516210` (billing account "Firebase Payment"; budget "AquaTrack GPU Test",
+5,000 KRW a month for this project, alerts at 50, 90, 100 and 150%). Code: an archive of
+commit `d972037`, its SHA-256 checked after upload.
+
+| Step | Result |
+| --- | --- |
+| `check` | project and billing confirmed; Cloud Run API not yet on (new project). It first waited silently for an answer to gcloud's "enable the API?" question |
+| `setup` | APIs on; repository `aquatrack-test`, bucket and service account `aquatrack-acceptance` created. The bucket grant failed once ("service account does not exist", seconds after creating it) and worked when repeated |
+| `build` | **SUCCESS**, 28 minutes (11:10:13 to 11:38:11 UTC), build `ff3cd717-0040-4b6e-b3a3-3179d5822756`. The old export tool chain installed; the ONNX export ran; the image's own check passed on CPU with torch 2.14.0, onnxruntime-gpu 1.30.0, ultralytics 8.4.210, rtmlib 0.0.16, 133 points on a blank frame. Image digest `sha256:3a52dd0a4f4a2122bade8d23f650ce7f05ac0beba13e593ea26448533b9c1e43`; repository size 11,073 MB |
+| model files in the image | `yolo11m.pt` 40,684,120 bytes, SHA-256 `d5ffc1a6...5305b95`; `rtmw_x_stock.onnx` 368,740,409 bytes, SHA-256 `04fcaf04...387bb94`: both identical to the files on the development Mac, so the export is reproducible |
+| `create` | **refused, three times over several minutes**: "You do not have quota for using GPUs without zonal redundancy." The quota "Total Nvidia L4 GPU allocation without zonal redundancy, per project per region" is 0 for this project; the automatic grant of 3 that Google's page describes for a first deployment did not happen |
+| `run` | not reached. **No job exists, no GPU has run, nothing about the GPU runtime is known yet** |
+
+Corrected in the script because of this run: the IAM API is enabled with the others; gcloud
+never waits for an answer; the bucket grant is repeated for up to a minute; the mounted
+bucket is given to the worker's user (`mount-options=uid=10001;gid=10001`), because Google's
+volume-mount page says "By default, volumes are owned by root" and the worker is not root
+(found by reading the page before the first run, not by a failed run).
+
+Next: the owner requests the L4 quota for `us-central1` (IAM & Admin, Quotas, the quota
+named above, a value of 1 is enough). Then `create`, one `run`, `status`, `fetch`.
+While waiting, the image costs storage (about 10.8 GiB at about $0.10 per GiB-month). The
+owner submitted the quota request on 2026-11-29; `create` is not tried again until it is
+granted.
+
 ## 11. Emergency stop
 
     bash worker/phase9b.sh stop                       # cancel executions, delete the job

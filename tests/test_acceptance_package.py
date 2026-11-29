@@ -229,11 +229,28 @@ def test_the_image_uses_pytorchs_cuda_libraries_and_no_second_set():
     assert 'name = "nvidia-cudnn-cu13"\nversion = "9.' in lock
 
 
+def test_the_script_carries_what_the_first_real_run_showed_it_needed():
+    text = (ROOT / "worker" / "phase9b.sh").read_text()
+    assert "iam.googleapis.com" in text  # creating the service account needs this API
+    assert "CLOUDSDK_CORE_DISABLE_PROMPTS=1" in text  # a new project made gcloud wait for input
+    # a mounted bucket is root's unless given to the worker's user (uid in the Dockerfile)
+    assert "mount-options=uid=10001;gid=10001" in text and "--uid 10001" in dockerfile()
+    assert "sleep 10" in text  # the new service account is not known at once
+
+
+def test_cleaning_up_keeps_the_image_and_the_project():
+    text = (ROOT / "worker" / "phase9b.sh").read_text()
+    cleanup = text.split("  cleanup)")[1].split(";;")[0]
+    assert "repositories delete" not in cleanup  # the production job runs the same image
+    assert "projects delete" not in text and "billing projects unlink" not in text
+    assert "delete-image)" in text  # removing the image is its own, deliberate step
+
+
 def test_the_test_job_has_its_own_identity_limited_to_the_result_bucket():
     text = (ROOT / "worker" / "phase9b.sh").read_text()
     assert '--service-account "${SA}"' in text  # never the project's default identity
     assert "roles/storage.objectUser" in text and "roles/editor" not in text
-    assert text.count("add-iam-policy-binding") == 1  # one grant, on the one bucket
+    assert text.count("add-iam-policy-binding") == 1  # one grant, on the one bucket (retried)
     assert 'service-accounts delete "${SA}"' in text  # and it is removed afterwards
 
 
