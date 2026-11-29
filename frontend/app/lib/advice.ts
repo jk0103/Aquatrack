@@ -164,6 +164,9 @@ export function emptyHeadline(
   advice: Advice | null,
   measurable: boolean,
   filmingTip: string,
+  // Little was followed (tracking below "good", or fewer than three clear stroke cycles):
+  // finding no issue in that little is not the same as there being none.
+  thin = false,
 ): { title: string; lead: string; note: string } {
   if (!measurable)
     return {
@@ -171,12 +174,21 @@ export function emptyHeadline(
       lead: "This clip didn't show enough clear strokes to measure.",
       note: filmingTip,
     };
-  const title = "No clear technique issue in this clip";
+  const title = thin
+    ? "Too little clear swimming to judge technique"
+    : "No clear technique issue in this clip";
+  const nothing = thin
+    ? "Nothing stands out in the few strokes that could be followed. That is too little to say there is no issue."
+    : "Nothing measured in this clip stands out as something to fix.";
   if (advice?.source === "ai")
-    return { title, lead: advice.summary || "Nothing in this clip stands out as something to fix.", note: "" };
+    return {
+      title,
+      lead: advice.summary || (thin ? nothing : "Nothing in this clip stands out as something to fix."),
+      note: "",
+    };
   return {
     title,
-    lead: "Nothing measured in this clip stands out as something to fix.",
+    lead: nothing,
     note: advice ? `AI coaching wasn't run for this video${aiOffReason(advice.fallbackReason)}.` : "",
   };
 }

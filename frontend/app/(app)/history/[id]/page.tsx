@@ -391,6 +391,9 @@ export default function UploadPage() {
                   advice,
                   analysis.stroke.measurable,
                   feedback?.recordingTips[0] ?? "",
+                  !!analysis.coverage &&
+                    (analysis.coverage.trackingGrade !== "good" ||
+                      analysis.coverage.cycles.reliable < 3),
                 )
           }
         />

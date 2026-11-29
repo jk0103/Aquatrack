@@ -78,7 +78,9 @@ def horizontal(
     if video_path is not None:
         sampled = _pool_line_angles(pose, frames, video_path)
         if sampled is not None:
-            return sampled, "pool lines"
+            # Named for what was found, not what it is assumed to be: in open water the
+            # long straight lines are the surface or light, not a pool (seen 2026-11-30).
+            return sampled, "straight lines in the picture"
     return angles, "frame horizontal"
 
 

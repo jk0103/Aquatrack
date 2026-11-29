@@ -111,6 +111,14 @@ test("with nothing to work on the top of the result says which kind of nothing i
   assert.equal(short.title, "Not enough clear swimming to coach from");
   assert.match(short.lead, /didn't show enough clear strokes/);
   assert.equal(short.note, "Film from the side.");
+  // Little was followed (limited tracking, or one or two cycles): finding nothing there is
+  // not called "no issue". Seen on a real clip filmed head-on, 2026-11-30.
+  const thin = emptyHeadline(none, true, "", true);
+  assert.equal(thin.title, "Too little clear swimming to judge technique");
+  assert.equal(thin.lead, "A steady rhythm."); // the stored AI summary is still shown as it is
+  const thinOff = emptyHeadline(off, true, "", true);
+  assert.match(thinOff.lead, /too little to say there is no issue/);
+  assert.match(thinOff.note, /AI coaching wasn't run/);
 });
 
 test("an exploratory suggestion is marked as such; older documents count as measured", () => {

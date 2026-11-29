@@ -17,7 +17,7 @@ Code: `src/aquatrack/analysis/metrics/cycles.py` (pulls and cycles),
 | `processing.py` | Swimmer identity segments, joint states | unchanged |
 | `cycles.py` | Arm cycles from the arm's angle around the shoulder | event detection rewritten (section 3) |
 | `technique.py` | About 20 per-cycle geometric measures (elbow, catch, pull depth, reach, entry, body line, hip depth, head angle, kick, foot, breathing) | 4 measures reused; pull window fixed to the whole pull |
-| `horizon.py` | Direction of travel: hip path, pool lines, or the frame | reused |
+| `horizon.py` | Direction of travel: hip path, straight lines in the picture, or the frame | reused |
 | `stroke_rate.py`, `symmetry.py` | Wrist-height peak counting and left/right wrist travel ratio, on raw wrist tracks | not used: they count drawn-in recovery points and the hidden far arm as real |
 | `quality.py` | Tracking quality grade | cycle criterion removed (section 5) |
 
@@ -83,6 +83,12 @@ and never start or end a pull. They only keep the trunk length and the picture c
   - *reliable*: at least 60% of its underwater frames have an observed shoulder and wrist,
     duration 0.6 to 4.0 s, and 0.6 to 1.6 times the clip's median cycle.
   - *ambiguous*: `merged` (too long: a pull was not seen), `fragment` (too short), `hidden`.
+    Since 2026-11-30 a cycle is also a `fragment` when a reliable cycle of the other arm
+    spans it and no mid-pull of the other arm lies inside it: arms alternate, so its two ends
+    are probably one pull of each arm under one name (`flag_unalternated`; found on real
+    open-water footage of a swimmer in a dark wetsuit, where a 1.27 s half passed the
+    duration check beside a real 2.32 s cycle). Not applied where the other arm is not
+    followed or its own cycle there is unsure. No threshold was changed.
   - *partial*: before an arm's first mid-pull and after its last. Listed, never counted.
 - **Timing arm:** the camera-side arm when established and it has reliable cycles, else the arm
   with more reliable cycles.
@@ -133,8 +139,9 @@ differences cannot be timed; it does not say why the rhythm changed.
 Element: body alignment against the direction of travel. Joints: shoulders, hips, at least one
 ankle. Calculation: direction of the best-fit line through shoulder midpoint, hip midpoint and
 ankle (existing `technique.py`), against the travel direction from `horizon.py`. Degrees, 0 level,
-positive feet lower. Reliable additionally needs a level reference: hip path or pool lines that
-stay within 6 degrees. With the frame's own horizontal it is limited (a tilted camera shifts it).
+positive feet lower. Reliable additionally needs a level reference: hip path or straight lines in the
+picture (lane lines, the pool floor; named "pool lines" in results stored before 2026-11-30,
+also where there was no pool) that stay within 6 degrees. With the frame's own horizontal it is limited (a tilted camera shifts it).
 Limits: picture angle; depends on the level reference.
 
 ### leg_line_angle - Legs against the trunk line (geometric)

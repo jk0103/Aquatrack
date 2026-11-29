@@ -25,7 +25,7 @@ BODY = {
 BONES = [(5, 7), (7, 9), (6, 8), (8, 10), (5, 6), (11, 12), (5, 11), (6, 12),
          (11, 13), (13, 15), (12, 14), (14, 16)]  # fmt: skip
 LEFT, RIGHT, MID = (60, 200, 255), (255, 170, 60), (255, 255, 255)  # BGR: left amber, right blue
-STATES = {0: "placed", 1: "filled", 2: "rejected", 3: "missing"}
+STATES = {0: "missing", 1: "observed", 2: "interpolated", 3: "rejected"}  # contracts.JointState
 
 
 def plain(value):
@@ -98,7 +98,7 @@ def main(run_dir: str, video_file: str) -> None:
     frames, t = raw["frame_indices"], raw["timestamps_s"]
     n = len(frames)
     has_box = np.isfinite(boxes).all(axis=1)
-    report["frames"] = {
+    report["detection"] = {
         "analysed": n,
         "fps": meta.get("fps"),
         "size": [meta.get("width"), meta.get("height")],
@@ -123,7 +123,7 @@ def main(run_dir: str, video_file: str) -> None:
     }
     box_w = np.where(has_box, boxes[:, 2] - boxes[:, 0], np.nan)
     box_h = np.where(has_box, boxes[:, 3] - boxes[:, 1], np.nan)
-    report["frames"]["median_box_px"] = [
+    report["detection"]["median_box_px"] = [
         round(float(np.nanmedian(box_w))), round(float(np.nanmedian(box_h)))
     ]  # fmt: skip
 
@@ -240,7 +240,7 @@ def main(run_dir: str, video_file: str) -> None:
     capture.release()
     _ = lookup
     (run / "review.json").write_text(json.dumps(report, indent=1, default=str))
-    brief = {k: report[k] for k in ("frames", "stroke", "coverage", "quality")}
+    brief = {k: report[k] for k in ("detection", "stroke", "coverage", "quality")}
     print(json.dumps(brief, indent=1, default=str)[:3500])
     for m in report["metrics"]:
         print(m["key"], m["value"], m["unit"], m["status"], "|", m.get("basis") or m.get("reason"))

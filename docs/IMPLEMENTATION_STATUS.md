@@ -173,6 +173,17 @@ deployed site with a newly registered account), and every page except the approv
 page was redesigned on one shared system with no example content left
 (`docs/PHASE_9I_UI_ACCESS.md`). Deployed; browser tests updated and passing locally.
 
+9K + 9L (2026-11-30): Home is a dashboard and Progress is balanced (deployed, `2823bbc`).
+Three real analyses online on clips of three other people (open water in a wetsuit, a
+head-on pool clip, a short slow-motion pool clip): all three finished; none was the
+supported setting, so **accuracy for other swimmers in the supported setting is still not
+validated**. Found: left/right arm swaps on a dark wetsuit made one stroke rate about 28 %
+too high (labelled limited). Fixed in code with tests, **not in the deployed worker**: a
+half cycle is no longer trusted when the other arm did not pull inside it; the level source
+is named for what it is; the page no longer says "no clear technique issue" on thin
+evidence (this one is deployed). Open defects and the full record:
+`docs/PHASE_9L_VALIDATION.md`.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

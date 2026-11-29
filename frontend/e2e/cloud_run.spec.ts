@@ -22,11 +22,13 @@ const NAME = process.env.CLOUD_NAME ?? "run";
 const EMAIL = process.env.CLOUD_EMAIL ?? "";
 const PASSWORD = process.env.CLOUD_PASSWORD ?? "";
 const SIGNUP = process.env.CLOUD_SIGNUP === "1";
+// Set to read back a video that was already analysed: nothing is uploaded or started.
+const EXISTING = process.env.CLOUD_VIDEO_ID ?? "";
 const OUT = path.join(REPO, "docs/private/validation", NAME);
 const PROJECT = "aquaproject-ac6ab";
 const BUCKET = "aquaproject-ac6ab.firebasestorage.app";
 
-test.skip(!BASE || !FILE || !EMAIL, "no cloud run asked for");
+test.skip(!BASE || !(FILE || EXISTING) || !EMAIL, "no cloud run asked for");
 test.describe.configure({ retries: 0 });
 test.setTimeout(30 * 60_000);
 
@@ -80,19 +82,25 @@ test("one real cloud analysis, recorded", async ({ page }) => {
     await page.waitForURL(`${BASE}/`, { timeout: 30_000 });
   }
 
-  await page.goto(`${BASE}/analyze`);
-  await page.locator('input[type="file"]').setInputFiles(FILE);
-  await page.locator("#stroke").selectOption("Freestyle");
-  note(`file chosen: ${path.basename(FILE)}`);
-  await page.getByRole("button", { name: /Upload|Analyze/ }).last().click();
-  note("upload started");
-  const open = page.getByRole("link", { name: /See the analysis|Open your video/ }).first();
-  await expect(open).toBeVisible({ timeout: 5 * 60_000 });
-  note("upload finished, analysis requested");
-  await open.click();
-  await page.waitForURL(/\/history\/.+/);
-  const videoId = page.url().split("/history/")[1].split(/[?#]/)[0];
-  note(`video ${videoId}`);
+  let videoId = EXISTING;
+  if (EXISTING) {
+    await page.goto(`${BASE}/history/${EXISTING}`);
+    note(`reading back video ${EXISTING}; nothing uploaded`);
+  } else {
+    await page.goto(`${BASE}/analyze`);
+    await page.locator('input[type="file"]').setInputFiles(FILE);
+    await page.locator("#stroke").selectOption("Freestyle");
+    note(`file chosen: ${path.basename(FILE)}`);
+    await page.getByRole("button", { name: /Upload|Analyze/ }).last().click();
+    note("upload started");
+    const open = page.getByRole("link", { name: /See the analysis|Open your video/ }).first();
+    await expect(open).toBeVisible({ timeout: 5 * 60_000 });
+    note("upload finished, analysis requested");
+    await open.click();
+    await page.waitForURL(/\/history\/.+/);
+    videoId = page.url().split("/history/")[1].split(/[?#]/)[0];
+    note(`video ${videoId}`);
+  }
 
   // What the open page shows, as it changes, with no reload.
   await page.evaluate(() => {
@@ -171,9 +179,25 @@ test("one real cloud analysis, recorded", async ({ page }) => {
         const r = await fetch(`${base}/${p}`, { headers: { Authorization: `Bearer ${token}` } });
         return r.ok ? r.json() : { _status: r.status };
       };
-      const out: Record<string, unknown> = { video: await get(`videos/${videoId}`) };
-      for (const sub of ["analyses", "interpretations", "feedback", "advice", "frames"])
-        out[sub] = await get(`videos/${videoId}/${sub}?pageSize=20`);
+      // The rules let an owner read a document by its id, not list a subcollection: the
+      // ids come from the video document.
+      const video = await get(`videos/${videoId}`);
+      const id = (k: string) => video?.fields?.[k]?.stringValue as string | undefined;
+      const out: Record<string, unknown> = { video };
+      const wanted: [string, string | undefined][] = [
+        ["analyses", id("latestAnalysisId")],
+        ["interpretations", id("latestInterpretationId")],
+        ["feedback", id("latestFeedbackId")],
+        ["advice", id("latestAdviceId")],
+        ["frames", id("latestAdviceId") && `advice-${id("latestAdviceId")}`],
+        ["frames", id("latestFeedbackId")],
+      ];
+      for (const [sub, docId] of wanted) {
+        if (!docId) continue;
+        const doc = await get(`videos/${videoId}/${sub}/${docId}`);
+        const list = ((out[sub] as { documents: unknown[] }) ??= { documents: [] });
+        if (!doc._status) list.documents.push(doc);
+      }
       return out;
     },
     { token, videoId, PROJECT },
@@ -186,23 +210,14 @@ test("one real cloud analysis, recorded", async ({ page }) => {
     ...new Set(text.match(new RegExp(`analysis/${uid}/${videoId}/[^"]+?\\.npz`, "g")) ?? []),
   ];
   for (const file of poseFiles) {
-    const b64 = await page.evaluate(
-      async ({ token, file, BUCKET }) => {
-        const r = await fetch(
-          `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(file)}?alt=media`,
-          { headers: { Authorization: `Firebase ${token}` } },
-        );
-        if (!r.ok) return `status ${r.status}`;
-        const bytes = new Uint8Array(await r.arrayBuffer());
-        let s = "";
-        for (let i = 0; i < bytes.length; i += 0x8000)
-          s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return btoa(s);
-      },
-      { token, file, BUCKET },
+    // Asked for from here rather than from the page: the bucket allows no cross-origin
+    // download by script. Same token, same owner-only rule.
+    const res = await page.request.get(
+      `https://firebasestorage.googleapis.com/v0/b/${BUCKET}/o/${encodeURIComponent(file)}?alt=media`,
+      { headers: { Authorization: `Firebase ${token}` } },
     );
-    if (b64.startsWith("status")) note(`pose file not read: ${path.basename(file)} ${b64}`);
-    else writeFileSync(path.join(OUT, path.basename(file)), Buffer.from(b64, "base64"));
+    if (!res.ok()) note(`pose file not read: ${path.basename(file)} status ${res.status()}`);
+    else writeFileSync(path.join(OUT, path.basename(file)), await res.body());
   }
 
   // Pictures of the result page as it stands.
@@ -243,5 +258,5 @@ test("one real cloud analysis, recorded", async ({ page }) => {
       1,
     ),
   );
-  expect(navigations, "the result page was never reloaded").toBe(1);
+  if (!EXISTING) expect(navigations, "the result page was never reloaded").toBe(1);
 });

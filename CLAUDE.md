@@ -133,8 +133,10 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   the `aquatrack-worker-cpu` job, one OpenAI advice call; restricted to two test accounts;
   `docs/PHASE_9E_DEPLOYMENT.md`, section 7), and a second, new file with the rebuilt worker
   (`docs/PHASE_9G_VALIDATION.md`; same swimmer). Running it for invited students:
-  `docs/STUDENT_TESTING.md`. Not yet run: any GPU (9B), a cancelled
-  execution's recovery online, and a new side-view clip of a different swimmer. Say which of
+  `docs/STUDENT_TESTING.md`. On 2026-11-30 three clips of other people went through it
+  (`docs/PHASE_9L_VALIDATION.md`): none in the supported setting, one wrong stroke rate
+  found; its fix (`cycles.flag_unalternated`) is not in the deployed worker image. Not yet run: any GPU (9B), a cancelled
+  execution's recovery online, and a pool side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
   invited accounts, analysing only the approved public video from saved pose data.

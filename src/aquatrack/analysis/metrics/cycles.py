@@ -432,6 +432,35 @@ def flag_odd_durations(cycles: list[StrokeCycle]) -> None:
             c.kind = "merged" if ratio > 1 else "fragment"
 
 
+def flag_unalternated(cycles: list[StrokeCycle]) -> None:
+    """Mark a cycle unsure when the other arm was not seen pulling inside it.
+
+    In front crawl the arms alternate: between two mid-pulls of one arm lies one mid-pull of
+    the other. When the other arm's mid-pulls are seen on both sides of a cycle (so that arm
+    is being followed there) and none lies inside it, the two ends are probably one pull of
+    each arm given the same name: half a cycle. Seen on real footage of a swimmer in a dark
+    wetsuit (2026-11-30), where the model swapped the arms from pull to pull and one such
+    half passed the duration check as a "1.27 s cycle" beside a real 2.32 s one. Nothing is
+    flagged where the other arm is not followed around the cycle (hidden behind the body, the
+    usual case from the side), or where its own cycle there is already unsure (a pull of the
+    other arm may simply have been missed).
+    """
+    for c in cycles:
+        if not c.trusted:
+            continue
+        others = [o for o in cycles if o.arm != c.arm]
+        # A trusted cycle of the other arm that spans this one: that arm was followed from
+        # before to after, and its own length gave no sign of a pull missed in between.
+        spanned = any(o.trusted and o.start < c.start and o.end > c.end for o in others)
+        inside = any(c.start < f < c.end for o in others for f in (o.start, o.end))
+        if spanned and not inside:
+            c.trusted = False
+            c.reason = (
+                "the other arm was not seen pulling between these two, so this may be half a cycle"
+            )
+            c.kind = "fragment"
+
+
 def _partial_cycles(pose: CleanPose, pulls: dict[str, list[Pull]]) -> list[PartialCycle]:
     """The stretch before an arm's first mid-pull and after its last: part of a cycle that
     started before the clip or ends after it. Never counted."""
@@ -458,6 +487,7 @@ def analyze_strokes(pose: CleanPose) -> StrokeAnalysis:
     for arm in ARMS:
         cycles += find_cycles(pose, arm, pulls[arm])
     flag_odd_durations(cycles)
+    flag_unalternated(cycles)
     for arm in ARMS:
         durations = [c.duration_s for c in cycles if c.arm == arm and c.trusted]
         rates[arm] = 60.0 / float(np.median(durations)) if durations else float("nan")

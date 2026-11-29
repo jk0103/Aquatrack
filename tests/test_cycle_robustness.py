@@ -11,7 +11,12 @@ import numpy as np
 import pytest
 from synthetic import FPS, swimmer_xy, times, to_sequence
 
-from aquatrack.analysis.metrics.cycles import MAX_UNSEEN_SHARE, analyze_strokes
+from aquatrack.analysis.metrics.cycles import (
+    MAX_UNSEEN_SHARE,
+    StrokeCycle,
+    analyze_strokes,
+    flag_unalternated,
+)
 from aquatrack.analysis.pose.cleanup import L_ELBOW, L_WRIST, R_ELBOW, R_WRIST, clean
 
 PERIOD = 1.2
@@ -106,3 +111,39 @@ def test_a_cycles_boundaries_and_its_duration_come_from_the_same_event():
         assert found.cycles
         for c in found.cycles:
             assert (c.end - c.start) / FPS == pytest.approx(c.duration_s, abs=1.0 / FPS)
+
+
+def _cycle(arm, start, end, trusted=True):
+    return StrokeCycle(arm, start, end, None, (end - start) / 25, trusted)
+
+
+def test_a_cycle_with_no_pull_of_the_other_arm_inside_a_followed_stretch_is_half_a_cycle():
+    # The shape found on real open-water footage (2026-11-30): the arms were swapped from
+    # pull to pull, so "left" 319-350 is really one pull of each arm, inside one trusted
+    # cycle of the "right" arm.
+    cycles = [_cycle("left", 182, 239), _cycle("left", 319, 350), _cycle("right", 291, 375)]
+    cycles.append(_cycle("right", 210, 291))
+    flag_unalternated(cycles)
+    by = {(c.arm, c.start): c for c in cycles}
+    assert by["left", 182].trusted  # the other arm pulls at 210 inside it
+    assert not by["left", 319].trusted and by["left", 319].kind == "fragment"
+    assert "half a cycle" in by["left", 319].reason
+    assert by["right", 291].trusted and by["right", 210].trusted
+
+
+def test_alternation_is_not_judged_where_the_other_arm_is_hidden_or_unsure():
+    # From the side the far arm is usually not followed at all: nothing to compare with.
+    alone = [_cycle("right", 0, 30), _cycle("right", 30, 60)]
+    flag_unalternated(alone)
+    assert all(c.trusted for c in alone)
+    # The other arm's cycle around it is itself unsure (a pull of that arm was probably
+    # missed): the cycle stays. Seen on the sprint reference clip.
+    cycles = [_cycle("right", 173, 201), _cycle("left", 161, 213, trusted=False)]
+    flag_unalternated(cycles)
+    assert cycles[0].trusted
+
+
+def test_a_clean_alternating_swimmer_keeps_every_cycle():
+    t = times(300)
+    result = strokes(swimmer_xy(t, PERIOD))
+    assert result.cycles and all(c.trusted for c in result.cycles)
