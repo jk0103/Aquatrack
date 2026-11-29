@@ -322,7 +322,7 @@ def test_one_swimmer_cannot_fill_the_queue(store, swim_video):
     "limit,value,code",
     [
         ("MAX_VIDEO_SECONDS", 5.0, "video_too_long"),
-        ("MAX_VIDEO_FRAMES", 100, "video_too_long"),
+        ("MAX_VIDEO_FRAMES", 100, "video_too_many_frames"),
         ("MIN_VIDEO_SECONDS", 60.0, "video_too_short"),
         ("MAX_VIDEO_SIDE_PX", 100, "video_resolution"),
         ("MAX_VIDEO_BYTES", 1000, "video_too_large"),
@@ -338,6 +338,100 @@ def test_limits_are_checked_on_the_file_itself_not_on_what_the_upload_claims(
     assert (status(store), job(store)["errorCode"]) == ("failed", code)
     assert job(store)["retryable"] is False and fake.calls == 0  # refused before any inference
     assert "/" not in job(store)["errorMessage"]
+
+
+def test_a_video_the_browser_measured_as_too_long_is_refused_before_any_worker_starts(store, fake):
+    store.videos["vid1"]["durationSeconds"] = jobs.MAX_VIDEO_SECONDS + 0.5
+    with pytest.raises(JobRequestError) as e:
+        request_analysis(store, "vid1", UID)
+    assert e.value.status_code == 422
+    assert "up to 180 seconds" in e.value.detail and "Nothing was cut off" in e.value.detail
+    assert status(store) == "uploaded" and claim_next(store, "w") is None  # never queued
+    # at the limit, missing, or nonsense: queued, and the file itself decides in the worker
+    for claimed in (jobs.MAX_VIDEO_SECONDS, None, "abc", -5):
+        store.videos["vid1"]["durationSeconds"] = claimed
+        store.videos["vid1"]["status"] = "uploaded"
+        store.videos["vid1"].pop("job", None)
+        assert request_analysis(store, "vid1", UID).started
+
+
+def test_too_long_and_too_many_frames_are_told_apart_in_words(store, fake, monkeypatch):
+    request_analysis(store, "vid1", UID)
+    monkeypatch.setattr(jobs, "MAX_VIDEO_FRAMES", 100)
+    run_job(store, fake, "vid1")
+    said = job(store)["errorMessage"]
+    assert "too many frames" in said and "the limit is 100" in said and "lower frame rate" in said
+    assert fake.calls == 0 and "seconds" not in said
+
+
+def test_a_job_longer_than_an_hour_keeps_its_lease_and_nobody_else_takes_it(store, monkeypatch):
+    """Seventy minutes of heartbeats on a fake clock, at the worker's own rhythm (a third
+    of the lease). The lease never lapses, so no second worker can claim the job and the
+    dispatcher sees no job in need of one. FAKE store and clock: no inference at all."""
+    from aquatrack.api import dispatch
+
+    monkeypatch.setattr(jobs, "JOB_TIMEOUT_S", 80 * 60)
+    request_analysis(store, "vid1", UID, now=T0)
+    assert claim(store, "vid1", "cpu-worker", now=T0) is not None
+
+    class Launcher:
+        name, starts = "fake", 0
+
+        def start(self):
+            Launcher.starts += 1
+            return "x"
+
+        def running(self):
+            return None  # the platform cannot say: only the lease protects the job
+
+    step = jobs.LEASE_S / 3
+    now, beats = T0, 0
+    while now < T0 + timedelta(minutes=70):
+        now += timedelta(seconds=step)
+        heartbeat(store, "vid1", "cpu-worker", "pose", now=now)
+        beats += 1
+        if beats % 30 == 0:  # every twenty minutes: a rival worker and a sweep
+            assert claim(store, "vid1", "rival", now=now) is None
+            sweep = dispatch.Dispatcher(store, Launcher(), clock=lambda at=now: at)
+            assert sweep.request("sweep").action == "idle"
+    assert beats > 100 and Launcher.starts == 0
+    assert job(store)["leaseOwner"] == "cpu-worker" and status(store) == "analyzing"
+    # past the limit the same heartbeat stops the run instead of renewing it
+    with pytest.raises(jobs.TimedOut):
+        heartbeat(store, "vid1", "cpu-worker", now=T0 + timedelta(minutes=81))
+
+
+def test_a_healthy_long_job_survives_missed_heartbeats_within_the_lease(store, monkeypatch):
+    """Two renewals in a row fail (Firestore briefly unreachable); the third arrives inside
+    the 120 s lease, so the job is never open to another worker."""
+    request_analysis(store, "vid1", UID, now=T0)
+    claim(store, "vid1", "w", now=T0)
+    step = jobs.LEASE_S / 3
+    late = T0 + timedelta(seconds=3 * step - 1)  # renewals 1 and 2 never happened
+    assert claim(store, "vid1", "rival", now=late) is None
+    heartbeat(store, "vid1", "w", now=late)
+    assert claim(store, "vid1", "rival", now=late + timedelta(seconds=jobs.LEASE_S - 1)) is None
+
+
+def test_a_worker_with_a_time_budget_does_not_start_a_job_it_could_not_finish(
+    store, fake, swim_video, monkeypatch
+):
+    """The platform ends the process at its task timeout. With a budget the worker takes a
+    job only while a whole one still fits; the rest stays queued for the next worker."""
+    add_video(store, swim_video, "vid2")
+    request_analysis(store, "vid1", UID)
+    request_analysis(store, "vid2", UID)
+    monkeypatch.setattr(jobs, "JOB_TIMEOUT_S", 100)
+    monkeypatch.setattr(jobs, "AFTER_JOB_S", 10.0)
+    clock = [0.0]
+    monkeypatch.setattr(jobs.time, "monotonic", lambda: clock[0])
+    fake.hook = lambda n: clock.__setitem__(0, clock[0] + 60)  # each job "takes" a minute
+    handled = Worker(store, fake, "w").run_forever(0.01, drain=True, budget_s=150)
+    assert handled == 1 and fake.calls == 1  # 60 + 100 + 10 > 150: the second is not started
+    assert status(store) == "ready" and status(store, "vid2") == "queued"
+    clock[0] = 0.0
+    assert Worker(store, fake, "w2").run_forever(0.01, drain=True, budget_s=150) == 1
+    assert status(store, "vid2") == "ready"
 
 
 def test_a_file_that_is_not_a_video_is_refused_whatever_its_content_type_says(store, fake):

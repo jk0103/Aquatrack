@@ -58,6 +58,15 @@ RUN python scripts/export_rtmw_onnx.py --self-check \
 
 # ---- stage 2: the worker
 FROM python:3.11-slim AS worker
+# What the image is built for, which is also its default execution target
+# (AQUATRACK_POSE_DEVICE):
+# cuda (default): PyTorch with its CUDA 13 libraries and onnxruntime-gpu, for a GPU job. It
+#   also runs on a CPU job that sets AQUATRACK_POSE_DEVICE=cpu (docs/PHASE_9D_CPU.md), but
+#   it is about 11 GB, most of it CUDA.
+# cpu: the same locked application with PyTorch's CPU build and the locked CPU ONNX Runtime:
+#   no CUDA library at all, a much smaller image and a faster start. It cannot use a GPU.
+#   NOT VERIFIED until it is built: that PyTorch's CPU wheel of this version installs here.
+ARG RUNTIME=cuda
 ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 zlib1g ca-certificates \
     && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir uv
@@ -70,9 +79,17 @@ COPY scripts ./scripts
 # of ONNX Runtime in place of the CPU one (the two cannot be installed together).
 # The `llm` extra is the OpenAI SDK: the hybrid advice call is made by the worker, after the
 # job is finished. No key is in the image; it arrives as a secret in the job's environment.
+RUN test "$RUNTIME" = "cuda" || test "$RUNTIME" = "cpu" || (echo "RUNTIME must be cuda or cpu" && false)
 RUN uv sync --locked --no-dev --extra pose --extra llm \
-    && uv pip uninstall onnxruntime \
-    && uv pip install "onnxruntime-gpu>=1.30,<1.31"
+    && if [ "$RUNTIME" = "cuda" ]; then \
+         uv pip uninstall onnxruntime \
+         && uv pip install "onnxruntime-gpu>=1.30,<1.31"; \
+       else \
+         uv pip install --reinstall-package torch --reinstall-package torchvision \
+           "torch==2.14.0" "torchvision==0.29.0" --index-url https://download.pytorch.org/whl/cpu \
+         && (uv pip list --format freeze | cut -d= -f1 \
+             | grep -E '^(nvidia-|cuda-|triton$)' | xargs -r uv pip uninstall); \
+       fi
 COPY --from=export /models /models
 # Run as an unprivileged user; the image holds no credentials of any kind.
 RUN useradd --create-home --uid 10001 worker && chown -R worker /app
@@ -81,16 +98,16 @@ ENV PATH="/app/.venv/bin:$PATH" \
     AQUATRACK_MODELS_DIR=/models \
     AQUATRACK_MODELS_STRICT=1 \
     AQUATRACK_POSE_SOURCE=local \
-    AQUATRACK_POSE_DEVICE=cuda \
-    AQUATRACK_WORKER=external
+    AQUATRACK_WORKER=external \
+    AQUATRACK_POSE_DEVICE=$RUNTIME
 # Fails the build if the files, manifest or pose model contract are wrong. The GPU itself
 # can only be checked where there is one: the same check runs again when the worker starts.
 RUN AQUATRACK_POSE_DEVICE=cpu AQUATRACK_ENV=test python -m aquatrack.worker --check
-# AQUATRACK_POSE_DEVICE above is the image's default execution target (a GPU job). The same
-# image is the CPU worker: a CPU job sets AQUATRACK_POSE_DEVICE=cpu in its own environment
-# (worker/phase9b.sh and phase9c.sh with TARGET=cpu). PyTorch's CUDA build and
-# onnxruntime-gpu both run on the CPU, which the build's own check on the line above shows
-# for this image; nothing switches by itself in either direction.
+# AQUATRACK_POSE_DEVICE above is the image's default execution target: what it was built
+# for. A cuda image is also a CPU worker when a CPU job sets AQUATRACK_POSE_DEVICE=cpu in
+# its own environment (PyTorch's CUDA build and onnxruntime-gpu both run on the CPU, which
+# the check on the line above shows for the image being built). A cpu image asked for cuda
+# stops at its own check. Nothing switches by itself in either direction.
 # Work through whatever is queued, then exit, so nothing idles on a billed GPU. The queue
 # must have stayed empty for 20 s first: a video queued as the last one finished is taken by
 # this worker instead of paying for another start (docs/GPU_DISPATCH.md).

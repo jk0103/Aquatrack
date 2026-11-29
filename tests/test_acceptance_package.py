@@ -310,6 +310,27 @@ def test_the_step_script_has_a_cpu_target_that_is_named_and_as_bounded_as_the_gp
     assert wrong.returncode == 2 and "TARGET must be gpu or cpu" in wrong.stdout
 
 
+def test_the_image_can_be_built_for_the_cpu_only_and_says_what_it_was_built_for():
+    text = dockerfile()
+    assert "ARG RUNTIME=cuda" in text and "AQUATRACK_POSE_DEVICE=$RUNTIME" in text
+    assert 'test "$RUNTIME" = "cuda" || test "$RUNTIME" = "cpu"' in text
+    # the CPU build: PyTorch's CPU wheel of the locked version, and no CUDA package left
+    assert (
+        '"torch==2.14.0" "torchvision==0.29.0" --index-url https://download.pytorch.org/whl/cpu'
+        in text
+    )
+    assert "grep -E '^(nvidia-|cuda-|triton$)'" in text
+    # either build must pass the same model check before it is an image at all
+    assert (
+        "RUN AQUATRACK_POSE_DEVICE=cpu AQUATRACK_ENV=test python -m aquatrack.worker --check"
+        in text
+    )
+    build = (ROOT / "worker" / "cloudbuild.yaml").read_text()
+    assert "--build-arg=RUNTIME=${_RUNTIME}" in build and "_RUNTIME: cuda" in build
+    script = (ROOT / "worker" / "phase9b.sh").read_text()
+    assert "_RUNTIME=${RUNTIME}" in script and 'IMAGE_TAG="${IMAGE_TAG:-9b}"' in script
+
+
 def test_cleaning_up_keeps_the_image_and_the_project():
     text = (ROOT / "worker" / "phase9b.sh").read_text()
     cleanup = text.split("  cleanup)")[1].split(";;")[0]
@@ -560,7 +581,8 @@ def test_the_dockerfile_refuses_to_build_without_acceptance_and_holds_no_secrets
     for setting in (
         "AQUATRACK_MODELS_STRICT=1",
         "AQUATRACK_POSE_SOURCE=local",
-        "AQUATRACK_POSE_DEVICE=cuda",
+        "AQUATRACK_POSE_DEVICE=$RUNTIME",  # what the image was built for; cuda by default
+        "ARG RUNTIME=cuda",
         "AQUATRACK_MODELS_DIR=/models",
     ):
         assert setting in text

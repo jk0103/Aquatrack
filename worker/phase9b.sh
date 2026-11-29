@@ -19,7 +19,11 @@ set -euo pipefail
 : "${PROJECT_ID:?set PROJECT_ID to the dedicated test project}"
 REGION="us-central1"                      # the only region this script will use
 REPO="aquatrack-test"
-IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/worker:9b"
+# The image to build or run, by tag: 9b is the first one (built for cuda, also runs on a
+# CPU job). `RUNTIME=cpu IMAGE_TAG=cpu bash worker/phase9b.sh build` builds the CPU-only one.
+IMAGE_TAG="${IMAGE_TAG:-9b}"
+RUNTIME="${RUNTIME:-cuda}"
+IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/worker:${IMAGE_TAG}"
 # Which test: the same image, video and script on a GPU job or on a CPU job. Always named,
 # never switched by itself: TARGET=gpu (default; needs L4 quota) or TARGET=cpu.
 TARGET="${TARGET:-gpu}"
@@ -68,7 +72,7 @@ case "${1:-}" in
   build)   # one Cloud Build, at most 45 minutes; uploads only the .gcloudignore allowlist
     [ "${ACCEPT_MODEL_TERMS:-no}" = "yes" ] || { echo "ACCEPT_MODEL_TERMS is not yes"; exit 2; }
     g builds submit --config worker/cloudbuild.yaml \
-      --substitutions="_IMAGE=${IMAGE},_ACCEPT=yes" .
+      --substitutions="_IMAGE=${IMAGE},_ACCEPT=yes,_RUNTIME=${RUNTIME}" .
     ;;
   create)  # the job: 4 vCPU, 16 GiB, 1 task, no retries; with 1 L4 and 15 minutes for
            # TARGET=gpu, with no GPU and 30 minutes for TARGET=cpu. A mounted

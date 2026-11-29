@@ -132,6 +132,14 @@ reference** (`docs/PHASE_9D_CPU.md`, section 5). Verified with real data on that
 only. The production worker job, the Firebase connection and the API are still not created
 or deployed.
 
+9E (same day): prepared, not deployed. The production Firebase project `aquaproject-ac6ab`
+was found empty (no app, no Authentication, no Firestore database, no Storage bucket).
+Implemented and tested locally: videos over 180 s refused before a worker starts, a frame
+limit with its own message, a 90-minute CPU task with an 80-minute job limit and a task
+budget, long-job lease handling (fake clock), a CPU-only image variant (not built) and the
+Vercel entry point, configuration and upload allowlist (not deployed). **The full online
+workflow has not been demonstrated** (`docs/PHASE_9E_DEPLOYMENT.md`).
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

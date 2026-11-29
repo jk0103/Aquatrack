@@ -1,0 +1,7 @@
+# The web app's Vercel project (Root Directory: frontend). Test output and local settings
+# are never uploaded.
+e2e-results
+playwright-report
+test-results
+.env*
+!.env.local.example

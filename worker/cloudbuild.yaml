@@ -13,6 +13,7 @@ steps:
       - build
       - --file=worker/Dockerfile
       - --build-arg=ACCEPT_MODEL_TERMS=${_ACCEPT}
+      - --build-arg=RUNTIME=${_RUNTIME}
       - --tag=${_IMAGE}
       - .
 images:
@@ -23,4 +24,5 @@ options:
   logging: CLOUD_LOGGING_ONLY
 substitutions:
   _ACCEPT: "no"
+  _RUNTIME: cuda # or cpu: a much smaller image that cannot use a GPU (worker/Dockerfile)
   _IMAGE: us-central1-docker.pkg.dev/PROJECT_ID/aquatrack-test/worker:9b

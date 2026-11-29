@@ -1,0 +1,14 @@
+# What a Vercel deployment of the API may upload: an ALLOWLIST. A deployment from the
+# command line uploads the folder as it is, and Vercel does not say that .gitignore is
+# honoured, so without this the model weights, test videos, pose data, private documents
+# and local .env files in this folder would be sent. The web app is a separate Vercel
+# project whose root is frontend/.
+/*
+!/app.py
+!/pyproject.toml
+!/uv.lock
+!/README.md
+!/vercel.json
+!/src
+**/__pycache__
+**/*.pyc

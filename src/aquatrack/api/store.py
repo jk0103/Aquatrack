@@ -48,6 +48,9 @@ class VideoRecord:
     status: str
     content_type: str = ""
     size_bytes: int = 0
+    # What the browser measured when it uploaded. A claim, like the size: used to refuse an
+    # obviously too long video at once; the worker measures the file itself.
+    duration_seconds: float = 0.0
     job: dict[str, Any] = field(default_factory=dict)
     session: SessionInfo = field(default_factory=SessionInfo)
     latest_analysis_id: str = ""
@@ -180,6 +183,13 @@ TRAINING_COLLECTIONS = (
 )
 
 
+def _seconds(value: Any) -> float:
+    try:
+        return max(float(value or 0), 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def _record(video_id: str, data: dict[str, Any]) -> VideoRecord:
     return VideoRecord(
         id=video_id,
@@ -188,6 +198,7 @@ def _record(video_id: str, data: dict[str, Any]) -> VideoRecord:
         status=str(data.get("status", "uploaded")),
         content_type=str(data.get("contentType", "")),
         size_bytes=int(data.get("sizeBytes", 0) or 0),
+        duration_seconds=_seconds(data.get("durationSeconds")),
         job=dict(data.get("job") or {}),
         latest_analysis_id=str(data.get("latestAnalysisId") or ""),
         latest_interpretation_id=str(data.get("latestInterpretationId") or ""),

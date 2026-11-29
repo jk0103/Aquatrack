@@ -37,10 +37,21 @@ REGION="us-central1"                    # where the L4 quota was requested
 TARGET="${TARGET:-cpu}"
 GPU_FLAGS="--gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy"
 case "${TARGET}" in
-  cpu) JOB="aquatrack-worker-cpu"; DEVICE="cpu";  RESOURCES="";             TASK_TIMEOUT="60m" ;;
+  cpu) JOB="aquatrack-worker-cpu"; DEVICE="cpu";  RESOURCES="";             TASK_TIMEOUT="90m" ;;
   gpu) JOB="aquatrack-worker-gpu"; DEVICE="cuda"; RESOURCES="${GPU_FLAGS}"; TASK_TIMEOUT="45m" ;;
   *) echo "TARGET must be cpu or gpu"; exit 2 ;;
 esac
+# One job inside one task (owner's decision for the first deployment, 2026-11-29: videos of
+# up to 180 s, a 90-minute task on CPUs). The platform ends the task at TASK_TIMEOUT; the
+# worker ends a job at JOB_LIMIT_S with a readable error and claims no job that could not
+# finish inside the task (TASK_BUDGET_S). Every frame is analysed, so the number of frames
+# is limited too: 5400 is 180 s at 30 frames per second, about 63 minutes at the one speed
+# measured on Cloud Run CPUs (1.44 frames per second; docs/PHASE_9D_CPU.md).
+JOB_LIMIT_S=4800
+TASK_BUDGET_S=5400
+MAX_VIDEO_SECONDS=180
+MAX_VIDEO_FRAMES=5400
+[ "${TARGET}" = "gpu" ] && { JOB_LIMIT_S=2400; TASK_BUDGET_S=2700; MAX_VIDEO_FRAMES=9000; }
 SECRET="openai-api-key"
 SWEEP="aquatrack-sweep"
 POOL="vercel"                           # the names Vercel's Google Cloud guide uses
@@ -106,7 +117,7 @@ case "${1:-}" in
       ${RESOURCES} \
       --cpu 4 --memory 16Gi \
       --tasks 1 --parallelism 1 --max-retries 0 --task-timeout "${TASK_TIMEOUT}" \
-      --set-env-vars "AQUATRACK_POSE_DEVICE=${DEVICE},AQUATRACK_ENV=${APP_ENV},AQUATRACK_ALLOW_PRODUCTION_FIREBASE=1,FIREBASE_PROJECT_ID=${FIREBASE_PROJECT},FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET},AQUATRACK_ADVICE_PROVIDER=openai" \
+      --set-env-vars "AQUATRACK_JOB_TIMEOUT_S=${JOB_LIMIT_S},AQUATRACK_TASK_BUDGET_S=${TASK_BUDGET_S},AQUATRACK_MAX_VIDEO_SECONDS=${MAX_VIDEO_SECONDS},AQUATRACK_MAX_VIDEO_FRAMES=${MAX_VIDEO_FRAMES},AQUATRACK_POSE_DEVICE=${DEVICE},AQUATRACK_ENV=${APP_ENV},AQUATRACK_ALLOW_PRODUCTION_FIREBASE=1,FIREBASE_PROJECT_ID=${FIREBASE_PROJECT},FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET},AQUATRACK_ADVICE_PROVIDER=openai" \
       --set-secrets "OPENAI_API_KEY=${SECRET}:latest"
     ;;
 
@@ -156,6 +167,7 @@ AQUATRACK_WORKER_REGION=${REGION}
 AQUATRACK_WORKER_JOB=${JOB}
 AQUATRACK_DISPATCH_OIDC_AUDIENCE=${API_URL%/}
 AQUATRACK_DISPATCH_OIDC_EMAIL=${SCHEDULER_SA}
+AQUATRACK_MAX_VIDEO_SECONDS=${MAX_VIDEO_SECONDS}
 AQUATRACK_GCP_AUTH=vercel_oidc
 GCP_PROJECT_NUMBER=$(project_number)
 GCP_WORKLOAD_IDENTITY_POOL_ID=${POOL}

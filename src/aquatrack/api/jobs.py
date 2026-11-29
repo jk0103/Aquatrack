@@ -65,6 +65,8 @@ MAX_VIDEO_BYTES = 500 * 1024 * 1024  # same limit as storage.rules
 LEASE_S = int(os.environ.get("AQUATRACK_JOB_LEASE_S", "120"))
 # The longest one run may take before it is stopped and recorded as timed out.
 JOB_TIMEOUT_S = int(os.environ.get("AQUATRACK_JOB_TIMEOUT_S", "3600"))
+# What a worker still does after a job is marked ready (advice, its frames), with slack.
+AFTER_JOB_S = float(os.environ.get("AQUATRACK_AFTER_JOB_S", "300"))
 # How many times a job may be recovered from a dead worker before it is failed.
 MAX_INTERRUPTIONS = 2
 # Jobs one swimmer may have queued or running at once.
@@ -147,6 +149,11 @@ def request_analysis(
             raise JobRequestError(422, "This upload is not a video.")
         if video.size_bytes > MAX_VIDEO_BYTES:
             raise JobRequestError(422, "This video is too large to analyse.")
+        if video.duration_seconds > MAX_VIDEO_SECONDS:
+            # Refused here, before a worker is started for it. The length is the browser's
+            # own measurement; the worker measures the file again before any inference
+            # (check_video_limits), so a wrong or missing value cannot get a long video in.
+            raise JobRequestError(422, too_long_message())
 
         attempts = int(video.job.get("attempts", 0) or 0)
         status = video.status
@@ -500,6 +507,13 @@ class _KeepAlive:
             self.checkpoint("pose", {"done": done, "total": total})
 
 
+def too_long_message() -> str:
+    return (
+        f"This video is too long. Upload a clip of up to {MAX_VIDEO_SECONDS:.0f} seconds "
+        f"({MAX_VIDEO_SECONDS / 60:.0f} minutes). Nothing was cut off or analysed."
+    )
+
+
 def check_video_limits(path: Path) -> JobError | None:
     """Limits on the file as it really is. The upload record's size and type come from the
     browser and are not trusted for this."""
@@ -527,12 +541,17 @@ def check_video_limits(path: Path) -> JobError | None:
             code="video_resolution",
             message="This video's resolution is too high to analyse.",
         )
-    if info.duration_s > MAX_VIDEO_SECONDS or info.frame_count > MAX_VIDEO_FRAMES:
+    if info.duration_s > MAX_VIDEO_SECONDS:
+        return JobError(retryable=False, code="video_too_long", message=too_long_message())
+    if info.frame_count > MAX_VIDEO_FRAMES:
+        # Every frame is analysed (none is skipped to make a video fit), so a clip filmed at
+        # a high frame rate can be within the time limit and still too much work.
         return JobError(
             retryable=False,
-            code="video_too_long",
+            code="video_too_many_frames",
             message=(
-                f"This video is too long. Upload a clip of up to {MAX_VIDEO_SECONDS:.0f} seconds."
+                f"This video has too many frames to analyse ({info.frame_count}; the limit is "
+                f"{MAX_VIDEO_FRAMES}). Upload a shorter clip, or one filmed at a lower frame rate."
             ),
         )
     if info.duration_s < MIN_VIDEO_SECONDS:
@@ -1239,12 +1258,17 @@ class Worker:
         drain: bool = False,
         max_jobs: int | None = None,
         linger_s: float = 0.0,
+        budget_s: float = 0.0,
     ) -> int:
         """Take jobs until stopped. `drain`: stop once the queue is empty (for a worker that
         is started per batch and must not sit idle on a billed GPU). `linger_s`: with
         `drain`, the queue must stay empty this long first, so a video queued just as the
         last one finished is taken by this worker instead of costing a new start.
-        `max_jobs`: stop after that many. Returns how many jobs were handled.
+        `max_jobs`: stop after that many. `budget_s`: how long the platform lets this
+        process live (a Cloud Run task timeout); a job is only claimed while a whole job
+        (JOB_TIMEOUT_S plus what follows it) still fits, so a second job is never started
+        just to be cut off by the platform. What is left waits for the next worker.
+        Returns how many jobs were handled.
 
         The queue being unreachable does not kill the worker: it tries again, waiting longer
         each time. A draining worker gives up after MAX_QUEUE_ERRORS failures in a row and
@@ -1253,8 +1277,12 @@ class Worker:
         handled = errors = 0
         idle_since: float | None = None
         self.failed = False
+        started = time.monotonic()
         while not self._stop.is_set():
             wait_s = poll_s
+            if budget_s and time.monotonic() - started + JOB_TIMEOUT_S + AFTER_JOB_S > budget_s:
+                log.info("worker %s: no time left for another whole job", self.worker_id)
+                break
             try:
                 took = self.run_once()
                 errors = 0

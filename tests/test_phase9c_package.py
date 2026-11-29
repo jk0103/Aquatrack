@@ -68,6 +68,17 @@ def test_the_worker_job_is_bounded_and_pinned_to_an_image_digest():
     # the execution target: a CPU job by default, a GPU job by name; never both, never guessed
     assert 'TARGET="${TARGET:-cpu}"' in TEXT
     assert 'cpu) JOB="aquatrack-worker-cpu"; DEVICE="cpu";  RESOURCES="";' in TEXT
+    # the first deployment's limits: a 90-minute task, one job inside it, 180 s of video
+    assert 'TASK_TIMEOUT="90m"' in TEXT and "JOB_LIMIT_S=4800" in TEXT
+    assert "TASK_BUDGET_S=5400" in TEXT and "MAX_VIDEO_SECONDS=180" in TEXT
+    assert "MAX_VIDEO_FRAMES=5400" in TEXT
+    for setting in (
+        "AQUATRACK_JOB_TIMEOUT_S=${JOB_LIMIT_S}",
+        "AQUATRACK_TASK_BUDGET_S=${TASK_BUDGET_S}",
+        "AQUATRACK_MAX_VIDEO_SECONDS=${MAX_VIDEO_SECONDS}",
+        "AQUATRACK_MAX_VIDEO_FRAMES=${MAX_VIDEO_FRAMES}",
+    ):
+        assert setting in job, setting
     assert 'gpu) JOB="aquatrack-worker-gpu"; DEVICE="cuda"; RESOURCES="${GPU_FLAGS}";' in TEXT
     assert 'GPU_FLAGS="--gpu 1 --gpu-type nvidia-l4 --no-gpu-zonal-redundancy"' in TEXT
     assert "AQUATRACK_POSE_DEVICE=${DEVICE}" in job and "${RESOURCES}" in job
@@ -80,7 +91,7 @@ def test_the_worker_job_is_bounded_and_pinned_to_an_image_digest():
         '--service-account "${WORKER_SA}"',
     ):
         assert bound in job, bound
-    assert 'TASK_TIMEOUT="60m"' in TEXT and 'TASK_TIMEOUT="45m"' in TEXT
+    assert 'TASK_TIMEOUT="45m"' in TEXT
     assert 'REGION="us-central1"' in TEXT
     assert "FIREBASE_PROJECT_ID=${FIREBASE_PROJECT}" in job  # the data's project, named outright
     assert "FIREBASE_STORAGE_BUCKET=${FIREBASE_BUCKET}" in job
@@ -124,6 +135,7 @@ def test_the_printed_settings_are_the_ones_the_api_checks(monkeypatch):
     assert "KEY" not in " ".join(names) and "TOKEN" not in " ".join(names)  # no secret
     values = {
         "${APP_ENV}": "production",
+        "${MAX_VIDEO_SECONDS}": "180",
         "${FIREBASE_PROJECT}": "aquatrack-live",
         "${FIREBASE_BUCKET}": "aquatrack-live.firebasestorage.app",
         "${GPU_PROJECT}": "aquatrack-gpu",
@@ -156,3 +168,17 @@ def test_the_printed_settings_are_the_ones_the_api_checks(monkeypatch):
         monkeypatch.setenv(name, value)
     assert config.validate("api") == []  # exactly the settings a production API accepts
     assert config.worker_job() == ("aquatrack-gpu", "us-central1", "aquatrack-worker-cpu")
+
+
+def test_the_job_limits_fit_inside_each_other():
+    """A job must be able to end by itself, with its error, before the platform ends the
+    task; and the worker must be able to claim at least one job inside its budget."""
+    from aquatrack.api import jobs
+
+    def number(name):
+        return int(re.search(rf"^{name}=(\d+)$", TEXT, flags=re.M).group(1))
+
+    job_limit, budget = number("JOB_LIMIT_S"), number("TASK_BUDGET_S")
+    assert job_limit + jobs.AFTER_JOB_S <= budget == 90 * 60
+    # at the one measured CPU speed the largest allowed video still fits, with a margin
+    assert number("MAX_VIDEO_FRAMES") / 1.44 < job_limit * 0.8

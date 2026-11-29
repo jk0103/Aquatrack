@@ -63,6 +63,13 @@ def main(argv: list[str] | None = None, store_factory=None) -> int:
     parser.add_argument("--max-jobs", type=int, default=None, help="exit after this many jobs")
     parser.add_argument("--check", action="store_true", help="check config and models, then exit")
     parser.add_argument("--poll", type=float, default=5.0, help="seconds between queue checks")
+    parser.add_argument(
+        "--task-budget",
+        type=float,
+        default=float(os.environ.get("AQUATRACK_TASK_BUDGET_S", "0") or 0),
+        help="seconds the platform lets this process live; no job is claimed that could "
+        "not finish inside it (default: AQUATRACK_TASK_BUDGET_S, 0 = no limit)",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
 
@@ -119,8 +126,19 @@ def main(argv: list[str] | None = None, store_factory=None) -> int:
         return 0
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: worker.stop())
+    if args.task_budget and args.task_budget < jobs.JOB_TIMEOUT_S + jobs.AFTER_JOB_S:
+        print(
+            "configuration error: the task budget is shorter than one job may take "
+            "(AQUATRACK_JOB_TIMEOUT_S plus AQUATRACK_AFTER_JOB_S): no job could ever be claimed",
+            file=sys.stderr,
+        )
+        return 2
     handled = worker.run_forever(
-        args.poll, drain=args.drain, max_jobs=args.max_jobs, linger_s=args.linger
+        args.poll,
+        drain=args.drain,
+        max_jobs=args.max_jobs,
+        linger_s=args.linger,
+        budget_s=args.task_budget,
     )
     if worker.failed:
         print(f"the job queue could not be read; stopped after {handled} job(s)", file=sys.stderr)
