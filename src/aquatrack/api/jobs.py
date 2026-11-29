@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from aquatrack.analysis import advice as advice_engine
-from aquatrack.analysis import comparison, motion_profile
+from aquatrack.analysis import advice_frames, comparison, motion_profile
 from aquatrack.analysis.comparison import Session
 from aquatrack.analysis.explain import Explainer, explain_feedback, explainer_from_env
 from aquatrack.analysis.feedback import build_feedback, feedback_id
@@ -43,8 +43,15 @@ from aquatrack.analysis.problem_frames import extract as extract_problem_frames
 from aquatrack.analysis.processing import process as clean_pose
 from aquatrack.analysis.video import read_video_info, video_identity
 from aquatrack.api.store import Store, VideoRecord, artifact_path
+from aquatrack.contracts import (
+    Advice,
+    AnalysisResult,
+    Feedback,
+    Interpretation,
+    JobError,
+    RawPose,
+)
 from aquatrack.contracts import AnalysisJobStatus as Status
-from aquatrack.contracts import AnalysisResult, Feedback, Interpretation, JobError, RawPose
 
 log = logging.getLogger("aquatrack.jobs")
 
@@ -704,6 +711,12 @@ def process(
                 problem_frames_for(store, video_id, analysis_id, raw, local, work)
             except Exception:
                 log.exception("problem frames failed video=%s", video_id)
+            # Frames for the advice's suggestions, chosen by code from what each one cites.
+            # Optional in the same way: the advice stays readable without them.
+            try:
+                advice_frames_for(store, video_id, analysis_id, raw, local, work)
+            except Exception:
+                log.exception("advice frames failed video=%s", video_id)
     except LeaseLost:
         log.info("analysis stopped, lease lost video=%s", video_id)
     except Cancelled:
@@ -930,6 +943,58 @@ def problem_frames_for(
         video_id,
         len(chosen.frames),
         chosen.empty_reason or "-",
+    )
+    return doc
+
+
+def advice_frames_id(advice_id: str) -> str:
+    """Where the frames of an advice document live (`videos/{id}/frames/{this}`): beside
+    the problem frames, under the same owner-only rule, named after the advice they show."""
+    return f"advice-{advice_id}"
+
+
+def advice_frames_for(
+    store: Store,
+    video_id: str,
+    analysis_id: str,
+    raw: RawPose,
+    video_path: Path,
+    work: Path,
+) -> dict | None:
+    """Choose and store the frames that show the latest advice's suggestions, from the video
+    file and raw pose this worker still has on disk. No model is called: the moments come
+    from the stroke events the suggestion's citations name (analysis/advice_frames.py).
+    Stored once per advice document; a job that is run again finds them and writes nothing.
+    Returns the stored document, or None when there is no AI advice to illustrate."""
+    video = store.get_video(video_id)
+    if video is None or video.latest_analysis_id != analysis_id:
+        return None
+    advice_id = str(getattr(video, "latest_advice_id", "") or "")
+    if not advice_id:
+        return None
+    stored = store.get_advice(video_id, advice_id)
+    analysis = store.get_analysis(video_id, analysis_id)
+    if not stored or not analysis or stored.get("uid") != video.uid:
+        return None
+    advice = Advice.model_validate(stored)
+    if advice.source != "ai" or not advice.suggestions or advice.analysis_id != analysis_id:
+        return None
+    frames_id = advice_frames_id(advice_id)
+    existing = store.get_problem_frames(video_id, frames_id)
+    if existing and existing.get("uid") == video.uid:
+        return existing
+    out = work / "advice_frames"
+    out.mkdir(exist_ok=True)
+    chosen, files = advice_frames.extract(
+        advice, AnalysisResult.model_validate(analysis), raw, video_path, out
+    )
+    chosen.advice_id = advice_id
+    doc = store.save_problem_frames(video, analysis_id, frames_id, chosen.to_firestore(), files)
+    log.info(
+        "advice frames video=%s suggestions=%d frames=%d",
+        video_id,
+        len(chosen.suggestions),
+        sum(len(s.frames) for s in chosen.suggestions),
     )
     return doc
 

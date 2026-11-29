@@ -1095,7 +1095,7 @@ class Feedback(BaseModel):
 # never for anything the feedback did not report. Stored per feedback document:
 # Firestore videos/{id}/frames/{feedbackId}, images in Storage under the analysis folder.
 
-PROBLEM_FRAMES_VERSION = "1.0"
+PROBLEM_FRAMES_VERSION = "1.1"  # 1.1 adds the optional skeleton, caption and role of a frame
 
 
 class FrameArrow(BaseModel):
@@ -1108,8 +1108,39 @@ class FrameArrow(BaseModel):
     label: str  # at most six words
 
 
+class FrameJoint(BaseModel):
+    """A body point the pose model placed in this frame. `verified` is False when the
+    analysis does not stand behind the point as a measurement (the arm outside an
+    underwater pull that was followed, the far arm, the legs): it is then drawn as an
+    estimate, never as a tracked position."""
+
+    name: str  # "shoulder", "elbow", "wrist", "hip", "knee", "ankle", "head"
+    at: tuple[float, float]  # 0-1 of the stored image
+    verified: bool = True
+
+
+class FramePoint(BaseModel):
+    x: float  # 0-1 of the stored image
+    y: float
+
+
+class FrameSkeleton(BaseModel):
+    """The few joints a frame is about, as the pose model placed them in that frame, and
+    what is drawn between them. Never an ideal or corrected position. (No list of lists:
+    Firestore cannot store one.)"""
+
+    side: str = ""  # "left" / "right": whose arm or leg
+    joints: list[FrameJoint] = []
+    segments: list[str] = []  # joints to connect, "shoulder-elbow"
+    angle_at: str = ""  # the joint an angle is drawn at, when one is
+    angle_deg: float | None = None  # as pictured in this frame (a 2-D angle)
+    # The path one joint took up to this frame (the model's own points, oldest first).
+    trail_of: str = ""
+    trail: list[FramePoint] = []
+
+
 class ProblemFrame(BaseModel):
-    item_id: str  # the FeedbackItem (a priority) it illustrates
+    item_id: str  # the FeedbackItem (a priority) or the advice suggestion it illustrates
     finding_id: str = ""
     rank: int | None = None
     t_s: float  # the moment shown
@@ -1123,6 +1154,10 @@ class ProblemFrame(BaseModel):
     arrows: list[FrameArrow] = []
     joint_confidence: float | None = None  # lowest model confidence of the joints used
     sharpness: float | None = None  # variance of the Laplacian around those joints
+    # Added in 1.1; absent in older documents.
+    skeleton: FrameSkeleton | None = None
+    caption: str = ""  # one plain sentence on what this frame shows
+    role: str = ""  # "start" / "end" of an interval, or "" for a single moment
 
 
 class ProblemFrames(BaseModel):
@@ -1134,6 +1169,41 @@ class ProblemFrames(BaseModel):
     # Why there are none: "no_issue" (no priority), "no_frame_rule" (the priority is not
     # something a single frame can show), "no_trusted_frame" (no frame passed the checks).
     empty_reason: Literal["", "no_issue", "no_frame_rule", "no_trusted_frame"] = ""
+    created_at: str = Field(default_factory=_now)
+
+    def to_firestore(self) -> dict:
+        return json.loads(self.model_dump_json())
+
+
+# Frames for the suggestions of one Advice document: the moments are chosen by code from the
+# stroke events and the per-cycle values the suggestion cites, never by the model. Stored at
+# videos/{id}/frames/advice-{adviceId}, images beside the problem frames.
+
+ADVICE_FRAMES_VERSION = "1.0"
+
+
+class SuggestionFrames(BaseModel):
+    suggestion_id: str
+    feature: str = ""  # the cited value the frames were chosen from
+    shows: str = ""  # what the frames show, in one plain sentence
+    # How far the frames can be relied on: "tracked" (every drawn joint is one the analysis
+    # stands behind), "estimated" (some are the pose model's estimate only), "exploratory"
+    # (leg positions, never a verified measurement).
+    evidence: Literal["tracked", "estimated", "exploratory"] = "tracked"
+    frames: list[ProblemFrame] = []  # at most three
+    # Why there are none: "no_frame_rule" (what the suggestion cites cannot be shown in a
+    # still frame), "no_cycles" (no measured cycle to take a moment from),
+    # "no_trusted_frame" (no frame passed the checks).
+    empty_reason: Literal["", "no_frame_rule", "no_cycles", "no_trusted_frame"] = ""
+
+
+class AdviceFrames(BaseModel):
+    frames_version: str = ADVICE_FRAMES_VERSION
+    kind: Literal["advice"] = "advice"
+    video_id: str
+    analysis_id: str = ""
+    advice_id: str = ""
+    suggestions: list[SuggestionFrames] = []
     created_at: str = Field(default_factory=_now)
 
     def to_firestore(self) -> dict:

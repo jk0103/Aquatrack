@@ -29,6 +29,9 @@ from aquatrack.contracts import (
     Feedback,
     FeedbackItem,
     FrameArrow,
+    FrameJoint,
+    FramePoint,
+    FrameSkeleton,
     JointState,
     MetricSample,
     ProblemFrame,
@@ -71,14 +74,19 @@ class PoseView:
 def pose_view(raw: RawPose, result: AnalysisResult) -> PoseView:
     """Re-run the (model-free) cleanup steps on the stored raw pose to know, frame by frame,
     which arm points the analysis itself trusted."""
-    from aquatrack.analysis import biomechanics
     from aquatrack.analysis.metrics.cycles import analyze_strokes
     from aquatrack.analysis.processing import process
-    from aquatrack.analysis.usability import arm_use
 
     processed = process(raw)
+    return view_of(processed, analyze_strokes(processed.clean), result)
+
+
+def view_of(processed, strokes, result: AnalysisResult) -> PoseView:
+    """The same, from a pose that is already cleaned and its strokes."""
+    from aquatrack.analysis import biomechanics
+    from aquatrack.analysis.usability import arm_use
+
     clean, pose = processed.clean, processed.pose
-    strokes = analyze_strokes(clean)
     use = arm_use(clean, strokes)
     side = result.coverage.camera_side if result.coverage else None
     points = clean.image_points()
@@ -193,6 +201,127 @@ def _arrow(view: PoseView, i: int, arm: str, joint: str, label: str) -> FrameArr
     )
 
 
+# ---------- the joints a frame is about ----------
+
+PARTS = {
+    "arm": ("shoulder", "elbow", "wrist"),
+    "leg": ("hip", "knee", "ankle"),
+    "body": ("shoulder", "hip", "ankle"),
+    "head": ("head", "shoulder", "hip"),
+}
+SIDE_JOINTS = {
+    "left": {"shoulder": 5, "elbow": 7, "wrist": 9, "hip": 11, "knee": 13, "ankle": 15},
+    "right": {"shoulder": 6, "elbow": 8, "wrist": 10, "hip": 12, "knee": 14, "ankle": 16},
+}
+HEAD_POINT = 0  # the nose
+TRAIL_POINTS = 16
+
+
+def joint_index(side: str, name: str) -> int:
+    return HEAD_POINT if name == "head" else SIDE_JOINTS[side][name]
+
+
+def usable_point(view: PoseView, i: int, k: int) -> bool:
+    """The model's own point (not filled in), confident enough, inside the picture."""
+    if not view.observed[i, k] or view.confidence[i, k] < MIN_JOINT_CONFIDENCE:
+        return False
+    xy = view.xy[i, k]
+    return bool(np.isfinite(xy).all() and (xy >= EDGE).all() and (xy <= 1 - EDGE).all())
+
+
+def pictured_angle(view: PoseView, i: int, a: int, b: int, c: int) -> float | None:
+    """The angle at point `b`, in the picture's own pixels (so the number matches what is
+    drawn). A 2-D angle: movement toward or away from the camera is not in it."""
+    size = np.array([view.width or 1, view.height or 1], dtype=float)
+    pa, pb, pc = (view.xy[i, k] * size for k in (a, b, c))
+    u, v = pa - pb, pc - pb
+    norm = float(np.linalg.norm(u) * np.linalg.norm(v))
+    if not np.isfinite(norm) or norm == 0:
+        return None
+    return float(np.degrees(np.arccos(np.clip(float(u @ v) / norm, -1.0, 1.0))))
+
+
+def _leg_plausible(view: PoseView, i: int, side: str, ks: list[int]) -> bool:
+    """Leg points are never verified, but a drawing that is plainly not a leg is not shown
+    at all: the knee and the ankle must lie further from the shoulder than the hip does
+    (legs trail behind the trunk), and thigh and shin must each be between a fifth of and
+    one and a half times the trunk's length."""
+    shoulder = joint_index(side, "shoulder")
+    if not usable_point(view, i, shoulder):
+        return False
+    size = np.array([view.width or 1, view.height or 1], dtype=float)
+    sh, hip, knee, ankle = (view.xy[i, k] * size for k in (shoulder, *ks))
+    trunk = float(np.linalg.norm(hip - sh))
+    if trunk <= 0:
+        return False
+    if np.linalg.norm(knee - sh) <= trunk or np.linalg.norm(ankle - sh) <= trunk:
+        return False
+    thigh, shin = float(np.linalg.norm(knee - hip)), float(np.linalg.norm(ankle - knee))
+    return all(0.2 * trunk <= part <= 1.5 * trunk for part in (thigh, shin))
+
+
+def skeleton(
+    view: PoseView,
+    i: int,
+    side: str,
+    part: str,
+    angle_at: str = "",
+    trail_of: str = "",
+    trail_from: int | None = None,
+) -> FrameSkeleton | None:
+    """The joints of `part` in analysed frame `i`, or None when one of them is not usable
+    there. Arm joints are verified only for the camera-side arm inside a followed pull; leg
+    joints never; shoulder, hip and head whenever they are the model's own points."""
+    names = PARTS[part]
+    ks = [joint_index(side, n) for n in names]
+    # The far ankle is often cut off or hidden: the body line is then drawn without it.
+    if part == "body" and not usable_point(view, i, ks[2]):
+        names, ks = names[:2], ks[:2]
+    if not all(usable_point(view, i, k) for k in ks):
+        return None
+    if part == "leg" and not _leg_plausible(view, i, side, ks):
+        return None
+    arm_ok = side == view.camera_arm and bool(
+        view.supported.get(side, np.zeros(0, bool))[i : i + 1].any()
+    )
+
+    def verified(name: str) -> bool:
+        if name in ("elbow", "wrist"):
+            return arm_ok
+        return name not in ("knee", "ankle") or part == "body"
+
+    joints = [
+        FrameJoint(
+            name=n,
+            at=(round(float(view.xy[i, k, 0]), 4), round(float(view.xy[i, k, 1]), 4)),
+            verified=verified(n),
+        )
+        for n, k in zip(names, ks, strict=True)
+    ]
+    out = FrameSkeleton(
+        side=side,
+        joints=joints,
+        segments=[f"{a}-{b}" for a, b in zip(names[:-1], names[1:], strict=True)],
+    )
+    # An arm angle is only stated where the arm is verified; a leg angle is exploratory.
+    stated = part != "arm" or arm_ok
+    if stated and angle_at and angle_at in names and len(names) == 3:
+        degrees = pictured_angle(view, i, *ks)
+        if degrees is not None:
+            out.angle_at, out.angle_deg = angle_at, round(degrees, 1)
+    if trail_of and trail_from is not None and trail_from < i:
+        k = joint_index(side, trail_of)
+        steps = np.unique(np.linspace(trail_from, i, TRAIL_POINTS).round().astype(int))
+        points = [
+            FramePoint(x=round(float(view.xy[j, k, 0]), 4), y=round(float(view.xy[j, k, 1]), 4))
+            for j in steps
+            if usable_point(view, int(j), k)
+        ]
+        if len(points) >= 3:
+            out.trail_of, out.trail = trail_of, points
+    return out
+
+
 # ---------- selection ----------
 
 
@@ -296,6 +425,9 @@ def select_frames(
                         ],
                         joint_confidence=round(conf, 3),
                         sharpness=round(scores[i], 1) if scores.get(i) is not None else None,
+                        # The arm the cycle was timed on, as pictured in this frame. No angle: the
+                        # priority is about timing, and a number here would suggest otherwise.
+                        skeleton=skeleton(view, i, arm, "arm") if arm else None,
                     )
                 )
                 break

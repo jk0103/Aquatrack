@@ -309,8 +309,7 @@ def _reference(r: ReferenceComparison) -> FeedbackItem:
         personal=True,
         title=f"{r.label}: compared with {who}",
         body=f"Yours: {_num(r.value, r.unit)}. Measured the same way on {who} filmed from the "
-        f"side underwater: {span} ({names}). Yours is {where} {'that' if single else 'theirs'}. "
-        "This is for orientation only: good swimmers differ from each other.",
+        f"side underwater: {span} ({names}). Yours is {where} {'that' if single else 'theirs'}.",
         metric_keys=[r.metric_key],
         confidence="for_information",
         limitations=r.limitations,

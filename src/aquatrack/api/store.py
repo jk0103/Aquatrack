@@ -227,13 +227,26 @@ def _document(video: VideoRecord, result: dict, saved: dict[str, tuple[str, int]
 def _frames_document(
     video: VideoRecord, analysis_id: str, frames_id: str, document: dict[str, Any]
 ) -> dict[str, Any]:
-    frames = [
-        {**f, "image": artifact_path(video, analysis_id, f"frames/{frames_id}/{f['image']}")}
-        if f.get("image")
-        else f
-        for f in document.get("frames") or []
-    ]
-    return {**document, "frames": frames, "uid": video.uid}
+    """The frames document as stored: every frame's `image` (a file name) becomes its
+    Storage path. Frames are at the top level (problem frames) or under each suggestion
+    (advice frames)."""
+
+    def placed(frames: list[dict]) -> list[dict]:
+        return [
+            {**f, "image": artifact_path(video, analysis_id, f"frames/{frames_id}/{f['image']}")}
+            if f.get("image")
+            else f
+            for f in frames
+        ]
+
+    out = {**document, "uid": video.uid}
+    if "frames" in document or "suggestions" not in document:
+        out["frames"] = placed(document.get("frames") or [])
+    if "suggestions" in document:
+        out["suggestions"] = [
+            {**s, "frames": placed(s.get("frames") or [])} for s in document["suggestions"] or []
+        ]
+    return out
 
 
 # Backend-only bookkeeping (no document belongs to a swimmer, no client can read it): the

@@ -1,0 +1,486 @@
+"""Still frames from the swimmer's own video for the suggestions of an Advice document.
+
+The model that wrote a suggestion never chooses a frame or a coordinate. A suggestion cites
+values of the motion profile (`evidence_refs`, checked when the advice was built); code here
+turns the first citation it knows how to show into moments of the stroke that the analysis
+itself timed (reach, catch begins, hand under the shoulder, the cycle's own mid-pull), picks
+the cycles whose values differ most, and reads the joints from that frame's own pose. The
+times a suggestion names are only used to prefer the cycles they fall in.
+
+What is drawn is what the pose model placed in that frame: the few joints the suggestion is
+about, the lines between them, an angle as pictured, and the path a joint took. Nothing
+ideal, corrected or interpolated is drawn. A joint the analysis does not stand behind (the
+arm outside a followed underwater pull, the far arm, the legs) is marked unverified and the
+frames are labelled "estimated" or "exploratory". A suggestion whose citation cannot be shown
+in a still frame, or for which no frame passes the checks, gets no frames and says why; the
+suggestion's text is unaffected.
+
+Rules: docs/ADVICE_FRAMES.md.
+"""
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from aquatrack.analysis import motion_profile
+from aquatrack.analysis.problem_frames import (
+    MAX_SHIFT,
+    PARTS,
+    FrameReader,
+    PoseView,
+    joint_index,
+    skeleton,
+    view_of,
+)
+from aquatrack.contracts import (
+    Advice,
+    AdviceFrames,
+    AdviceSuggestion,
+    AnalysisResult,
+    FrameArrow,
+    ProblemFrame,
+    RawPose,
+    SuggestionFrames,
+)
+
+MAX_FRAMES_PER_SUGGESTION = 3
+TIME_MATCH_S = 0.13  # a cited time this close to a cycle's event names that cycle
+MOMENT_TRAIL_S = 0.32  # for a single moment: the joint's path over this long before it
+
+
+@dataclass(frozen=True)
+class Spec:
+    """How one cited value is shown. `events`: one event of the cycle (a moment) or two (an
+    interval, shown as its first and last frame). `label`: text for the last event's frame;
+    {v} is the cycle's own value of the feature, {a} the angle pictured, {n} the cycle."""
+
+    part: str  # arm | body | head | leg
+    events: tuple[str, ...]
+    labels: tuple[str, ...]
+    shows: str
+    angle_at: str = ""
+    trail_of: str = ""
+    extremes: str = "value"  # cycles are compared by their "value" or, for legs, "none"
+    plain: tuple[str, ...] = ()  # the labels when the number they would state is missing
+
+
+ARM_PATH = "wrist"
+SPECS: dict[str, Spec] = {
+    "front_phase_s": Spec(
+        "arm",
+        ("reach", "catch"),
+        ("Full reach", "Catch begins {v:.2f} s after reach"),
+        "The moment of full reach and the moment the catch begins, in the cycles where the "
+        "time between them differed most.",
+        trail_of=ARM_PATH,
+        plain=("Full reach", "Catch begins"),
+    ),
+    "catch_to_mid_pull_s": Spec(
+        "arm",
+        ("catch", "mid"),
+        ("Catch begins", "Hand under shoulder {v:.2f} s later"),
+        "From the start of the catch to the hand passing under the shoulder, in the cycles "
+        "where that took the most and the least time.",
+        angle_at="elbow",
+        trail_of=ARM_PATH,
+        plain=("Catch begins", "Hand under the shoulder"),
+    ),
+    "mid_pull_to_exit_s": Spec(
+        "arm",
+        ("open_mid", "open_exit"),
+        ("Hand under the shoulder", "Pull followed {v:.2f} s further"),
+        "From the hand passing under the shoulder to where the pull could still be followed.",
+        angle_at="elbow",
+        trail_of=ARM_PATH,
+        plain=("Hand under the shoulder", "End of the followed pull"),
+    ),
+    "elbow_angle_at_mid_pull_deg": Spec(
+        "arm",
+        ("start",),
+        ("Elbow {a:.0f}° at mid-pull",),
+        "The arm at the same moment of different cycles: the upper arm pointing straight down.",
+        angle_at="elbow",
+        trail_of=ARM_PATH,
+        plain=("Arm at mid-pull",),
+    ),
+    "min_elbow_angle_in_cycle_deg": Spec(
+        "arm",
+        ("min_elbow",),
+        ("Most bent elbow: {a:.0f}°",),
+        "The frame of each cycle where the elbow was bent most during the followed pull.",
+        angle_at="elbow",
+        trail_of=ARM_PATH,
+        plain=("Most bent elbow",),
+    ),
+    "wrist_deepest_below_shoulder": Spec(
+        "arm",
+        ("mid",),
+        ("Hand under the shoulder",),
+        "The hand passing under the shoulder, the deepest part of the pull, in different cycles.",
+        angle_at="elbow",
+        trail_of=ARM_PATH,
+    ),
+    "wrist_furthest_ahead_of_shoulder": Spec(
+        "arm",
+        ("reach",),
+        ("Full reach",),
+        "The hand at its furthest forward before the pull, in different cycles.",
+    ),
+    "cycle_duration_s": Spec(
+        "arm",
+        ("start",),
+        ("Cycle {n}: {v:.2f} s",),
+        "The mid-pull that starts each cycle, for the cycles that took the longest and the "
+        "shortest time.",
+        trail_of=ARM_PATH,
+        plain=("Start of cycle {n}",),
+    ),
+    "hip_below_shoulder_line": Spec(
+        "body",
+        ("start",),
+        ("Body line, cycle {n}",),
+        "The line from shoulder to hip (and ankle, where it is seen) at the same moment of "
+        "different cycles.",
+    ),
+    "head_ahead_of_shoulder": Spec(
+        "head",
+        ("start",),
+        ("Head and trunk, cycle {n}",),
+        "The head against the line of the trunk at the same moment of different cycles.",
+    ),
+    "knee_angle_range_deg": Spec(
+        "leg",
+        ("knee_min", "knee_max"),
+        ("Knee {a:.0f}° as pictured", "Knee {a:.0f}° as pictured"),
+        "The most and the least bent knee the pose model drew in one cycle. Leg positions are "
+        "not a verified measurement.",
+        angle_at="knee",
+        extremes="none",
+        plain=("Knee as pictured", "Knee as pictured"),
+    ),
+}
+# Metric keys and other profile fields that are shown the same way as a feature above.
+ALIASES = {
+    "cycle_duration": "cycle_duration_s",
+    "stroke_rate": "cycle_duration_s",
+    "rhythm_variation": "cycle_duration_s",
+    "cycle_count": "cycle_duration_s",
+    "pull_depth": "wrist_deepest_below_shoulder",
+    "pull_path_variation": "wrist_deepest_below_shoulder",
+    "elbow_angle_min": "min_elbow_angle_in_cycle_deg",
+    "catch_forearm_angle": "catch_to_mid_pull_s",
+    "body_line_angle": "hip_below_shoulder_line",
+    "body_line_vs_picture_horizontal_deg": "hip_below_shoulder_line",
+    "leg_line_angle": "hip_below_shoulder_line",
+    "head_height": "head_ahead_of_shoulder",
+    "ankle_below_hip_line": "knee_angle_range_deg",
+}
+# What a citation is worth as a picture: a timing rhythm says least, so it is used last.
+LAST_RESORT = ("cycle_duration_s",)
+
+
+def feature_of(suggestion: AdviceSuggestion) -> str:
+    """The first cited value that can be shown in a frame, or "" when none can."""
+    found = []
+    for ref in suggestion.evidence_refs:
+        key = ref.rsplit(".", 1)[-1]
+        key = ALIASES.get(key, key)
+        if key in SPECS and key not in found:
+            found.append(key)
+    found.sort(key=lambda k: k in LAST_RESORT)
+    return found[0] if found else ""
+
+
+# ---------- the cycles and their events, as frame numbers of the pose ----------
+
+
+@dataclass
+class Cycle:
+    number: int  # 1-based, as the motion profile numbers them
+    start: int
+    end: int
+    trusted: bool
+    events: dict[str, int]
+    values: dict[str, float | None]
+
+
+def cycles_of(strokes, motion: dict, arm: str) -> list[Cycle]:
+    """The followed arm's cycles in the order the motion profile lists them, each with the
+    frames of its events and its own value of every per-cycle feature."""
+    pulls = strokes.pulls.get(arm, [])
+    by_reach = {p.reach: n for n, p in enumerate(pulls)}
+    series = motion.get("cycle_to_cycle") or {}
+    out = []
+    listed = [c for c in strokes.cycles if c.arm == arm][: motion_profile.MAX_CYCLES]
+    for n, c in enumerate(listed):
+        events = {"start": int(c.start)}
+        if c.reach in by_reach:
+            k = by_reach[c.reach]
+            closing = pulls[k]
+            events |= {
+                "reach": int(closing.reach),
+                "catch": int(closing.start),
+                "mid": int(round(closing.mid)),
+            }
+            if k > 0:
+                events |= {
+                    "open_mid": int(round(pulls[k - 1].mid)),
+                    "open_exit": int(pulls[k - 1].exit),
+                }
+        values = {}
+        for key, s in series.items():
+            per = (s or {}).get("per_cycle") or []
+            values[key] = per[n] if n < len(per) else None
+        out.append(Cycle(n + 1, int(c.start), int(c.end), bool(c.trusted), events, values))
+    return out
+
+
+# ---------- choosing ----------
+
+
+def _joint_extreme(view: PoseView, cycle: Cycle, side: str, part: str, lowest: bool) -> int | None:
+    """The frame of a cycle where the pictured angle of `part` is smallest (or largest),
+    among frames whose joints are usable."""
+    best, at = None, None
+    for i in range(cycle.start, min(cycle.end, len(view.timestamps_s))):
+        sk = skeleton(view, i, side, part, angle_at=PARTS[part][1])
+        if sk is None or sk.angle_deg is None:
+            continue
+        if part == "arm" and not all(j.verified for j in sk.joints):
+            continue  # the most bent elbow is only read inside a followed pull
+        if best is None or (sk.angle_deg < best if lowest else sk.angle_deg > best):
+            best, at = sk.angle_deg, i
+    return at
+
+
+def _event_frame(view: PoseView, cycle: Cycle, event: str, side: str) -> int | None:
+    if event == "min_elbow":
+        return _joint_extreme(view, cycle, side, "arm", lowest=True)
+    if event == "knee_min":
+        return _joint_extreme(view, cycle, side, "leg", lowest=True)
+    if event == "knee_max":
+        return _joint_extreme(view, cycle, side, "leg", lowest=False)
+    return cycle.events.get(event)
+
+
+def _numbers_stand(spec: Spec, step: int, sk) -> bool:
+    """A frame whose label states an arm angle must have that arm verified: an angle is not
+    read from points the analysis does not stand behind. (Leg angles are only ever shown as
+    exploratory, "as pictured".)"""
+    if spec.part != "arm" or "{a" not in spec.labels[step]:
+        return True
+    return all(j.verified for j in sk.joints)
+
+
+def _frame(
+    view: PoseView,
+    spec: Spec,
+    cycle: Cycle,
+    feature: str,
+    side: str,
+    step: int,
+    suggestion: AdviceSuggestion,
+) -> ProblemFrame | None:
+    """One frame for event number `step` of the spec in this cycle, or None when the joints
+    it is about cannot be used at that moment (2 frames either side may stand in)."""
+    at = _event_frame(view, cycle, spec.events[step], side)
+    if at is None:
+        return None
+    first = _event_frame(view, cycle, spec.events[0], side) if step else None
+    fps = 1.0 / max(float(np.median(np.diff(view.timestamps_s))), 1e-6)
+    sk, i = None, at
+    for d in (0, 1, -1, 2, -2)[: 2 * MAX_SHIFT + 1]:
+        i = at + d
+        if not 0 <= i < len(view.timestamps_s):
+            continue
+        trail_from = first if first is not None else i - round(MOMENT_TRAIL_S * fps)
+        sk = skeleton(
+            view,
+            i,
+            side,
+            spec.part,
+            angle_at=spec.angle_at,
+            trail_of=spec.trail_of,
+            trail_from=max(int(trail_from), 0) if spec.trail_of else None,
+        )
+        if sk is not None and _numbers_stand(spec, step, sk):
+            break
+        sk = None
+    if sk is None:
+        return None
+    value = cycle.values.get(feature)
+    template = spec.labels[step]
+    if ("{v" in template and value is None) or ("{a" in template and sk.angle_deg is None):
+        template = spec.plain[step] if step < len(spec.plain) else "This moment"
+    label = template.format(v=value or 0.0, a=sk.angle_deg or 0.0, n=cycle.number)
+    target = spec.angle_at or (spec.trail_of or PARTS[spec.part][-1])
+    point = next((j for j in sk.joints if j.name == target), sk.joints[-1])
+    x, y = point.at
+    dy = -0.2 if y > 0.32 else 0.2
+    lx = min(max(x + (-0.08 if x > 0.5 else 0.08), 0.14), 0.86)
+    conf = float(min(view.confidence[i, joint_index(side, j.name)] for j in sk.joints))
+    return ProblemFrame(
+        item_id=suggestion.id,
+        t_s=round(float(view.timestamps_s[i]), 3),
+        frame_index=int(view.frame_indices[i]),
+        cycle_index=cycle.number,
+        cycle_start_s=round(float(view.timestamps_s[cycle.start]), 3),
+        cycle_end_s=round(float(view.timestamps_s[min(cycle.end, len(view.timestamps_s) - 1)]), 3),
+        width=view.width,
+        height=view.height,
+        arrows=[
+            FrameArrow(
+                joint=f"{side} {point.name}",
+                to=(x, y),
+                label_at=(round(lx, 4), round(min(max(y + dy, 0.08), 0.92), 4)),
+                label=" ".join(label.split()[:6]),
+            )
+        ],
+        joint_confidence=round(conf, 3),
+        skeleton=sk,
+        caption=label if label.startswith("Cycle") else f"Cycle {cycle.number}: {label}",
+        role=("start", "end")[step] if len(spec.events) == 2 else "",
+    )
+
+
+def _cited(cycle: Cycle, spec: Spec, view: PoseView, times: list[float]) -> bool:
+    """Whether one of the times the suggestion names is at one of the moments this spec
+    would show for this cycle. (Any event would not do: the pull that closes one cycle is
+    within a few frames of the start of the next.)"""
+    marks = [
+        float(view.timestamps_s[cycle.events[e]])
+        for e in spec.events
+        if e in cycle.events and cycle.events[e] < len(view.timestamps_s)
+    ]
+    if not marks:  # a moment found inside the cycle (most bent elbow): anywhere in it
+        lo = float(view.timestamps_s[cycle.start])
+        hi = float(view.timestamps_s[min(cycle.end, len(view.timestamps_s) - 1)])
+        return any(lo <= t < hi for t in times)
+    return any(abs(t - m) <= TIME_MATCH_S for t in times for m in marks)
+
+
+def frames_for(
+    suggestion: AdviceSuggestion, view: PoseView, cycles: list[Cycle], side: str
+) -> SuggestionFrames:
+    """The frames of one suggestion: chosen by code from the value it cites."""
+    feature = feature_of(suggestion)
+    out = SuggestionFrames(suggestion_id=suggestion.id, feature=feature)
+    if not feature:
+        out.empty_reason = "no_frame_rule"
+        return out
+    spec = SPECS[feature]
+    out.shows = spec.shows
+    usable = [c for c in cycles if c.trusted]
+    if not usable:
+        out.empty_reason = "no_cycles"
+        return out
+
+    def build(cycle: Cycle, steps: tuple[int, ...]) -> list[ProblemFrame]:
+        made = [_frame(view, spec, cycle, feature, side, s, suggestion) for s in steps]
+        # An interval is its two ends: one of them alone would show nothing.
+        return [] if any(f is None for f in made) else made
+
+    every = tuple(range(len(spec.events)))
+    last = (len(spec.events) - 1,)
+    frames: list[ProblemFrame] = []
+    if spec.extremes == "none":
+        # One cycle's own extremes (the legs): the first cycle that has them.
+        for cycle in usable:
+            frames = build(cycle, every)
+            if frames:
+                break
+    else:
+        # Cycles the suggestion's own times fall in are preferred, when there are enough.
+        named = [c for c in usable if _cited(c, spec, view, suggestion.times_s)]
+        pool = named if len(named) >= 2 else usable
+        valued = [c for c in pool if c.values.get(feature) is not None]
+        ranked = sorted(valued or pool, key=lambda c: (c.values.get(feature) or 0.0, c.number))
+        # The cycle with the largest value in full, then the smallest for comparison; a
+        # third (the middle one) only for single moments, where there is room for it.
+        order = [ranked[-1], ranked[0]] if len(ranked) > 1 else ranked[:1]
+        if len(spec.events) == 1 and len(ranked) > 2:
+            order.append(ranked[len(ranked) // 2])
+        tried: set[int] = set()
+        for n, cycle in enumerate(order + [c for c in reversed(ranked) if c not in order]):
+            if cycle.number in tried or len(frames) >= MAX_FRAMES_PER_SUGGESTION:
+                continue
+            tried.add(cycle.number)
+            got = build(cycle, every if not frames else last)
+            if not got and n < len(order):
+                continue
+            frames += got[: MAX_FRAMES_PER_SUGGESTION - len(frames)]
+            if len({f.cycle_index for f in frames}) >= (3 if len(spec.events) == 1 else 2):
+                break
+    frames.sort(key=lambda f: f.t_s)
+    out.frames = frames[:MAX_FRAMES_PER_SUGGESTION]
+    if not out.frames:
+        out.empty_reason = "no_trusted_frame"
+        return out
+    if spec.part == "leg" or suggestion.evidence_basis == "exploratory":
+        out.evidence = "exploratory"
+    elif not all(j.verified for f in out.frames if f.skeleton for j in f.skeleton.joints):
+        out.evidence = "estimated"
+    return out
+
+
+def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, motion: dict):
+    """Frames for every suggestion of an advice document (no images yet)."""
+    side = str(motion.get("arm_followed") or view.timing_arm or "")
+    out = AdviceFrames(video_id=advice.video_id, analysis_id=advice.analysis_id)
+    cycles = cycles_of(strokes, motion, side) if side in ("left", "right") else []
+    for suggestion in advice.suggestions:
+        if side not in ("left", "right"):
+            out.suggestions.append(
+                SuggestionFrames(suggestion_id=suggestion.id, empty_reason="no_cycles")
+            )
+            continue
+        out.suggestions.append(frames_for(suggestion, view, cycles, side))
+    return out
+
+
+def extract(
+    advice: Advice,
+    result: AnalysisResult,
+    raw: RawPose,
+    video_path: str | Path,
+    out_dir: Path,
+) -> tuple[AdviceFrames, dict[str, Path]]:
+    """Choose the frames of every suggestion and write them as JPEGs into `out_dir`. Returns
+    the document and {file name: path}. A frame that cannot be read is left out."""
+    from aquatrack.analysis.metrics.cycles import analyze_strokes
+    from aquatrack.analysis.processing import process
+
+    processed = process(raw)
+    strokes = analyze_strokes(processed.clean)
+    view = view_of(processed, strokes, result)
+    motion = motion_profile.build(processed.clean, strokes, result).get("motion") or {}
+    chosen = select(advice, result, view, strokes, motion)
+    if not any(s.frames for s in chosen.suggestions):
+        return chosen, {}
+    reader = FrameReader(video_path, view)
+    files: dict[str, Path] = {}
+    sizes: dict[str, tuple[int, int]] = {}
+    try:
+        for group in chosen.suggestions:
+            kept = []
+            for f in group.frames:
+                # The same video frame may serve two suggestions: it is stored once.
+                name = f"{f.frame_index}.jpg"
+                if name not in files:
+                    encoded = reader.jpeg(f.frame_index)
+                    if encoded is None:
+                        continue
+                    data, w, h = encoded
+                    path = out_dir / name
+                    path.write_bytes(data)
+                    files[name] = path
+                    sizes[name] = (w, h)
+                w, h = sizes[name]
+                kept.append(f.model_copy(update={"image": name, "width": w, "height": h}))
+            group.frames = kept
+            if not kept and not group.empty_reason:
+                group.empty_reason = "no_trusted_frame"
+    finally:
+        reader.close()
+    return chosen, files

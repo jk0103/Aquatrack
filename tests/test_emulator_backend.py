@@ -243,3 +243,48 @@ def test_dispatch_through_firestore_starts_one_worker_for_concurrent_requests_an
     done = store.get_video(swimmer.video)
     assert done.status == "ready" and done.job["dispatches"] == 0
     store.delete_doc(SYSTEM_COLLECTION, dispatch.STATE_DOC)
+
+
+def test_advice_frames_are_stored_for_the_owner_only_and_removed_with_the_video(
+    store, swimmer, swim_video, monkeypatch
+):
+    """The worker's frame step through real Firestore and Storage. FAKE inference (a
+    synthetic swimmer) and a FAKE advice model (`FakeInterpreter`): no model is called."""
+    from test_advice import FakeInterpreter, answer, suggestion
+
+    from aquatrack.analysis import advice
+
+    reply = answer(
+        suggestions=[
+            suggestion(evidence_refs=["motion.cycle_to_cycle.cycle_duration_s"], times_s=[])
+        ]
+    )
+    monkeypatch.setattr(advice, "interpreter_from_env", lambda: FakeInterpreter(reply))
+    assert jobs.request_analysis(store, swimmer.video, swimmer.uid).started
+    jobs.run_job(store, FakeInference(swim_video), swimmer.video, "frames-worker")
+    video = store.get_video(swimmer.video)
+    if video.job.get("poseSource") != "fake":
+        pytest.skip("a local dev API's embedded worker took the job; stop it to run this test")
+    assert video.status == "ready" and video.latest_advice_id
+    frames_id = jobs.advice_frames_id(video.latest_advice_id)
+    stored = store.get_problem_frames(swimmer.video, frames_id)
+    assert stored["uid"] == swimmer.uid and stored["kind"] == "advice"
+    images = [f["image"] for g in stored["suggestions"] for f in g["frames"]]
+    assert images and all(store._bucket.blob(path).exists() for path in images)
+    # the owner reads the document and the images; another signed-in account reads neither
+    doc_url = f"{DOCS}/videos/{swimmer.video}/frames/{frames_id}"
+    other = User()
+    assert httpx.get(doc_url, headers=swimmer.firestore).status_code == 200
+    assert httpx.get(doc_url, headers=other.firestore).status_code == 403
+    body = {"fields": {"uid": {"stringValue": swimmer.uid}}}
+    assert httpx.patch(doc_url, json=body, headers=swimmer.firestore).status_code == 403
+    import urllib.parse
+
+    image = (
+        f"http://127.0.0.1:9199/v0/b/{BUCKET}/o/{urllib.parse.quote(images[0], safe='')}?alt=media"
+    )
+    assert httpx.get(image, headers=swimmer.storage).status_code == 200
+    assert httpx.get(image, headers=other.storage).status_code == 403
+    jobs.delete_video(store, swimmer.video, swimmer.uid)
+    assert store.get_problem_frames(swimmer.video, frames_id) is None
+    assert not any(store._bucket.blob(path).exists() for path in images)
