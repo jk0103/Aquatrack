@@ -250,3 +250,44 @@ def test_the_api_takes_the_platform_token_from_the_request_only_when_federating(
     assert seen == ["a.b.c"]
     body = client.get("/health").text
     assert "a.b.c" not in body  # never returned
+
+
+def test_on_vercel_access_claims_are_synced_with_the_first_request_not_at_start(env, monkeypatch):
+    """At start-up there is no request and so no identity token to exchange; the claim sync
+    of a restricted deployment therefore runs once, inside the first real request."""
+    from fastapi.testclient import TestClient
+
+    from aquatrack.api import main
+
+    calls = []
+    monkeypatch.setattr(main, "sync_access_claims", lambda uids: calls.append(set(uids)) or {})
+    monkeypatch.setattr(gcp, "keep_fresh", lambda: None)
+    monkeypatch.setitem(main._claims, "synced", False)
+    env(**FEDERATION)
+    monkeypatch.setenv("AQUATRACK_ACCESS", "restricted")
+    monkeypatch.setenv("AQUATRACK_ALLOWED_UIDS", "uid-a,uid-b")
+    with TestClient(main.app) as client:  # start-up runs here
+        assert calls == []
+        client.get("/health")  # liveness never waits on Google
+        assert calls == []
+        client.get("/health/ready", headers={gcp.TOKEN_HEADER: "a.b.c"})
+        client.get("/health/ready", headers={gcp.TOKEN_HEADER: "a.b.c"})
+    assert calls == [{"uid-a", "uid-b"}]  # once per process
+
+
+def test_a_failed_claim_sync_is_tried_again_and_never_opens_the_door(env, monkeypatch):
+    from aquatrack.api import main
+
+    attempts = []
+
+    def failing(uids):
+        attempts.append(1)
+        raise RuntimeError("identity toolkit unreachable")
+
+    monkeypatch.setattr(main, "sync_access_claims", failing)
+    monkeypatch.setitem(main._claims, "synced", False)
+    env()
+    monkeypatch.setenv("AQUATRACK_ACCESS", "restricted")
+    main.sync_claims_once()
+    main.sync_claims_once()
+    assert len(attempts) == 2 and main._claims["synced"] is False

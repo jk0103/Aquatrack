@@ -81,7 +81,7 @@ case "${1:-}" in
   accounts)  # three identities in the GPU project; none of them gets a key
     g services enable iam.googleapis.com iamcredentials.googleapis.com sts.googleapis.com \
       run.googleapis.com secretmanager.googleapis.com cloudscheduler.googleapis.com \
-      firestore.googleapis.com storage.googleapis.com
+      firestore.googleapis.com storage.googleapis.com identitytoolkit.googleapis.com
     g iam service-accounts create aquatrack-worker --display-name "AquaTrack GPU worker (reads and writes the Firebase project)"
     g iam service-accounts create aquatrack-api --display-name "AquaTrack API on Vercel (federated, no key)"
     g iam service-accounts create aquatrack-scheduler --display-name "AquaTrack sweep caller (signs a token, holds no role)"

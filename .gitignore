@@ -69,3 +69,6 @@ frontend/test-results/
 
 # Local rehearsal of the restricted demonstration (emulator uids)
 .demo-rehearsal-uids
+
+# Vercel project links (local)
+.vercel

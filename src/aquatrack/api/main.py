@@ -6,6 +6,7 @@ that is already stored and writes the results back.
 """
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from functools import cache
 from typing import Annotated
@@ -40,13 +41,10 @@ async def lifespan(_: FastAPI):
     jobs that were queued or running before a restart are picked up again."""
     for problem in config.validate("api"):
         log.error("configuration: %s", problem)
-    if config.restricted():
-        # The restricted security rules read a custom claim; keep it in step with the list
-        # of allowed accounts. A failure leaves the door closed, never open.
-        try:
-            log.info("access claims: %s", sync_access_claims(config.allowed_uids()))
-        except Exception as e:
-            log.error("access claims not synchronised: %s", type(e).__name__)
+    if gcp.auth_mode() != "vercel_oidc":
+        # On Vercel the credential only exists inside a request (the platform's identity
+        # token arrives with it), so there this happens with the first request instead.
+        sync_claims_once()
     try:
         get_runner()
     except Exception as e:  # the API still answers /health and says why it is not ready
@@ -59,6 +57,26 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title="Aquatrack", version=__version__, lifespan=lifespan)
 
 
+_claims = {"synced": False}
+_claims_lock = threading.Lock()
+
+
+def sync_claims_once() -> None:
+    """A restricted deployment's security rules read a custom claim; keep it in step with
+    the list of allowed accounts, once per process. A failure leaves the door closed, never
+    open, and is tried again with the next request."""
+    if not config.restricted() or _claims["synced"]:
+        return
+    with _claims_lock:
+        if _claims["synced"]:
+            return
+        try:
+            log.info("access claims: %s", sync_access_claims(config.allowed_uids()))
+            _claims["synced"] = True
+        except Exception as e:
+            log.error("access claims not synchronised: %s", type(e).__name__)
+
+
 @app.middleware("http")
 async def platform_identity(request: Request, call_next):
     """On Vercel every request carries the deployment's short-lived identity token, which is
@@ -67,6 +85,8 @@ async def platform_identity(request: Request, call_next):
     if gcp.auth_mode() == "vercel_oidc":
         gcp.remember_request_token(request.headers.get(gcp.TOKEN_HEADER))
         await run_in_threadpool(gcp.keep_fresh)
+        if not _claims["synced"] and request.url.path != "/health":
+            await run_in_threadpool(sync_claims_once)
     return await call_next(request)
 
 
