@@ -20,6 +20,7 @@ import {
 //   CoachCard     below it: the chosen topic. Its title, kind of evidence and what to do,
 //                 one observation, the drill, and Previous / Next to move between the
 //                 topics.
+//   CoachingPending  in the card's place while the coaching is still being written.
 //   PlayFromFrame the heading of the original video: the one button that plays the
 //                 swimmer's footage from the frame chosen on the stage.
 // The card reads the same topic as the stage, so the frames and the words always belong
@@ -179,6 +180,31 @@ export function CoachCard({
           )}
           </div>
         )}
+      </div>
+    </section>
+  );
+}
+
+// Shown in the coaching card's place while the result is ready and its coaching is still
+// being written. It says only that; the card replaces it by itself when the advice lands.
+export function CoachingPending() {
+  return (
+    <section
+      aria-label="Coaching"
+      role="status"
+      aria-live="polite"
+      className="flex items-center gap-3 rounded-2xl glass p-4 sm:p-5"
+    >
+      <span
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-sky-200 border-t-sky-700 motion-reduce:animate-none"
+      />
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-slate-900">Preparing your coaching</p>
+        <p className="text-sm text-slate-600">
+          Your measurements are ready. The coaching appears here on its own, usually within a
+          couple of minutes.
+        </p>
       </div>
     </section>
   );

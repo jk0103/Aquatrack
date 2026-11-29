@@ -1055,6 +1055,12 @@ def advise_video(
         )
         store.save_advice(video, aid, built.to_firestore())
         existing = built.to_firestore()
+        # The model call takes a minute or more, and the swimmer may have deleted the video
+        # meanwhile. What was just written must not be left behind for a video that is gone.
+        current = store.get_video(video.id)
+        if current is None or current.status == Status.DELETING:
+            store.delete_video_data(current or video)
+            raise JobRequestError(404, "Video not found.")
     store.update_video(
         video.id,
         {

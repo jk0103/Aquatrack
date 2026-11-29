@@ -112,3 +112,29 @@ export function seedSyntheticSessions(owner: string): string[] {
 export function localIso(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
+
+// One stored document's fields as the emulator's REST API gives them, a write of chosen
+// fields (a field left out of `fields` but named in `mask` is removed), and a delete. Admin
+// access: only ever against the emulator.
+export async function adminGet(docPath: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`${DOCS}/${docPath}`, { headers: ADMIN });
+  return res.status === 200 ? ((await res.json()).fields ?? {}) : null;
+}
+
+export async function adminPatch(
+  docPath: string,
+  fields: Record<string, unknown>,
+  mask?: string[],
+): Promise<void> {
+  const query = (mask ?? []).map((m) => `updateMask.fieldPaths=${encodeURIComponent(m)}`).join("&");
+  const res = await fetch(`${DOCS}/${docPath}${query ? `?${query}` : ""}`, {
+    method: "PATCH",
+    headers: { ...ADMIN, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields }),
+  });
+  if (!res.ok) throw new Error(`emulator write failed: ${res.status}`);
+}
+
+export async function adminDelete(docPath: string): Promise<void> {
+  await fetch(`${DOCS}/${docPath}`, { method: "DELETE", headers: ADMIN });
+}

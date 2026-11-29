@@ -147,6 +147,10 @@ export type VideoRecord = VideoDetails & {
   latestFeedbackId: string | null;
   // Hybrid advice (videos/{id}/advice); null for videos analysed before it existed.
   latestAdviceId: string | null;
+  // The analysis that advice was made for, and when the job closed: what tells the result
+  // page whether more is still on its way (lib/coachingArrival.ts).
+  adviceAnalysisId: string | null;
+  finishedAt: Date | null;
 };
 
 export const statusLabel: Record<VideoStatus, string> = {
@@ -311,6 +315,9 @@ function toRecord(id: string, v: DocumentData): VideoRecord {
       typeof v.latestFeedbackId === "string" ? v.latestFeedbackId : null,
     latestAdviceId:
       typeof v.latestAdviceId === "string" ? v.latestAdviceId : null,
+    adviceAnalysisId:
+      typeof v.adviceSummary?.analysisId === "string" ? v.adviceSummary.analysisId : null,
+    finishedAt: v.job?.finishedAt instanceof Timestamp ? v.job.finishedAt.toDate() : null,
   };
 }
 

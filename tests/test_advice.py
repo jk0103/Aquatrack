@@ -629,3 +629,37 @@ def test_a_suggestion_about_the_legs_is_kept_but_marked_exploratory(alternating)
     by_category = suggestion(category="legs", evidence_refs=["leg_line_angle"])
     kept = advice.check(answer(suggestions=[by_field, by_category]), profile)["suggestions"]
     assert [s.evidence_basis for s in kept] == ["exploratory", "exploratory"]
+
+
+def test_a_video_deleted_during_the_model_call_gets_no_advice_left_behind(stored):
+    """The call takes a minute or more (FAKE interpreter here). Deleting the video in that
+    time must not leave its advice stored under a record that no longer exists."""
+    store, raw, result = stored
+    video = store.get_video("vid1")
+
+    class DeletedMeanwhile(FakeInterpreter):
+        def interpret(self, payload):
+            store.delete_video_data(video)  # what DELETE /videos/{id} does
+            return super().interpret(payload)
+
+    fake = DeletedMeanwhile(answer())
+    with pytest.raises(jobs.JobRequestError):
+        jobs.advise_video(store, video, "a1", raw, result, fake)
+    assert fake.calls == 1
+    assert store.get_video("vid1") is None  # and it is not brought back
+    assert not [key for key in store.advice if key[0] == "vid1"]
+
+
+def test_a_video_being_deleted_during_the_model_call_is_finished_off(stored):
+    store, raw, result = stored
+    video = store.get_video("vid1")
+
+    class DeletingMeanwhile(FakeInterpreter):
+        def interpret(self, payload):
+            store.videos["vid1"]["status"] = "deleting"  # deletion started, not finished
+            return super().interpret(payload)
+
+    with pytest.raises(jobs.JobRequestError):
+        jobs.advise_video(store, video, "a1", raw, result, DeletingMeanwhile(answer()))
+    assert store.get_video("vid1") is None
+    assert not [key for key in store.advice if key[0] == "vid1"]

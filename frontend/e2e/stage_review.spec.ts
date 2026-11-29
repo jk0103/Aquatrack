@@ -17,7 +17,7 @@ import path from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { REPO, signIn } from "./helpers";
+import { adminDelete, adminGet, adminPatch, REPO, signIn } from "./helpers";
 
 const FILE = process.env.STAGE_REVIEW ?? "";
 test.skip(!FILE || !existsSync(FILE), "stage review not requested");
@@ -495,5 +495,69 @@ test("on a phone: the focus, the frames, the words and the video fit, in that or
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(OUT, `15-phone-${key}-first-screen.png`) });
     await shot(page, `16-phone-${key}-page`, true);
+  }
+});
+
+// The worker marks a video ready before the advice (one model call, a minute or more) and
+// its frames are stored. Replayed here on a stored result by taking the advice and its
+// frames away with the emulator's admin access and putting them back in the worker's
+// order. Nothing is analysed and no model is called; it shows that the open page follows.
+test("coaching stored after the result appears on the open page, frames included", async ({
+  page,
+}) => {
+  const vid = account.videos.sprint;
+  const video = (await adminGet(`videos/${vid}`)) as Record<string, never>;
+  const adviceId = (video.latestAdviceId as { stringValue: string }).stringValue;
+  const framesDoc = `videos/${vid}/frames/advice-${adviceId}`;
+  const frames = await adminGet(framesDoc);
+  expect(frames, "the seeded video has advice frames").not.toBeNull();
+  const job = (video.job as { mapValue: { fields: Record<string, unknown> } }).mapValue.fields;
+  const finished = (iso: string) => ({
+    job: { mapValue: { fields: { ...job, finishedAt: { timestampValue: iso } } } },
+  });
+  try {
+    // Ready a moment ago, no advice yet.
+    await adminDelete(framesDoc);
+    await adminPatch(`videos/${vid}`, finished(new Date().toISOString()), [
+      "latestAdviceId",
+      "adviceSummary",
+      "job",
+    ]);
+    await page.goto(`/history/${vid}`);
+    const pending = page.getByRole("status").filter({ hasText: "Preparing your coaching" });
+    await expect(pending).toBeVisible();
+    await expect(detail(page)).toHaveCount(0);
+    await expect(nothing(page)).toHaveCount(0); // "no clear issue" is not claimed meanwhile
+    await expect(title(page)).toHaveText(SWIM);
+    await page.evaluate(() => ((window as never as { stayed: boolean }).stayed = true));
+    await page.screenshot({ path: path.join(OUT, "19-coaching-pending.png") });
+
+    // The advice lands: the card replaces the note, by itself. Its frames are not stored yet.
+    await adminPatch(
+      `videos/${vid}`,
+      { latestAdviceId: video.latestAdviceId, adviceSummary: video.adviceSummary },
+      ["latestAdviceId", "adviceSummary"],
+    );
+    await expect(focus(page)).toBeVisible();
+    await expect(pending).toHaveCount(0);
+    await expect(stage(page).getByRole("list", { name: "Frames" })).toHaveCount(0);
+
+    // The frames land a moment later and are picked up without a reload.
+    await adminPatch(framesDoc, frames!);
+    await expect(
+      stage(page).getByRole("list", { name: "Frames" }).getByRole("button").first(),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(play(page)).toBeVisible();
+    await expect(evidence(page)).not.toHaveAttribute("open", "");
+    expect(await page.evaluate(() => (window as never as { stayed?: boolean }).stayed)).toBe(true);
+    await page.screenshot({ path: path.join(OUT, "20-coaching-arrived.png") });
+  } finally {
+    // Leave the seeded account as it was found.
+    await adminPatch(framesDoc, frames!);
+    await adminPatch(
+      `videos/${vid}`,
+      { latestAdviceId: video.latestAdviceId, adviceSummary: video.adviceSummary, job: video.job },
+      ["latestAdviceId", "adviceSummary", "job"],
+    );
   }
 });

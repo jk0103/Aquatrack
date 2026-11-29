@@ -13,7 +13,12 @@ import {
   ProblemFrameStage,
   ResultPills,
 } from "@/app/components/ProblemFrameStage";
-import { CoachCard, PlayFromFrame, ResultHeader } from "@/app/components/ResultCoach";
+import {
+  CoachCard,
+  CoachingPending,
+  PlayFromFrame,
+  ResultHeader,
+} from "@/app/components/ResultCoach";
 import { NextVideoList, SuggestedPlanCard } from "@/app/components/ResultLower";
 import { useUser } from "@/app/components/AppShell";
 import { ChevronIcon } from "@/app/components/icons";
@@ -23,6 +28,12 @@ import { loadAnalysis } from "@/app/lib/analysisLoad";
 import type { AnalysisV1 } from "@/app/lib/analysisV1";
 import { emptyHeadline, type Advice } from "@/app/lib/advice";
 import { loadAdvice } from "@/app/lib/adviceLoad";
+import {
+  arrivalDeadline,
+  coachingPending,
+  currentAdviceId,
+  loadWhenStored,
+} from "@/app/lib/coachingArrival";
 import { buildTopics, currentTopic } from "@/app/lib/stageTopics";
 import type { Feedback } from "@/app/lib/feedback";
 import { loadFeedback } from "@/app/lib/feedbackLoad";
@@ -165,7 +176,21 @@ export default function UploadPage() {
 
   // Advice (coaching suggestions, general practice) was stored when the video was analysed.
   // Reading it here never calls a model. Videos analysed before it existed have none.
-  const adviceId = video?.status === "ready" ? video.latestAdviceId : null;
+  // It is stored a minute or more after the result is ready; the video document this page
+  // listens to then names it, and it is read here, without a reload.
+  const adviceId = video ? currentAdviceId(video) : null;
+  // While the job has only just finished, more may still be on its way; the clock is read
+  // again when that stops being true.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const arrivingUntil = video ? arrivalDeadline(video) : null;
+  useEffect(() => {
+    if (arrivingUntil === null) return;
+    const wait = arrivingUntil - Date.now();
+    if (wait <= 0) return;
+    const t = setTimeout(() => setNowMs(Date.now()), wait + 250);
+    return () => clearTimeout(t);
+  }, [arrivingUntil]);
+  const pendingCoaching = !!video && coachingPending(video, nowMs);
   const [adv, setAdv] = useState<{ id: string; value: Advice | null } | null>(null);
   useEffect(() => {
     if (!id || !adviceId) return;
@@ -186,14 +211,13 @@ export default function UploadPage() {
   } | null>(null);
   useEffect(() => {
     if (!id || !feedbackId) return;
-    let live = true;
-    loadProblemFrames(id, feedbackId)
-      .then((value) => live && setFr({ id: feedbackId, value }))
-      .catch(() => live && setFr({ id: feedbackId, value: null }));
-    return () => {
-      live = false;
-    };
-  }, [id, feedbackId]);
+    // Stored a while after the feedback that names them: read again while that can be.
+    return loadWhenStored(
+      () => loadProblemFrames(id, feedbackId),
+      (value) => setFr({ id: feedbackId, value }),
+      { retryUntilMs: arrivingUntil },
+    );
+  }, [id, feedbackId, arrivingUntil]);
   // undefined while loading
   const loadedFrames = !feedbackId
     ? null
@@ -213,14 +237,13 @@ export default function UploadPage() {
   const adviceFramesWanted = advice?.source === "ai" && advice.suggestions.length > 0;
   useEffect(() => {
     if (!id || !adviceId || !adviceFramesWanted) return;
-    let live = true;
-    loadAdviceFrames(id, adviceId)
-      .then((value) => live && setAfr({ id: adviceId, value }))
-      .catch(() => live && setAfr({ id: adviceId, value: null }));
-    return () => {
-      live = false;
-    };
-  }, [id, adviceId, adviceFramesWanted]);
+    // Stored a moment after the advice itself: read again while that can be.
+    return loadWhenStored(
+      () => loadAdviceFrames(id, adviceId),
+      (value) => setAfr({ id: adviceId, value }),
+      { retryUntilMs: arrivingUntil },
+    );
+  }, [id, adviceId, adviceFramesWanted, arrivingUntil]);
   const loadedAdviceFrames = !adviceId || !adviceFramesWanted
     ? null
     : afr && afr.id === adviceId
@@ -355,7 +378,7 @@ export default function UploadPage() {
           title={heading}
           meta={meta}
           empty={
-            topic
+            topic || pendingCoaching
               ? null
               : emptyHeadline(
                   advice,
@@ -378,6 +401,11 @@ export default function UploadPage() {
         />
         {/* The rest of the chosen topic, and the original video right beside or under it.
             The stage shows the video itself when there are no frames. */}
+        {pendingCoaching && (
+          <div className="mt-4">
+            <CoachingPending />
+          </div>
+        )}
         {(topic || hasFrames) && (
           <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
             {topic && (
