@@ -1,5 +1,9 @@
 # Deployment plan (for approval; nothing is deployed)
 
+> Superseded for production hosting on 2026-11-27: the owner chose Vercel plus a separate GPU
+> job. See `docs/PRODUCTION_ARCHITECTURE.md`. The Render material below describes the school
+> demonstration and earlier planning.
+
 **Scope (owner's decision, 2026-11-16):** AquaTrack is permanently a free, noncommercial
 student research and educational project. This plan is about what it would cost and take to
 test and, if approved, run that free project. There is no commercial launch, no paid tier

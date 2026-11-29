@@ -141,8 +141,12 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   licence file without approval, and every push still needs the owner's go-ahead after a
   check that nothing private is tracked. The owner prefers reusing an existing AquaTrack
   Firebase project over creating one; never use a project that belongs to another app.
-- Planned production: Render (frontend and API) + Firebase; a GPU service only if measured
-  need. Nothing is deployed yet.
+- Planned production (owner's decision, 2026-11-27): Vercel for the Next.js app and, as a
+  second project, the request-only FastAPI API; Firebase; real inference on a separate paid
+  GPU job that runs the existing worker and takes jobs from the Firestore queue. Render and
+  `aquatrack-demo-9fe87` are the school demo only, never production. Specification:
+  `docs/PRODUCTION_ARCHITECTURE.md`. The first resources exist since 2026-11-29
+  (`docs/PHASE_9E_DEPLOYMENT.md`, section 7): restricted testing, not a launch.
 
 ## Measurement and evidence rules
 
