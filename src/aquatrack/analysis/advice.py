@@ -28,9 +28,10 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from aquatrack import __version__
-from aquatrack.analysis import advice_evidence, motion_profile
+from aquatrack.analysis import advice_evidence, domains, motion_profile
 from aquatrack.contracts import (
     Advice,
+    AdviceFinding,
     AdviceObservation,
     AdvicePractice,
     AdviceRejected,
@@ -41,13 +42,14 @@ from aquatrack.training import library
 
 log = logging.getLogger("aquatrack.advice")
 
-PROMPT_VERSION = "2026.11-4"  # -4: a suggestion names the movement and states its numbers
+# -4: a suggestion names the movement and states its numbers.
+# -5: four technique domains; as many suggestions as the evidence supports, none required.
+PROMPT_VERSION = "2026.11-5"
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
 DEFAULT_TIMEOUT_S = 300
 DEFAULT_MAX_CALLS_PER_DAY = 100
-MAX_SUGGESTIONS = 3
 MIN_CYCLES_FOR_PATTERN = 2
 MIN_USABLE_SHARE = 0.6  # of frames, for the joints a suggestion is about
 # Below this many trusted cycles of the followed arm a pattern is a small sample: it is kept
@@ -98,8 +100,15 @@ belongs in data_quality, not in suggestions.
 - observations: what the measurements show, stated plainly with the numbers.
 - consistent: what the swimmer repeats well. A steady rhythm or a repeatable pull goes \
 here. It is never a suggestion and never a problem.
-- suggestions: at most three, the most useful first. Each is a coaching hypothesis about \
-something the swimmer does, seen in at least two stroke cycles or as a steady trend over \
+- The analysis is reported in four technique domains (input: domains, and each metric's \
+domain): body_position, arm_technique, kick_leg_position, stroke_rhythm. Look at all four. \
+A domain with nothing measured, or nothing that differs, gets no suggestion: say in \
+data_quality what could not be measured there.
+- suggestions: as many as the evidence supports, the most useful first, and none when it \
+supports none. There is no number to reach and none to stay under: one per distinct \
+movement, never two about the same measurement, and never one made to cover a domain. \
+Give each its domain. Each is a coaching hypothesis about something the swimmer \
+does, seen in at least two stroke cycles or as a steady trend over \
 several, and larger than the stated measurement uncertainty. Give: what was noticed, why it \
 may matter (as a possibility, not an established cause), something concrete to try in the \
 water, a drill, and what to look for in the next video. Choose drill_id from the drill list \
@@ -111,6 +120,7 @@ about and why you raise it:
 catch began later than the others"). Not an instruction and not a topic: no "Check your \
 timing", "Improve your catch", "Work on consistency".
   - noticed: what was measured, in which stroke cycles, with the values. Take them from \
+measurement_comparisons_by_cycle (the measurements themselves, with their status) or \
 motion.comparisons_over_trusted_cycles: the values by cycle, the typical value, the cycle \
 that stands out, its value and its difference from typical are given there so that you do \
 not compute anything. Say which part of the stroke stayed the same, if one did. When \
@@ -175,6 +185,7 @@ SCHEMA = _obj(
         "items": _obj(
             title=_STR,
             category={"type": "string", "enum": CATEGORIES},
+            domain={"type": "string", "enum": list(domains.DOMAIN_IDS)},
             noticed=_STR,
             why_it_may_matter=_STR,
             try_this=_STR,
@@ -418,9 +429,24 @@ class Checker:
     def comparison(self, item: dict):
         """The measured comparison behind a suggestion: the first value it cites that has a
         per-cycle series. Computed from the profile, never taken from the model's text."""
-        return advice_evidence.compare(
-            advice_evidence.feature_of(item["evidence_refs"]), self.profile
-        )
+        return advice_evidence.comparison_for(item["evidence_refs"], self.profile)
+
+    def domain(self, item: dict) -> str:
+        """The technique domain of a suggestion: the model's own when it names one of the
+        four, else the domain of what it cites."""
+        named = str(item.get("domain") or "")
+        if named in domains.DOMAIN_IDS:
+            return named
+        return domains.domain_of_refs(item["evidence_refs"], item.get("category", ""))
+
+    def cited_metrics(self, item: dict) -> list[str]:
+        """Which of the twelve measurements a suggestion cites, in the order cited."""
+        found = []
+        for ref in item["evidence_refs"]:
+            for part in ref.replace("[", ".").replace("]", "").split("."):
+                if part in domains.METRIC_DOMAIN and part in self.metrics and part not in found:
+                    found.append(part)
+        return found
 
     def tentative(self, item: dict) -> list[str]:
         """Why a suggestion that passed the checks is still only a first indication. These
@@ -561,15 +587,22 @@ def check(answer: dict, profile: dict) -> dict:
                 )
             else:
                 kept[kind].append(AdviceObservation(**item))
+    families: dict[str, int] = {}  # underlying measurement -> the suggestion that has it
     for item in answer.get("suggestions", []):
         reasons = checker.suggestion(item)
-        if not reasons and len(kept["suggestions"]) >= MAX_SUGGESTIONS:
-            reasons = ["more than three suggestions: only the first three are kept"]
+        comparison = None if reasons else checker.comparison(item)
+        family = advice_evidence.family_of(comparison.feature) if comparison else ""
+        if family and family in families:
+            # Two suggestions on one measurement are one finding said twice: the first stays.
+            reasons = [f"is about the same measurement as suggestion {families[family]}"]
         if reasons:
             kept["rejected"].append(
                 AdviceRejected(kind="suggestion", title=item["title"][:120], reasons=reasons)
             )
             continue
+        if family:
+            families[family] = len(kept["suggestions"]) + 1
+        cited = checker.cited_metrics(item)
         drill = checker.drills.get(item["drill_id"])
         kept["suggestions"].append(
             AdviceSuggestion(
@@ -590,7 +623,10 @@ def check(answer: dict, profile: dict) -> dict:
                 tentative=bool(checker.tentative(item)),
                 tentative_reasons=checker.tentative(item),
                 evidence_basis="exploratory" if checker.exploratory(item) else "measured",
-                comparison=checker.comparison(item),
+                comparison=comparison,
+                domain=checker.domain(item),
+                metric_keys=cited,
+                metric_status={k: checker.metrics[k] for k in cited},
             )
         )
     # Measured evidence first: an exploratory suggestion never leads the list.
@@ -638,13 +674,43 @@ def _base(result: AnalysisResult, analysis_id: str, profile: dict, goals, level)
     }
 
 
+def findings(suggestions: list[AdviceSuggestion], noted: list) -> list[AdviceFinding]:
+    """Every finding in display order: recommendations as the checks ordered them, then the
+    observations, strongest first. One entry per finding; its id is also its frames' id."""
+    out = [
+        AdviceFinding(
+            id=s.id,
+            kind="recommendation",
+            domain=s.domain,
+            title=s.title,
+            metric_keys=s.metric_keys,
+        )
+        for s in suggestions
+    ]
+    out += [
+        AdviceFinding(
+            id=n.id,
+            kind="observation",
+            domain=n.domain,
+            title=n.title,
+            metric_keys=[n.metric_key] if n.metric_key else [],
+        )
+        for n in noted
+    ]
+    for k, f in enumerate(out, 1):
+        f.order = k
+    return out
+
+
 def deterministic(result, analysis_id, profile, goals, level, reason: str) -> Advice:
+    # What was measured does not depend on a model having been asked.
+    noted = advice_evidence.noted(profile)
     return Advice(
         **_base(result, analysis_id, profile, goals, level),
         source="deterministic",
         fallback_reason=reason,
-        # What was measured does not depend on a model having been asked.
-        noted=advice_evidence.noted(profile),
+        noted=noted,
+        findings=findings([], noted),
     )
 
 
@@ -693,6 +759,15 @@ def build_advice(
         for q in answer.get("data_quality", [])
         if not _ungrounded([q["problem"], q.get("affects", "")], _numbers(profile))
     ]
+    # A difference a suggestion already shows is not shown twice.
+    noted = advice_evidence.noted(
+        profile,
+        {
+            advice_evidence.family_of(s.comparison.feature)
+            for s in kept["suggestions"]
+            if s.comparison
+        },
+    )
     summary = answer.get("summary", "")
     if _ungrounded([summary], _numbers(profile)) or UNSAFE.search(summary):
         summary = ""
@@ -709,10 +784,8 @@ def build_advice(
         observations=kept["observations"],
         consistent=kept["consistent"],
         suggestions=kept["suggestions"],
-        # A difference a suggestion already shows is not shown twice.
-        noted=advice_evidence.noted(
-            profile, {s.comparison.feature for s in kept["suggestions"] if s.comparison}
-        ),
+        noted=noted,
+        findings=findings(kept["suggestions"], noted),
         rejected=kept["rejected"],
         limitations=LIMITATIONS,
     )

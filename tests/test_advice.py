@@ -295,14 +295,19 @@ def test_an_unknown_drill_is_removed_without_dropping_the_suggestion(alternating
     )
 
 
-def test_at_most_three_suggestions_and_a_steady_stroke_is_not_a_problem(steady):
+def test_one_suggestion_per_measurement_and_a_steady_stroke_is_not_a_problem(steady):
     result, profile = steady
+    # Four suggestions on one measurement are one finding said four times: the first stays,
+    # and the others are dropped one by one with the reason. There is no limit on how many
+    # different findings a clip may have (tests/test_analysis_9t.py).
     four = [
         suggestion(title=f"S{n}", category="timing", evidence_refs=["cycle_duration"])
         for n in range(4)
     ]
     made = advice.build_advice(result, "a1", profile, FakeInterpreter(answer(suggestions=four)))
-    assert [s.title for s in made.suggestions] == ["S0", "S1", "S2"]
+    assert [s.title for s in made.suggestions] == ["S0"]
+    assert [r.title for r in made.rejected] == ["S1", "S2", "S3"]
+    assert all("same measurement as suggestion 1" in r.reasons[0] for r in made.rejected)
     none = advice.build_advice(result, "a1", profile, FakeInterpreter(answer(suggestions=[])))
     assert (
         none.source == "ai" and none.suggestions == [] and none.consistent and none.general_practice

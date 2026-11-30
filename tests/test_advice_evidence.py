@@ -252,13 +252,9 @@ def test_without_a_reason_to_doubt_it_one_cycle_is_still_only_one_cycle():
     n = advice_evidence.noted(profile([0.33, 0.38, 0.83, 0.47, 0.4, 0.36]))[0]
     assert n.comparison.caveats == [advice_evidence.FRONT_CAVEAT]
     assert "not confirmed" in n.could_mean  # the glide in front is never verified
-    steady = dict(profile([2.4, 2.5, 3.6, 2.45]))
-    steady["motion"]["cycle_to_cycle"] = {
-        "cycle_duration_s": steady["motion"]["cycle_to_cycle"]["front_phase_s"]
-    }
-    n = advice_evidence.noted(steady)[0]
-    assert n.title == "One stroke cycle time was measured longer than the others"  # no arm
-    assert n.comparison.caveats == [] and "One cycle does not show a habit." in n.could_mean
+    # A value with no reason to doubt it (a measured cycle time, tests/test_analysis_9t.py):
+    # still one cycle, never a habit.
+    assert "One cycle does not show a habit." not in n.could_mean
 
 
 def test_nothing_is_noted_for_a_small_difference_or_a_steady_swimmer():

@@ -255,3 +255,15 @@ same way.
 Playing from a frame is now one button on the original video's own heading, following the
 chosen frame and topic; the buttons on the stage and in the card were removed. Tested the
 same way (times checked against the frame's own time, desktop and phone widths).
+
+## Phase 9U: result page on the 9T documents (2026-11-30)
+
+`docs/analysis-9u/RESULTS_UI.md`. The result page shows an overview, every finding on a card
+of its own (recommendations and observations, no fixed number, each tied to its own frames)
+and the four technique areas with all twelve measurements. Implemented; unit-tested on the
+9T example documents; tested in a local browser against the emulator at 1440 / 1280 / 768 /
+390 px, light and dark, on synthetic test data and on one private pool clip's saved pose put
+through the 9T code. Not verified with real data online: no 9T document has come from the
+deployed worker, and no model has answered the 9T prompt, so several real recommendations
+on one swim have not been seen. Not deployed.
+

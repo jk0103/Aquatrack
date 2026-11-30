@@ -62,9 +62,9 @@ test("a deterministic document never shows suggestions, even if some were stored
   assert.equal(a.fallbackReason, "AI advice is not enabled");
 });
 
-test("at most three suggestions, and incomplete ones are left out", () => {
+test("every stored suggestion is kept (no fixed number), and incomplete ones are left out", () => {
   const many = [1, 2, 3, 4, 5].map((n) => suggestion(n));
-  assert.equal(parseAdvice(doc({ suggestions: many }))!.suggestions.length, 3);
+  assert.equal(parseAdvice(doc({ suggestions: many }))!.suggestions.length, 5);
   const broken = [suggestion(1, { noticed: "" }), suggestion(2)];
   assert.deepEqual(parseAdvice(doc({ suggestions: broken }))!.suggestions.map((s) => s.id), ["s2"]);
 });

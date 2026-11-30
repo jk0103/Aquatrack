@@ -1,0 +1,784 @@
+{
+ "_case": "One observation (arm technique), no recommendation, with frames.",
+ "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
+ "advice": {
+  "advice_version": "1.5",
+  "analysis_id": "EXAMPLE_ANALYSIS",
+  "analysis_schema_version": "1.3",
+  "consistent": [],
+  "created_at": "2026-11-30T00:00:00+00:00",
+  "data_quality": [],
+  "engine_version": "0.4.0",
+  "fallback_reason": "AI advice is not enabled",
+  "findings": [
+   {
+    "domain": "arm_technique",
+    "id": "n1",
+    "kind": "observation",
+    "metric_keys": [],
+    "order": 1,
+    "title": "One left-arm reach-to-catch time was measured longer than the others"
+   }
+  ],
+  "general_practice": [
+   {
+    "activity_id": "tech.count_strokes",
+    "instructions": [
+     "Swim one length of easy freestyle and count every hand entry.",
+     "Rest, then swim the next length at the same easy effort and count again.",
+     "Just notice whether the count stays the same. There is no number to aim for."
+    ],
+    "name": "Count your strokes",
+    "purpose": "Notice your own stroke rhythm from one length to the next.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   },
+   {
+    "activity_id": "tech.even_pace",
+    "instructions": [
+     "Swim each repeat of freestyle at the same comfortable effort, not fast.",
+     "Try to make the last repeat feel the same as the first.",
+     "If the effort starts to climb, rest longer before the next one."
+    ],
+    "name": "Even-effort repeats",
+    "purpose": "Practise swimming repeats at one steady, comfortable effort.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   },
+   {
+    "activity_id": "tech.head_still",
+    "instructions": [
+     "Swim easy freestyle looking down and slightly forward.",
+     "Keep your head still between breaths and turn it only to breathe.",
+     "Keep the kick small and steady."
+    ],
+    "name": "Still head, eyes down",
+    "purpose": "Practise a steady head position while swimming easy freestyle.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   }
+  ],
+  "library_version": "2026.11-1",
+  "limitations": [],
+  "model": "",
+  "noted": [
+   {
+    "comparison": {
+     "arm": "left",
+     "caveats": [
+      "The hand's position while it glides in front is the pose model's estimate: the analysis checks the arm only from the start of the pull."
+     ],
+     "difference": 0.47,
+     "domain": "arm_technique",
+     "feature": "front_phase_s",
+     "flagged_cycle": 3,
+     "flagged_value": 0.83,
+     "kind": "elapsed",
+     "label": "Reach to catch",
+     "metric_key": "",
+     "status": "",
+     "summary": "In 5 of the 6 measured stroke cycles the left arm took 0.33 s to 0.40 s from full reach to the start of the catch. In cycle 3 it took 0.83 s: 0.47 s longer than the typical 0.36 s.",
+     "typical": 0.36,
+     "unit": "s",
+     "values": [
+      {
+       "cycle": 1,
+       "end_s": 1.28,
+       "flagged": false,
+       "start_s": 1.24,
+       "value": 0.33
+      },
+      {
+       "cycle": 2,
+       "end_s": 2.4,
+       "flagged": false,
+       "start_s": 2.32,
+       "value": 0.38
+      },
+      {
+       "cycle": 3,
+       "end_s": 3.68,
+       "flagged": true,
+       "start_s": 3.64,
+       "value": 0.83
+      },
+      {
+       "cycle": 4,
+       "end_s": 4.8,
+       "flagged": false,
+       "start_s": 4.72,
+       "value": 0.36
+      },
+      {
+       "cycle": 5,
+       "end_s": 6.08,
+       "flagged": false,
+       "start_s": 6.04,
+       "value": 0.4
+      },
+      {
+       "cycle": 6,
+       "end_s": 7.2,
+       "flagged": false,
+       "start_s": 7.12,
+       "value": 0.35
+      }
+     ]
+    },
+    "conclusion": "No technique change is recommended from this measurement alone.",
+    "could_mean": "It could mean the arm stayed extended longer before it began to pull in cycle 3. Tracking uncertainty means it is not confirmed that you moved differently.",
+    "domain": "arm_technique",
+    "id": "n1",
+    "metric_key": "",
+    "title": "One left-arm reach-to-catch time was measured longer than the others"
+   }
+  ],
+  "observations": [],
+  "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "profile_version": "1.5",
+  "prompt_version": "",
+  "reasoning_effort": "",
+  "rejected": [],
+  "source": "deterministic",
+  "suggestions": [],
+  "summary": "",
+  "trusted_cycles": 0,
+  "usage": {},
+  "video_id": "vid1"
+ },
+ "analysis": {
+  "coverage": {
+   "metrics_limited": 2,
+   "metrics_reliable": 6,
+   "metrics_unavailable": 4,
+   "summary": "8 of 12 measurements could be made from this clip: 6 met their reliability criteria, 2 are limited.",
+   "tracking_grade": "good"
+  },
+  "domains": [
+   {
+    "id": "body_position",
+    "label": "Body Position",
+    "limited": 1,
+    "metric_keys": [
+     "body_line_angle",
+     "head_height"
+    ],
+    "note": "1 of 2 measurements met their reliability criteria.",
+    "reliable": 1,
+    "status": "measured",
+    "unavailable": 0
+   },
+   {
+    "id": "arm_technique",
+    "label": "Arm Technique",
+    "limited": 0,
+    "metric_keys": [
+     "pull_depth",
+     "elbow_angle_min",
+     "catch_forearm_angle",
+     "pull_path_variation"
+    ],
+    "note": "None of these measurements could be made from this clip.",
+    "reliable": 0,
+    "status": "unavailable",
+    "unavailable": 4
+   },
+   {
+    "id": "kick_leg_position",
+    "label": "Kick & Leg Position",
+    "limited": 0,
+    "metric_keys": [
+     "leg_line_angle"
+    ],
+    "note": "1 of 1 measurements met their reliability criteria.",
+    "reliable": 1,
+    "status": "measured",
+    "unavailable": 0
+   },
+   {
+    "id": "stroke_rhythm",
+    "label": "Stroke Rhythm & Consistency",
+    "limited": 1,
+    "metric_keys": [
+     "stroke_rate",
+     "cycle_duration",
+     "cycle_count",
+     "rhythm_variation",
+     "cycle_time_change"
+    ],
+    "note": "4 of 5 measurements met their reliability criteria.",
+    "reliable": 4,
+    "status": "measured",
+    "unavailable": 0
+   }
+  ],
+  "engine_version": "0.4.0",
+  "metrics": [
+   {
+    "basis": "11 reliable cycles of the left arm",
+    "coverage_pct": null,
+    "description": "Full arm cycles per minute. One cycle is one full turn of one arm, so both arms together make two strokes per cycle.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "timing",
+    "high": 50.0,
+    "key": "stroke_rate",
+    "kind": "temporal",
+    "label": "Stroke rate",
+    "limitations": [
+     "From the cycles that could be followed; a short clip covers only a few."
+    ],
+    "low": 50.0,
+    "n_cycles": 11,
+    "reason": "",
+    "side": null,
+    "status": "reliable",
+    "unit": "cycles/min",
+    "value": 50.0
+   },
+   {
+    "basis": "11 reliable cycles of the left arm",
+    "coverage_pct": null,
+    "description": "Median time from one mid-pull of an arm to its next.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "timing",
+    "high": 1.2,
+    "key": "cycle_duration",
+    "kind": "temporal",
+    "label": "Time per stroke cycle",
+    "limitations": [
+     "Timed to the nearest video frame."
+    ],
+    "low": 1.2,
+    "n_cycles": 11,
+    "reason": "",
+    "side": null,
+    "status": "reliable",
+    "unit": "s",
+    "value": 1.2
+   },
+   {
+    "basis": "11 reliable cycles of the left arm",
+    "coverage_pct": null,
+    "description": "Whole cycles of one arm between its first and last mid-pull in the clip. Each cycle is two arm strokes (one per arm).",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "timing",
+    "high": null,
+    "key": "cycle_count",
+    "kind": "temporal",
+    "label": "Stroke cycles counted",
+    "limitations": [
+     "Not the number of strokes in a length: the clip's first and last part-cycles are left out."
+    ],
+    "low": null,
+    "n_cycles": 11,
+    "reason": "",
+    "side": null,
+    "status": "reliable",
+    "unit": "cycles",
+    "value": 11.0
+   },
+   {
+    "basis": "11 reliable cycles of the left arm",
+    "coverage_pct": null,
+    "description": "How much the cycle time changes from cycle to cycle (standard deviation as a share of the mean). Lower means a steadier rhythm.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "consistency",
+    "high": null,
+    "key": "rhythm_variation",
+    "kind": "temporal",
+    "label": "Rhythm variation",
+    "limitations": [
+     "With few cycles one odd cycle moves this a lot.",
+     "It does not say why the rhythm changed (a breath, a turn, the camera).",
+     "One video frame is 3.3% of a cycle here, so differences of that size are below what can be timed."
+    ],
+    "low": null,
+    "n_cycles": 11,
+    "reason": "",
+    "side": null,
+    "status": "reliable",
+    "unit": "%",
+    "value": 0.0
+   },
+   {
+    "basis": "11 reliable cycles of the left arm; level taken from the frame horizontal",
+    "coverage_pct": 100.0,
+    "description": "Angle of the shoulder-hip-ankle line against the direction of travel. 0 is level; positive means the feet are lower than the shoulders.",
+    "domain": "body_position",
+    "excluded_cycles": 0,
+    "group": "body",
+    "high": 0.0,
+    "key": "body_line_angle",
+    "kind": "geometric",
+    "label": "Body line angle",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "Depends on knowing which way is level in the picture.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": 0.0,
+    "n_cycles": 11,
+    "reason": "The direction of travel could not be found, so the picture's own horizontal is used: a tilted camera shifts this angle.",
+    "side": null,
+    "status": "limited",
+    "unit": "deg",
+    "value": 0.0
+   },
+   {
+    "basis": "11 reliable cycles of the left arm",
+    "coverage_pct": 100.0,
+    "description": "Angle of the hip-to-ankle line against the trunk line carried on past the hips. 0 is one straight line; positive means the legs sit below it.",
+    "domain": "kick_leg_position",
+    "excluded_cycles": 0,
+    "group": "body",
+    "high": 0.0,
+    "key": "leg_line_angle",
+    "kind": "geometric",
+    "label": "Legs against the trunk line",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "The kick moves the ankles; the median over each cycle is used.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": 0.0,
+    "n_cycles": 11,
+    "reason": "",
+    "side": null,
+    "status": "reliable",
+    "unit": "deg",
+    "value": 0.0
+   },
+   {
+    "basis": "11 reliable cycles of the left arm",
+    "coverage_pct": 100.0,
+    "description": "How far the middle of the face sits above (positive) or below the trunk line carried forward past the shoulders. 0 is in line with the trunk.",
+    "domain": "body_position",
+    "excluded_cycles": 0,
+    "group": "body",
+    "high": -0.0,
+    "key": "head_height",
+    "kind": "geometric",
+    "label": "Head against the trunk line",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "The face points stand in for the head; the trunk line shifts a little as the shoulders roll.",
+     "Includes the moments of breathing.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": -0.0,
+    "n_cycles": 11,
+    "reason": "",
+    "side": null,
+    "status": "reliable",
+    "unit": "trunk lengths",
+    "value": 0.0
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Deepest point of the wrist below the shoulder during the underwater pull, for the arm nearer the camera.",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "arm",
+    "high": null,
+    "key": "pull_depth",
+    "kind": "geometric",
+    "label": "Pull depth",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "Only the arm nearer the camera; the other arm is not measured.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The footage does not show clearly which arm is nearer the camera. Arm shape is only read from the nearer arm.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "trunk lengths",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Smallest elbow angle seen in the picture while the arm passes under the shoulder, for the arm nearer the camera (180 is a straight arm).",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "arm",
+    "high": null,
+    "key": "elbow_angle_min",
+    "kind": "proxy",
+    "label": "Elbow bend in the pull (2D)",
+    "limitations": [
+     "A picture angle, not the true joint angle: an arm bent toward or away from the camera looks straighter or more bent than it is.",
+     "Only the arm nearer the camera, and not the end of the push: near the hip and the surface the wrist is often placed wrongly.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The footage does not show clearly which arm is nearer the camera. Arm shape is only read from the nearer arm.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "deg",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "How far the forearm still points forward, away from straight down, at the moment the upper arm has dropped 45 degrees below the direction of travel, for the arm nearer the camera. 0 is a forearm pointing straight down.",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "arm",
+    "high": null,
+    "key": "catch_forearm_angle",
+    "kind": "proxy",
+    "label": "Forearm angle at the catch (2D)",
+    "limitations": [
+     "A picture angle: a forearm turned toward or away from the camera looks more or less vertical than it is.",
+     "Only the arm nearer the camera, and only pulls whose start was followed.",
+     "Checked against human labels on SWIM-360 (370 frames, 9 freestyle swims): forearm direction within 2.4 degrees typically, 6.7 degrees in 9 of 10 frames, for a visible arm. Not checked as a whole metric on full clips."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The footage does not show clearly which arm is nearer the camera. Arm shape is only read from the nearer arm.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "deg",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "How far each pull's wrist path (relative to the shoulder) is from the average path of the same arm. Lower means the pulls repeat more closely.",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "consistency",
+    "high": null,
+    "key": "pull_path_variation",
+    "kind": "geometric",
+    "label": "Pull path variation",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "Pose noise adds to it, so it never reaches 0.",
+     "Only the arm nearer the camera.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The footage does not show clearly which arm is nearer the camera. Arm shape is only read from the nearer arm.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "trunk lengths",
+    "value": null
+   },
+   {
+    "basis": "11 reliable cycles of the left arm, split into thirds of the swim",
+    "coverage_pct": null,
+    "description": "Median cycle time in the last third of the swim minus the first third.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "consistency",
+    "high": null,
+    "key": "cycle_time_change",
+    "kind": "temporal",
+    "label": "Cycle time, start to end",
+    "limitations": [
+     "A change in a short clip is not evidence of fatigue."
+    ],
+    "low": null,
+    "n_cycles": 11,
+    "reason": "The change is within the normal cycle-to-cycle variation of this clip (0.00 s): no clear change.",
+    "side": null,
+    "status": "limited",
+    "unit": "s",
+    "value": 0.0
+   }
+  ],
+  "schema_version": "1.3"
+ },
+ "frames": {
+  "advice_id": "example-advice",
+  "analysis_id": "EXAMPLE_ANALYSIS",
+  "created_at": "2026-11-30T00:00:00+00:00",
+  "frames_version": "1.3",
+  "kind": "advice",
+  "suggestions": [
+   {
+    "domain": "arm_technique",
+    "empty_reason": "",
+    "evidence": "estimated",
+    "feature": "front_phase_s",
+    "frames": [
+     {
+      "arrows": [
+       {
+        "joint": "left wrist",
+        "label": "Reach: the interval starts here",
+        "label_at": [
+         0.7224,
+         0.4252
+        ],
+        "to": [
+         0.8024,
+         0.6252
+        ]
+       }
+      ],
+      "caption": "Cycle 3: Reach: the interval starts here",
+      "cycle_end_s": 3.92,
+      "cycle_index": 3,
+      "cycle_start_s": 2.72,
+      "finding_id": "",
+      "frame_id": "n1-91",
+      "frame_index": 91,
+      "height": 400,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/91.jpg",
+      "item_id": "n1",
+      "joint_confidence": 1.0,
+      "measure": "",
+      "rank": null,
+      "role": "start",
+      "sharpness": null,
+      "skeleton": {
+       "angle_at": "",
+       "angle_deg": null,
+       "joints": [
+        {
+         "at": [
+          0.625,
+          0.4925
+         ],
+         "name": "shoulder",
+         "verified": true
+        },
+        {
+         "at": [
+          0.7222,
+          0.5331
+         ],
+         "name": "elbow",
+         "verified": false
+        },
+        {
+         "at": [
+          0.8024,
+          0.6252
+         ],
+         "name": "wrist",
+         "verified": false
+        }
+       ],
+       "segments": [
+        "shoulder-elbow",
+        "elbow-wrist"
+       ],
+       "side": "left",
+       "trail": [
+        {
+         "x": 0.7347,
+         "y": 0.3447
+        },
+        {
+         "x": 0.7525,
+         "y": 0.3846
+        },
+        {
+         "x": 0.7647,
+         "y": 0.4295
+        },
+        {
+         "x": 0.7708,
+         "y": 0.4775
+        },
+        {
+         "x": 0.771,
+         "y": 0.5261
+        },
+        {
+         "x": 0.7691,
+         "y": 0.5683
+        },
+        {
+         "x": 0.778,
+         "y": 0.589
+        },
+        {
+         "x": 0.7976,
+         "y": 0.5955
+        },
+        {
+         "x": 0.8024,
+         "y": 0.6252
+        }
+       ],
+       "trail_of": "wrist"
+      },
+      "stands_out": false,
+      "t_s": 3.64,
+      "width": 640
+     },
+     {
+      "arrows": [
+       {
+        "joint": "left wrist",
+        "label": "Catch 0.83 s after reach",
+        "label_at": [
+         0.7069,
+         0.4757
+        ],
+        "to": [
+         0.7869,
+         0.6757
+        ]
+       }
+      ],
+      "caption": "Cycle 3: catch 0.83 s after reach, 0.47 s longer than the typical 0.36 s",
+      "cycle_end_s": 3.92,
+      "cycle_index": 3,
+      "cycle_start_s": 2.72,
+      "finding_id": "",
+      "frame_id": "n1-92",
+      "frame_index": 92,
+      "height": 400,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/92.jpg",
+      "item_id": "n1",
+      "joint_confidence": 1.0,
+      "measure": "0.83 s after reach",
+      "rank": null,
+      "role": "end",
+      "sharpness": null,
+      "skeleton": {
+       "angle_at": "",
+       "angle_deg": null,
+       "joints": [
+        {
+         "at": [
+          0.625,
+          0.4925
+         ],
+         "name": "shoulder",
+         "verified": true
+        },
+        {
+         "at": [
+          0.7158,
+          0.5647
+         ],
+         "name": "elbow",
+         "verified": true
+        },
+        {
+         "at": [
+          0.7869,
+          0.6757
+         ],
+         "name": "wrist",
+         "verified": true
+        }
+       ],
+       "segments": [
+        "shoulder-elbow",
+        "elbow-wrist"
+       ],
+       "side": "left",
+       "trail": [],
+       "trail_of": ""
+      },
+      "stands_out": true,
+      "t_s": 3.68,
+      "width": 640
+     },
+     {
+      "arrows": [
+       {
+        "joint": "left wrist",
+        "label": "Catch 0.36 s after reach",
+        "label_at": [
+         0.6731,
+         0.4172
+        ],
+        "to": [
+         0.7531,
+         0.6172
+        ]
+       }
+      ],
+      "caption": "Cycle 4: catch 0.36 s after reach (typical 0.36 s)",
+      "cycle_end_s": 5.12,
+      "cycle_index": 4,
+      "cycle_start_s": 3.92,
+      "finding_id": "",
+      "frame_id": "n1-120",
+      "frame_index": 120,
+      "height": 400,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/120.jpg",
+      "item_id": "n1",
+      "joint_confidence": 1.0,
+      "measure": "0.36 s after reach",
+      "rank": null,
+      "role": "end",
+      "sharpness": null,
+      "skeleton": {
+       "angle_at": "",
+       "angle_deg": null,
+       "joints": [
+        {
+         "at": [
+          0.625,
+          0.4925
+         ],
+         "name": "shoulder",
+         "verified": true
+        },
+        {
+         "at": [
+          0.7244,
+          0.5
+         ],
+         "name": "elbow",
+         "verified": true
+        },
+        {
+         "at": [
+          0.7531,
+          0.6172
+         ],
+         "name": "wrist",
+         "verified": true
+        }
+       ],
+       "segments": [
+        "shoulder-elbow",
+        "elbow-wrist"
+       ],
+       "side": "left",
+       "trail": [
+        {
+         "x": 0.8098,
+         "y": 0.4303
+        },
+        {
+         "x": 0.7938,
+         "y": 0.519
+        },
+        {
+         "x": 0.7531,
+         "y": 0.6172
+        }
+       ],
+       "trail_of": "wrist"
+      },
+      "stands_out": false,
+      "t_s": 4.8,
+      "width": 640
+     }
+    ],
+    "kind": "observation",
+    "metric_key": "",
+    "shows": "Cycle 3, the one that stands out: the start and the end of the measured interval. Cycle 4, close to the typical value: the end of its interval, for comparison.",
+    "suggestion_id": "n1"
+   }
+  ],
+  "video_id": "vid1"
+ }
+}

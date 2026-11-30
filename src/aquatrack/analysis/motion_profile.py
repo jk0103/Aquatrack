@@ -29,7 +29,8 @@ from aquatrack.contracts import AnalysisResult
 # 1.4: comparisons over the trusted cycles, computed for the interpreter.
 # 1.3: tracking is described for the swim itself, and changes of the person followed are
 # given by where they happened (whole clip, near the swim, inside the measured cycles).
-PROFILE_VERSION = "1.4"
+# 1.5: the four technique domains; each measurement's values by cycle and their comparison.
+PROFILE_VERSION = "1.5"
 SAMPLES = 12  # per stroke cycle
 MAX_CYCLES = 6
 JOINTS = {
@@ -105,7 +106,13 @@ def _metrics(result: AnalysisResult) -> list[dict]:
             "arm_side": m.side,
             "why_limited_or_unavailable": m.reason,
             "limitations": getattr(m, "limitations", []),
-            "per_cycle": [{"t_s": s.t_s, "value": s.value} for s in m.samples],
+            "domain": getattr(m, "domain", ""),
+            # 1.5: each value with the cycle it was taken from (its start and end), so that
+            # values can be compared cycle by cycle and shown with that cycle's frames.
+            "per_cycle": [
+                {"t_s": s.t_s, "value": s.value, "cycle_start_s": s.start_s, "cycle_end_s": s.end_s}
+                for s in m.samples
+            ],
         }
         for m in result.metrics
     ]
@@ -327,6 +334,7 @@ def build(pose: CleanPose, strokes: StrokeAnalysis, result: AnalysisResult) -> d
     from aquatrack.analysis import advice_evidence
 
     profile["motion"]["comparisons_over_trusted_cycles"] = advice_evidence.all_comparisons(profile)
+    profile["measurement_comparisons_by_cycle"] = advice_evidence.all_metric_comparisons(profile)
     return profile
 
 
@@ -381,6 +389,7 @@ def _build(pose, strokes, result, quality, tr, inside) -> dict:
             if inside is not None
             else tr.get("subject_uncertain"),
         },
+        "domains": [d.model_dump(mode="json") for d in result.domains],
         "metrics": _metrics(result),
         "not_measurable": [u.model_dump(mode="json") for u in result.unavailable],
         "motion": _motion(pose, strokes, followed_arm(result, strokes)),

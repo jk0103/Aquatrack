@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aquatrack.analysis import motion_profile
+from aquatrack.analysis import advice_evidence, motion_profile
 from aquatrack.analysis.problem_frames import (
     MAX_SHIFT,
     PARTS,
@@ -155,6 +155,34 @@ SPECS: dict[str, Spec] = {
         ("Head and trunk, cycle {n}",),
         "The head against the line of the trunk at the same moment of different cycles.",
     ),
+    # The measurements themselves (advice 1.5): pictured at the moment they are read, with
+    # the cycle's own stored value named beside the frame, never drawn as a number of ours.
+    "body_line_angle": Spec(
+        "body",
+        ("start",),
+        ("Body line, cycle {n}",),
+        "The line from shoulder to hip to ankle at the same moment of different cycles.",
+    ),
+    "leg_line_angle": Spec(
+        "body",
+        ("start",),
+        ("Legs against the trunk, cycle {n}",),
+        "Where the hip-to-ankle line lies against the line of the trunk, at the same moment "
+        "of different cycles. This is the position of the legs, not the kick.",
+    ),
+    "head_height": Spec(
+        "head",
+        ("start",),
+        ("Head and trunk, cycle {n}",),
+        "The head against the line of the trunk at the same moment of different cycles.",
+    ),
+    "catch_forearm_angle": Spec(
+        "arm",
+        ("catch",),
+        ("Forearm at the catch",),
+        "The arm at the moment the catch begins, in different cycles.",
+        trail_of=ARM_PATH,
+    ),
     "knee_angle_range_deg": Spec(
         "leg",
         ("knee_min", "knee_max"),
@@ -175,11 +203,7 @@ ALIASES = {
     "pull_depth": "wrist_deepest_below_shoulder",
     "pull_path_variation": "wrist_deepest_below_shoulder",
     "elbow_angle_min": "min_elbow_angle_in_cycle_deg",
-    "catch_forearm_angle": "catch_to_mid_pull_s",
-    "body_line_angle": "hip_below_shoulder_line",
     "body_line_vs_picture_horizontal_deg": "hip_below_shoulder_line",
-    "leg_line_angle": "hip_below_shoulder_line",
-    "head_height": "head_ahead_of_shoulder",
     "ankle_below_hip_line": "knee_angle_range_deg",
 }
 # What a citation is worth as a picture: a timing rhythm says least, so it is used last.
@@ -218,7 +242,9 @@ def cycles_of(strokes, motion: dict, arm: str) -> list[Cycle]:
     by_reach = {p.reach: n for n, p in enumerate(pulls)}
     series = motion.get("cycle_to_cycle") or {}
     out = []
-    listed = [c for c in strokes.cycles if c.arm == arm][: motion_profile.MAX_CYCLES]
+    # Every cycle of the arm: a measurement is compared over all of them, and the cycle
+    # that stands out may be a later one than the profile's motion paths cover.
+    listed = [c for c in strokes.cycles if c.arm == arm]
     for n, c in enumerate(listed):
         events = {"start": int(c.start)}
         if c.reach in by_reach:
@@ -378,9 +404,16 @@ def frames_for(
     spec = SPECS[feature]
     out.shows = spec.shows
     comparison = suggestion.comparison
-    if comparison is not None and comparison.feature != feature:
+    if comparison is not None and ALIASES.get(comparison.feature, comparison.feature) != feature:
         comparison = None  # the frames picture another value than the one compared
     flagged = comparison.flagged_cycle if comparison else None
+    compared = {v.cycle: v.value for v in comparison.values} if comparison else {}
+
+    def val(c: Cycle) -> float | None:
+        """The cycle's value of what is pictured: the comparison's own where there is one
+        (the same number the finding states), else the motion profile's series."""
+        return compared[c.number] if c.number in compared else c.values.get(feature)
+
     usable = [c for c in cycles if c.trusted]
     if not usable:
         out.empty_reason = "no_cycles"
@@ -404,16 +437,14 @@ def frames_for(
         # Cycles the suggestion's own times fall in are preferred, when there are enough.
         named = [c for c in usable if _cited(c, spec, view, suggestion.times_s)]
         pool = named if len(named) >= 2 else usable
-        valued = [c for c in pool if c.values.get(feature) is not None]
-        ranked = sorted(valued or pool, key=lambda c: (c.values.get(feature) or 0.0, c.number))
+        valued = [c for c in pool if val(c) is not None]
+        ranked = sorted(valued or pool, key=lambda c: (val(c) or 0.0, c.number))
         if flagged is not None and any(c.number == flagged for c in usable):
             # The comparison the card states: the cycle that stands out in full, then the
             # cycle closest to the typical value, so the frames show the same two numbers.
             out_cycle = next(c for c in usable if c.number == flagged)
-            others = [
-                c for c in usable if c.number != flagged and c.values.get(feature) is not None
-            ]
-            others.sort(key=lambda c: (abs(c.values[feature] - comparison.typical), c.number))
+            others = [c for c in usable if c.number != flagged and val(c) is not None]
+            others.sort(key=lambda c: (abs(val(c) - comparison.typical), c.number))
             order = [out_cycle, *others[:1]]
             ranked = [*reversed(others), out_cycle]
         else:
@@ -451,31 +482,54 @@ def _say_what_is_measured(out, spec: Spec, feature: str, cycles, comparison) -> 
     comparison of this value, to the typical one: the same numbers the coaching card states.
     Only the frame that pictures the value (the last of an interval) says it."""
     by_number = {c.number: c for c in cycles}
+    compared = {v.cycle: v.value for v in comparison.values} if comparison else {}
 
     def said(f) -> str:  # the frame's own label, which names the moment as well as the value
         label = f.arrows[0].label if f.arrows else f.measure
         return label[:1].lower() + label[1:]
 
+    def text(f) -> str:
+        # An interval's label already names its value; a single moment's does not.
+        return said(f) if spec.measure else f.measure[:1].lower() + f.measure[1:]
+
+    def named(f) -> str:
+        # "Cycle 3: ..." once, also where the label itself begins with the cycle.
+        said_ = text(f)
+        return (
+            said_[:1].upper() + said_[1:]
+            if said_.lower().startswith("cycle ")
+            else (f"Cycle {f.cycle_index}: {said_}")
+        )
+
     for f in out.frames:
         if f.role == "start":
             continue
-        value = by_number[f.cycle_index].values.get(feature) if f.cycle_index else None
-        if value is None or not spec.measure:
+        cycle = by_number.get(f.cycle_index)
+        value = compared.get(f.cycle_index, cycle.values.get(feature) if cycle else None)
+        if value is None:
             continue
-        f.measure = spec.measure.format(v=value)
+        if spec.measure:
+            f.measure = spec.measure.format(v=value)
+        elif comparison is not None:
+            # A measurement with no phrase of its own: its label and the cycle's value.
+            f.measure = f"{comparison.label}: {advice_evidence.fmt(value, comparison.unit)}"
+        else:
+            continue
         if comparison is None:
             continue
-        typical = f"{comparison.typical:.2f} {comparison.unit}"
+        typical = advice_evidence.fmt(comparison.typical, comparison.unit)
         if comparison.flagged_cycle == f.cycle_index:
             f.stands_out = True
-            more = "longer" if (comparison.difference or 0) > 0 else "shorter"
-            f.caption = (
-                f"Cycle {f.cycle_index}: {said(f)}, "
-                f"{abs(comparison.difference or 0):.2f} {comparison.unit} {more} than the "
-                f"typical {typical}"
+            up = (comparison.difference or 0) > 0
+            more = (
+                ("longer" if up else "shorter")
+                if comparison.kind == "elapsed"
+                else ("more" if up else "less")
             )
+            gap = advice_evidence.fmt(abs(comparison.difference or 0), comparison.unit)
+            f.caption = f"{named(f)}, {gap} {more} than the typical {typical}"
         else:
-            f.caption = f"Cycle {f.cycle_index}: {said(f)} (typical {typical})"
+            f.caption = f"{named(f)} (typical {typical})"
     if comparison is None or comparison.flagged_cycle is None:
         return
     shown = sorted({f.cycle_index for f in out.frames if f.cycle_index})
@@ -502,26 +556,29 @@ def _say_what_is_measured(out, spec: Spec, feature: str, cycles, comparison) -> 
 
 
 def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, motion: dict):
-    """Frames for every suggestion of an advice document (no images yet)."""
+    """Frames for every finding of an advice document (no images yet): each suggestion and
+    each observation gets its own group, filed under its id, with its technique domain. A
+    finding with nothing to show keeps its group, with the reason."""
     side = str(motion.get("arm_followed") or view.timing_arm or "")
     out = AdviceFrames(video_id=advice.video_id, analysis_id=advice.analysis_id)
     cycles = cycles_of(strokes, motion, side) if side in ("left", "right") else []
-    for suggestion in advice.suggestions:
-        if side not in ("left", "right"):
-            out.suggestions.append(
-                SuggestionFrames(suggestion_id=suggestion.id, empty_reason="no_cycles")
-            )
-            continue
-        out.suggestions.append(frames_for(suggestion, view, cycles, side))
+    findings = [(s, "recommendation", s) for s in advice.suggestions]
     # A measured difference has frames of its own, with or without a suggestion: the same
-    # rules, the same cycles the comparison names, filed under the observation's id.
-    for note in advice.noted:
-        if side not in ("left", "right"):
-            out.suggestions.append(
-                SuggestionFrames(suggestion_id=note.id, empty_reason="no_cycles")
-            )
-            continue
-        out.suggestions.append(frames_for(_as_cited(note), view, cycles, side))
+    # rules, the same cycles the comparison names.
+    findings += [(_as_cited(n), "observation", n) for n in advice.noted]
+    for cited, kind, finding in findings:
+        if side in ("left", "right"):
+            group = frames_for(cited, view, cycles, side)
+        else:
+            group = SuggestionFrames(suggestion_id=cited.id, empty_reason="no_cycles")
+        group.kind = kind
+        group.domain = finding.domain
+        group.metric_key = (
+            finding.comparison.metric_key if getattr(finding, "comparison", None) else ""
+        )
+        for f in group.frames:
+            f.frame_id = f"{group.suggestion_id}-{f.frame_index}"
+        out.suggestions.append(group)
     return out
 
 
@@ -534,7 +591,9 @@ def _as_cited(note) -> AdviceSuggestion:
         noticed=note.comparison.summary,
         why_it_may_matter="",
         try_this="",
-        evidence_refs=[f"motion.cycle_to_cycle.{note.comparison.feature}"],
+        evidence_refs=[
+            note.comparison.metric_key or f"motion.cycle_to_cycle.{note.comparison.feature}"
+        ],
         comparison=note.comparison,
     )
 

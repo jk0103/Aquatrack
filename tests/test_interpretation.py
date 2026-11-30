@@ -390,7 +390,7 @@ def test_findings_are_unique_stable_and_round_trip():
         and back.interpretation_version == "1.0"
         and back.rules_version == interp.RULES_VERSION
     )
-    assert (back.analysis_id, back.analysis_schema_version) == ("a1", "1.2")
+    assert (back.analysis_id, back.analysis_schema_version) == ("a1", "1.3")
     assert len(a.to_firestore().__str__()) < 60_000
 
 
