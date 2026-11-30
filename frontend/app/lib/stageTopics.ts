@@ -63,12 +63,14 @@ const NO_FRAME_NOTE = {
   no_frame_rule: "This suggestion is about something a single frame can't show",
   no_cycles: "No stroke cycle was measured to take a frame from",
   no_trusted_frame: "Not enough clear frames to show this suggestion",
+  images_missing: "The frames saved for this suggestion could not be loaded",
 } as const;
 
 const NO_FRAME_NOTE_OBSERVATION = {
   no_frame_rule: "This observation is about something a single frame can't show",
   no_cycles: "No stroke cycle was measured to take a frame from",
   no_trusted_frame: "Not enough clear frames to show this observation",
+  images_missing: "The frames saved for this observation could not be loaded",
 } as const;
 
 export function suggestionLabel(s: AdviceSuggestion): TopicLabel {

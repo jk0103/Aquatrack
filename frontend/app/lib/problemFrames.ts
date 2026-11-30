@@ -166,7 +166,14 @@ function parseFrame(raw: unknown): ProblemFrame[] {
 // events the suggestion cites; no model picked a frame or a coordinate.
 
 export type FrameEvidence = "tracked" | "estimated" | "exploratory";
-export type SuggestionEmptyReason = "" | "no_frame_rule" | "no_cycles" | "no_trusted_frame";
+// "images_missing" is never stored: the page sets it when frames were saved for a finding
+// but none of their pictures could be loaded.
+export type SuggestionEmptyReason =
+  | ""
+  | "no_frame_rule"
+  | "no_cycles"
+  | "no_trusted_frame"
+  | "images_missing";
 
 export type SuggestionFrames = {
   // The finding's id ("s1" a recommendation, "n1" an observation): the name is historical.
