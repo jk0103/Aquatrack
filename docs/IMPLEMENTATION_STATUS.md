@@ -184,6 +184,16 @@ is named for what it is; the page no longer says "no clear technique issue" on t
 evidence (this one is deployed). Open defects and the full record:
 `docs/PHASE_9L_VALIDATION.md`.
 
+9M (2026-11-30): the defects of 9L were corrected where the saved data supports a rule
+(engine 0.2.0): frames with the swimmer partly outside the picture are not a valid pose and
+are not measured; a clip where the box moved between people is held at limited; a count of
+one or two cycles is limited; advice about timing needs three reliable cycles. Implemented;
+tested on synthetic swimmers; recalculated on the saved real poses (reference clips
+unchanged, the three 9L clips corrected as intended); **not exercised by a cloud analysis**.
+Not solved: limb swaps on low-contrast clothing, choosing among several swimmers, slow
+motion. Accuracy in the supported setting is still not validated.
+`docs/PHASE_9M_RELIABILITY.md`.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,
