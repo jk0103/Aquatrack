@@ -57,6 +57,11 @@ async function idToken(page: Page): Promise<{ token: string; uid: string }> {
 test("one real cloud analysis, recorded", async ({ page }) => {
   mkdirSync(OUT, { recursive: true });
   const timeline: { at: string; what: string }[] = [];
+  const pageErrors: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error") pageErrors.push(`console: ${m.text().slice(0, 300)}`);
+  });
   const note = (what: string) => {
     timeline.push({ at: stamp(), what });
     console.log(`${stamp()} ${what}`);
@@ -118,7 +123,8 @@ test("one real cloud analysis, recorded", async ({ page }) => {
         result: !!m.querySelector('section[aria-label="Your swim"]'),
         pending: /Preparing your coaching/.test(m.innerText),
         empty: m.querySelector("header h2")?.textContent ?? null,
-        card: m.querySelector('section[aria-label="About this focus"] h2')?.textContent ?? null,
+        card: m.querySelector('section[aria-label="About this focus"] h3')?.textContent ?? null,
+        cards: m.querySelectorAll("[data-finding]").length,
         frames: [...m.querySelectorAll("img")].filter(
           (i) => i.complete && i.naturalWidth > 0,
         ).length,
@@ -226,17 +232,61 @@ test("one real cloud analysis, recorded", async ({ page }) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await shot("result-1440");
   if (done === "result") {
-    const frames = page.locator('section[aria-label="Your swim"] [aria-label^="Frame at"]');
-    const n = await frames.count();
-    for (let i = 0; i < n; i++) {
-      await frames.nth(i).click();
-      await page.waitForTimeout(1200);
-      await page
-        .locator('section[aria-label="Your swim"]')
-        .screenshot({ path: path.join(OUT, `stage-frame-${i + 1}.png`), animations: "disabled" });
+    // Every finding's card is opened in turn; the stage must then show that finding's own
+    // frames. A page with no finding still has its stage.
+    const stage = page.locator('section[aria-label="Your swim"]');
+    const cards = page.locator('section[aria-label="Findings"] [data-finding]');
+    const count = await cards.count();
+    const perFinding: { finding: string | null; title: string; frames: number; stage: string[] }[] = [];
+    for (let c = 0; c < Math.max(count, 1); c++) {
+      let finding: string | null = null;
+      let title = "";
+      if (count) {
+        const card = cards.nth(c);
+        finding = await card.getAttribute("data-finding");
+        if ((await card.getAttribute("aria-label")) !== "About this focus")
+          await card.locator("[data-open-finding]").click();
+        await page.waitForTimeout(1200);
+        title = ((await card.locator("h3").first().textContent()) ?? "").trim();
+      }
+      const frames = stage.locator('[aria-label^="Frame at"]').and(page.getByRole("button"));
+      const n = await frames.count();
+      const said: string[] = [];
+      for (let i = 0; i < n; i++) {
+        await frames.nth(i).click();
+        await page.waitForTimeout(1200);
+        said.push((await stage.innerText()).split("\n").slice(0, 6).join(" | "));
+        await stage.screenshot({
+          path: path.join(OUT, `finding-${c + 1}-frame-${i + 1}.png`),
+          animations: "disabled",
+        });
+      }
+      if (!n) await stage.screenshot({ path: path.join(OUT, `finding-${c + 1}-no-frames.png`), animations: "disabled" });
+      perFinding.push({ finding, title, frames: n, stage: said });
     }
-    const steps = page.locator('nav[aria-label="Focus points"]');
-    note(`frames on the stage: ${n}; topic navigation: ${(await steps.count()) ? "shown" : "hidden"}`);
+    note(`finding cards: ${count}; frames per finding: ${perFinding.map((f) => f.frames).join(", ")}`);
+    writeFileSync(path.join(OUT, "findings.json"), JSON.stringify(perFinding, null, 1));
+    const areas = page.locator('section[aria-label="Measurements by technique area"]');
+    note(
+      `technique areas: ${await areas.locator("article").count()}; measurement rows: ${await areas
+        .locator("article ul.divide-y > li")
+        .count()}`,
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(1500);
+    await shot("result-390");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    note(`horizontal overflow at 390: ${overflow}px`);
+    await page.getByRole("button", { name: "Dark mode" }).first().click();
+    await page.waitForTimeout(1000);
+    await shot("result-390-dark");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(1500);
+    await shot("result-1440-dark");
+    await page.getByRole("button", { name: "Light mode" }).first().click();
+    await page.waitForTimeout(800);
     await page.evaluate(() =>
       document.querySelectorAll("main details").forEach((d) => ((d as HTMLDetailsElement).open = true)),
     );
@@ -253,7 +303,7 @@ test("one real cloud analysis, recorded", async ({ page }) => {
   writeFileSync(
     path.join(OUT, "run.json"),
     JSON.stringify(
-      { name: NAME, file: path.basename(FILE), videoId, uid, outcome: done, navigations, timeline, pageLog: log },
+      { name: NAME, file: path.basename(FILE), videoId, uid, outcome: done, navigations, timeline, pageLog: log, pageErrors },
       null,
       1,
     ),
