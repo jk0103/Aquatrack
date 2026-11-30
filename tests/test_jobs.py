@@ -52,7 +52,7 @@ def test_request_queues_then_run_reaches_ready_with_real_results(store, source):
     assert video["job"]["errorCode"] is None and video["job"]["finishedAt"] is not None
     summary = video["analysisSummary"]
     assert summary == {
-        "schemaVersion": "1.2",
+        "schemaVersion": "1.3",
         "grade": "good",
         "validPosePct": 100.0,
         "swimValidPosePct": 100.0,
@@ -254,7 +254,7 @@ def test_analysis_is_followed_by_an_interpretation_stored_as_its_own_document(st
     assert video["interpretationSummary"]["priorities"] == 0
     # The analysis document itself is unchanged by interpretation.
     analysis = store.analyses[("vid1", video["latestAnalysisId"])]
-    assert "observations" not in analysis and analysis["schema_version"] == "1.2"
+    assert "observations" not in analysis and analysis["schema_version"] == "1.3"
 
 
 def test_reinterpreting_adds_a_document_and_needs_no_video_or_pose(store, source):
