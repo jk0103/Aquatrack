@@ -32,11 +32,15 @@ export function ResultHeader({
   title,
   meta,
   empty,
+  onEvidence,
 }: {
   title: string; // the swim: stroke and distance as stored
   meta: string; // date, camera
   // What to say when there is no topic at all; null when the card below speaks.
   empty: { title: string; lead: string; note: string } | null;
+  // Opens what the coaching looked at (its observations and the reasons it gave), for a
+  // result with nothing to work on; absent when there is nothing stored to show.
+  onEvidence?: () => void;
 }) {
   return (
     <header className="aq-enter mb-5">
@@ -51,6 +55,15 @@ export function ResultHeader({
           </h2>
           <p className="mt-1 max-w-3xl text-base text-slate-700">{empty.lead}</p>
           {empty.note && <p className="mt-1.5 text-sm text-slate-500">{empty.note}</p>}
+          {onEvidence && (
+            <button
+              type="button"
+              onClick={onEvidence}
+              className="mt-2 text-sm font-medium text-sky-700 underline-offset-2 hover:text-sky-900 hover:underline focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+            >
+              See what the coaching looked at
+            </button>
+          )}
         </div>
       )}
     </header>
@@ -170,6 +183,7 @@ export function CoachCard({
           {copy.comparison && (
             <Comparison
               c={copy.comparison}
+              said={copy.saw}
               shownCycle={shownCycle}
               frameOfCycle={frameOfCycle}
               onFrame={onFrame}
@@ -229,11 +243,13 @@ export function CoachCard({
 // picture are found together. Nothing is computed here.
 function Comparison({
   c,
+  said,
   shownCycle,
   frameOfCycle,
   onFrame,
 }: {
   c: AdviceComparison;
+  said: string; // the observation shown above this block
   shownCycle: number;
   frameOfCycle: (cycle: number) => number;
   onFrame?: (i: number) => void;
@@ -241,6 +257,12 @@ function Comparison({
   const kind =
     c.kind === "elapsed" ? "time between the two moments, not a video time" : "as measured";
   const flagged = c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null;
+  // The stored sentence is left out when the observation above already gives both numbers
+  // and the figures below repeat them: the same thing is not said three times.
+  const repeated =
+    flagged &&
+    said.includes((c.flaggedValue as number).toFixed(2)) &&
+    said.includes(c.typical.toFixed(2));
   return (
     <div
       aria-label="What was measured"
@@ -295,7 +317,7 @@ function Comparison({
           );
         })}
       </ul>
-      {c.summary && <p className="mt-2.5 text-sm text-slate-700">{c.summary}</p>}
+      {c.summary && !repeated && <p className="mt-2.5 text-sm text-slate-700">{c.summary}</p>}
     </div>
   );
 }

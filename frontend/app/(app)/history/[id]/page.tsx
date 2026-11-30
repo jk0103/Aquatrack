@@ -384,6 +384,19 @@ export default function UploadPage() {
         <ResultHeader
           title={heading}
           meta={meta}
+          onEvidence={
+            !topic && !pendingCoaching && !adviceLoading && advice && hasAdviceEvidence(advice)
+              ? () => {
+                  for (const id of ["evidence", "coaching-evidence"]) {
+                    const el = document.getElementById(id);
+                    if (el instanceof HTMLDetailsElement) el.open = true;
+                  }
+                  document
+                    .getElementById("coaching-evidence")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+              : undefined
+          }
           empty={
             topic || pendingCoaching || adviceLoading
               ? null
@@ -462,7 +475,7 @@ export default function UploadPage() {
         <div className="mt-6">
           <SuggestedPlanCard videoId={video.id} />
         </div>
-        <details className="group mt-4 rounded-2xl glass p-5 sm:p-6">
+        <details id="evidence" className="group mt-4 rounded-2xl glass p-5 sm:p-6">
           <summary className="cursor-pointer text-sm font-semibold text-slate-900">
             Measurements &amp; evidence
             <span className="ml-2 font-normal text-slate-500">
@@ -471,7 +484,7 @@ export default function UploadPage() {
           </summary>
           <div className="evidence-flat mt-4">
             {advice && hasAdviceEvidence(advice) && (
-              <Fold title="What the coaching is based on">
+              <Fold title="What the coaching is based on" id="coaching-evidence">
                 <AdviceEvidence advice={advice} onSeek={onSeek} />
               </Fold>
             )}
@@ -650,9 +663,9 @@ function DeleteVideo({ id, stuck }: { id: string; stuck: boolean }) {
 }
 
 // One line of the folded details: closed until asked for.
-function Fold({ title, children }: { title: string; children: ReactNode }) {
+function Fold({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <details className="border-t border-slate-200/70 py-3 first:border-t-0">
+    <details id={id} className="scroll-mt-24 border-t border-slate-200/70 py-3 first:border-t-0">
       <summary className="cursor-pointer text-sm font-medium text-slate-800 hover:text-sky-800">
         {title}
       </summary>
