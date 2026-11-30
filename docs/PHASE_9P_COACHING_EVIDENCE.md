@@ -124,6 +124,9 @@ not regenerated; the deployed pool-clip result keeps its 1.2 advice and its thre
 Whether the model, given the new prompt and the precomputed comparisons, writes a specific
 title and a concrete observation is **unverified**.
 
+(The worker part was built and run once afterwards: `docs/PHASE_9Q_COACHING_VERIFICATION.md`.
+The model made no suggestion, so the card was not produced online.)
+
 ## 8. Tests
 
 Hand-made profiles and a synthetic swimmer (`tests/test_advice_evidence.py`, 11 tests): the

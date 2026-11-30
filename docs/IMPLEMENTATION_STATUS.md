@@ -218,6 +218,13 @@ a browser on a stored result with its stored model answer replayed. The web app 
 deployed; **the worker part and the new prompt are not in the deployed image, and the
 model has never answered the new prompt**. `docs/PHASE_9P_COACHING_EVIDENCE.md`.
 
+9Q (2026-11-30): the 9P worker changes are in image `cpu-9q` and ran once online. The model,
+under the new prompt, made no suggestion on the pool clip: it named the longer interval
+(0.83 s against a typical 0.38 s) as uncertain. So the comparison reached the model and was
+used correctly, and **the coaching card with its comparison and linked frames has still
+not been produced online** (local replay only). A measured difference without a suggestion
+has no frames. `docs/PHASE_9Q_COACHING_VERIFICATION.md`.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,
