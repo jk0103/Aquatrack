@@ -259,6 +259,62 @@ def test_an_unsupported_or_repeated_recommendation_is_dropped_alone(swim):
     assert "arm_technique" in {n.domain for n in made.noted}
 
 
+def test_a_reference_into_the_comparisons_by_cycle_is_a_reference_to_that_measurement(swim):
+    """The prompt sends the model to `measurement_comparisons_by_cycle` for the values by
+    cycle. On the first real answer (2026-12-01) such paths were refused as "not in the
+    data" and a suggestion was lost; the paths stand for the metric key."""
+    profile = differing(swim, body=True, rhythm=True)
+    assert "cycle_duration" in profile["measurement_comparisons_by_cycle"]
+    next(m for m in profile["metrics"] if m["key"] == "pull_depth")["status"] = "unavailable"
+    reply = answer(
+        consistent=[
+            {
+                "statement": "The head stayed close to the trunk line.",
+                "evidence_refs": ["measurement_comparisons_by_cycle.head_height"],
+                "times_s": [],
+            }
+        ],
+        suggestions=[
+            suggestion(
+                title="Rhythm",
+                category="timing",
+                evidence_refs=["measurement_comparisons_by_cycle.cycle_duration"],
+            ),
+            suggestion(
+                title="Body",
+                category="body_alignment",
+                evidence_refs=["measurement_comparisons_by_cycle.body_line_angle.values_by_cycle"],
+            ),
+            suggestion(
+                title="Unavailable",
+                category="arm_path",
+                evidence_refs=["measurement_comparisons_by_cycle.pull_depth"],
+            ),
+            suggestion(
+                title="Made up",
+                category="arm_path",
+                evidence_refs=["measurement_comparisons_by_cycle.hand_speed"],
+            ),
+        ],
+    )
+    made = advice.build_advice(swim["result"], "a1", profile, FakeInterpreter(reply))
+    kept = {s.title: s for s in made.suggestions}
+    assert set(kept) == {"Rhythm", "Body"}
+    assert kept["Rhythm"].domain == "stroke_rhythm"
+    assert kept["Rhythm"].metric_keys == ["cycle_duration"]
+    assert kept["Rhythm"].comparison is not None
+    assert kept["Rhythm"].comparison.metric_key == "cycle_duration"
+    assert kept["Body"].domain == "body_position"
+    assert [c.statement for c in made.consistent] == ["The head stayed close to the trunk line."]
+    reasons = {r.title: " ".join(r.reasons) for r in made.rejected}
+    assert "was not measured" in reasons["Unavailable"]
+    assert "not in the data" in reasons["Made up"]
+    # a suggestion was dropped, so the model's summary of its whole answer is not stored
+    assert made.summary == ""
+    whole = answer(suggestions=[suggestion(title="Rhythm", category="timing")])
+    assert advice.build_advice(swim["result"], "a1", profile, FakeInterpreter(whole)).summary
+
+
 def test_a_domain_the_model_names_is_kept_only_when_it_is_one_of_the_four(swim):
     profile = differing(swim, body=True)
     reply = answer(
@@ -379,7 +435,7 @@ def test_documents_serialise_for_firestore_and_read_back(swim):
         swim["result"], "a1", profile, FakeInterpreter(answer(suggestions=many_suggestions()[:1]))
     )
     doc = made.to_firestore()
-    assert doc["advice_version"] == ADVICE_VERSION == "1.5"
+    assert doc["advice_version"] == ADVICE_VERSION == "1.6"
     assert Advice.model_validate(json.loads(json.dumps(doc))) == made
     frames = advice_frames.select(
         made, swim["result"], swim["view"], swim["strokes"], profile["motion"]

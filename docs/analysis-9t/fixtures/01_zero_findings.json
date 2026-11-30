@@ -2,7 +2,7 @@
  "_case": "No finding: no model was used and no cycle stands out.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.5",
+  "advice_version": "1.6",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.3",
   "consistent": [],

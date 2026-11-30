@@ -1280,7 +1280,9 @@ class AdviceFrames(BaseModel):
 # whether or not there is a suggestion.
 # 1.5: any number of suggestions and observations, one per underlying measurement, each
 # with its technique domain; `findings` lists them in order.
-ADVICE_VERSION = "1.5"
+# 1.6: a reference into `measurement_comparisons_by_cycle.<metric>` counts as a reference to
+# that measurement (before, such a reference was refused as not in the data).
+ADVICE_VERSION = "1.6"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"

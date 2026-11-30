@@ -374,6 +374,19 @@ def _ungrounded(texts: list[str], allowed: set[float]) -> list[str]:
     return bad
 
 
+def _canonical_ref(ref: str, metrics: dict[str, str]) -> str:
+    """A reference into `measurement_comparisons_by_cycle.<metric>` is a reference to that
+    measurement: the prompt sends the model there for the values by cycle, so the path
+    stands for the metric key in every check (status, cycles, domain, comparison).
+
+    Found on the first real answer to the 9T prompt (2026-12-01): these paths were refused
+    as "not in the data" although the profile holds them, and a suggestion was lost."""
+    parts = ref.strip().replace("[", ".").replace("]", "").split(".")
+    if parts[0] == "measurement_comparisons_by_cycle" and len(parts) > 1 and parts[1] in metrics:
+        return parts[1]
+    return ref
+
+
 def _ref_problem(ref: str, profile: dict, metrics: dict[str, str]) -> str | None:
     key = ref.strip()
     if key in metrics:
@@ -578,6 +591,11 @@ def check(answer: dict, profile: dict) -> dict:
     """Split a model answer into what passed and what was dropped, piece by piece."""
     checker = Checker(profile)
     kept = {"observations": [], "consistent": [], "suggestions": [], "rejected": []}
+    for kind in ("observations", "consistent", "suggestions"):
+        for item in answer.get(kind, []):
+            item["evidence_refs"] = [
+                _canonical_ref(ref, checker.metrics) for ref in item["evidence_refs"]
+            ]
     for kind, target in (("observations", "observation"), ("consistent", "consistent")):
         for item in answer.get(kind, []):
             reasons = checker.statement(item)
@@ -770,6 +788,11 @@ def build_advice(
     )
     summary = answer.get("summary", "")
     if _ungrounded([summary], _numbers(profile)) or UNSAFE.search(summary):
+        summary = ""
+    if any(r.kind == "suggestion" for r in kept["rejected"]):
+        # The summary was written for the whole answer and may point at a suggestion that
+        # did not pass (seen on 2026-12-01: "try the rhythm cue", with no cue left to
+        # show). It is not stored then; the page gives its own plain conclusion.
         summary = ""
     return Advice(
         **_base(result, analysis_id, profile, goals, level),
