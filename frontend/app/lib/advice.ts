@@ -31,7 +31,56 @@ export type AdviceSuggestion = {
   tentativeReasons: string[];
   // "exploratory": rests on raw joint positions that are not a verified measurement.
   evidenceBasis: "measured" | "exploratory";
+  // The measured values the suggestion rests on, computed by the backend from the stroke
+  // cycles (advice 1.3). null on earlier records: nothing is worked out for them here.
+  comparison: AdviceComparison | null;
 };
+
+export type AdviceComparison = {
+  label: string; // "Reach to catch"
+  unit: string;
+  // What the numbers are: a time between two moments of the stroke (never a video time),
+  // an angle or a distance.
+  kind: "elapsed" | "angle" | "distance";
+  values: { cycle: number; value: number; flagged: boolean }[];
+  typical: number;
+  flaggedCycle: number | null;
+  flaggedValue: number | null;
+  difference: number | null;
+  caveats: string[];
+  summary: string;
+};
+
+export function formatMeasure(value: number, unit: string): string {
+  return unit === "°" ? `${Math.round(value)}°` : `${value.toFixed(2)} ${unit}`;
+}
+
+function parseComparison(raw: unknown): AdviceComparison | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
+  const kind = str(c.kind);
+  if (kind !== "elapsed" && kind !== "angle" && kind !== "distance") return null;
+  if (typeof c.typical !== "number" || !str(c.label)) return null;
+  const values = records(c.values).flatMap((v) =>
+    typeof v.cycle === "number" && typeof v.value === "number"
+      ? [{ cycle: v.cycle, value: v.value, flagged: v.flagged === true }]
+      : [],
+  );
+  if (values.length < 2) return null;
+  const n = (x: unknown) => (typeof x === "number" ? x : null);
+  return {
+    label: str(c.label),
+    unit: str(c.unit),
+    kind,
+    values,
+    typical: c.typical,
+    flaggedCycle: n(c.flagged_cycle),
+    flaggedValue: n(c.flagged_value),
+    difference: n(c.difference),
+    caveats: strings(c.caveats),
+    summary: str(c.summary),
+  };
+}
 
 export type AdvicePractice = {
   activityId: string;
@@ -106,6 +155,7 @@ export function parseAdvice(raw: unknown): Advice | null {
       tentative: s.tentative === true,
       evidenceBasis: (s.evidence_basis === "exploratory" ? "exploratory" : "measured") as AdviceSuggestion["evidenceBasis"],
       tentativeReasons: strings(s.tentative_reasons),
+      comparison: parseComparison(s.comparison),
     }))
     .filter((s) => s.title && s.noticed)
     .slice(0, 3);

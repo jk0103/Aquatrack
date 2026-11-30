@@ -429,6 +429,8 @@ export default function UploadPage() {
                   topics={topics}
                   onTopic={setChosenTopic}
                   framesLoading={framesLoading}
+                  frame={frameIndex}
+                  onFrame={(i) => setPick({ topic: topic.id, i })}
                 />
               </div>
             )}

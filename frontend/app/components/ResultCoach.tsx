@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { labelTone } from "@/app/components/ProblemFrameStage";
 import { Badge } from "@/app/components/ui";
+import { formatMeasure, type AdviceComparison } from "@/app/lib/advice";
 import { formatClock, type ProblemFrame } from "@/app/lib/problemFrames";
 import {
   LABEL_HELP,
@@ -62,8 +63,14 @@ export function CoachCard({
   topics,
   onTopic,
   framesLoading = false,
+  frame = 0,
+  onFrame,
 }: {
   topic: StageTopic;
+  // The frame chosen on the stage, and how to choose another: the card's numbers point at
+  // the frames that show them.
+  frame?: number;
+  onFrame?: (i: number) => void;
   framesLoading?: boolean; // the topic's frames are still being read: say nothing about them yet
   main: boolean; // the first topic: the main thing to work on
   // Every topic of this result, in order: the card is where the swimmer moves between
@@ -96,7 +103,12 @@ export function CoachCard({
     onTopic(to.id);
   }
 
-  const rows = Boolean(copy.saw || copy.drill);
+  const ai = Boolean(topic.suggestion);
+  const rows = Boolean(copy.saw || copy.drill || copy.means || copy.comparison);
+  const shownCycle = topic.frames[frame]?.cycleIndex ?? 0;
+  // The frame that pictures a cycle's value: the last one of that cycle.
+  const frameOfCycle = (cycle: number) =>
+    topic.frames.reduce((found, f, i) => (f.cycleIndex === cycle ? i : found), -1);
   const note = !framesLoading && topic.frames.length === 0 && Boolean(topic.note);
   return (
     <section aria-label="About this focus" className="feedback-enter rounded-2xl glass p-4 sm:p-5">
@@ -151,11 +163,35 @@ export function CoachCard({
         <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
           {topic.title}
         </h2>
-        <p className="mt-1.5 text-base text-slate-800">{copy.lead}</p>
+        {!ai && <p className="mt-1.5 text-base text-slate-800">{copy.lead}</p>}
+        {ai && copy.saw && <p className="mt-1.5 text-base text-slate-800">{copy.saw}</p>}
         {(rows || note || copy.more.length > 0) && (
           <div className="mt-4">
+          {copy.comparison && (
+            <Comparison
+              c={copy.comparison}
+              shownCycle={shownCycle}
+              frameOfCycle={frameOfCycle}
+              onFrame={onFrame}
+            />
+          )}
           <dl className="space-y-3 text-sm">
-            {copy.saw && <Row label="What we saw">{copy.saw}</Row>}
+            {!ai && copy.saw && <Row label="What we saw">{copy.saw}</Row>}
+            {copy.means && <Row label="What it may mean">{copy.means}</Row>}
+            {copy.caveats.length > 0 && (
+              <Row label="Keep in mind">{copy.caveats.join(" ")}</Row>
+            )}
+            {ai && !framesLoading && topic.frames.length > 0 && topic.shows && (
+              <Row label="In the frames">{topic.shows}</Row>
+            )}
+            {ai && copy.lead && (
+              <div className="rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-400/10">
+                <dt className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-sky-200">
+                  What to try
+                </dt>
+                <dd className="mt-0.5 text-base text-slate-900">{copy.lead}</dd>
+              </div>
+            )}
             {copy.drill && (
               <Row label="Drill">
                 {copy.drill.name && (
@@ -184,6 +220,94 @@ export function CoachCard({
         )}
       </div>
     </section>
+  );
+}
+
+// The measured values behind a suggestion, as the backend stored them: each cycle's value,
+// the typical one and, when one cycle differs from the rest, that one and by how much. A
+// cycle that has a frame on the stage is a button that shows it, so the number and the
+// picture are found together. Nothing is computed here.
+function Comparison({
+  c,
+  shownCycle,
+  frameOfCycle,
+  onFrame,
+}: {
+  c: AdviceComparison;
+  shownCycle: number;
+  frameOfCycle: (cycle: number) => number;
+  onFrame?: (i: number) => void;
+}) {
+  const kind =
+    c.kind === "elapsed" ? "time between the two moments, not a video time" : "as measured";
+  const flagged = c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null;
+  return (
+    <div
+      aria-label="What was measured"
+      className="mb-4 rounded-xl border border-slate-200/80 bg-white/60 p-3.5 dark:border-white/10 dark:bg-white/5"
+    >
+      <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        {c.label} <span className="font-normal normal-case">({kind})</span>
+      </p>
+      {flagged && (
+        <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+          <Figure label="Typical" value={formatMeasure(c.typical, c.unit)} />
+          <Figure
+            label={`Cycle ${c.flaggedCycle}`}
+            value={formatMeasure(c.flaggedValue as number, c.unit)}
+            strong
+          />
+          <Figure
+            label="Difference"
+            value={`${(c.difference as number) > 0 ? "+" : "−"}${formatMeasure(Math.abs(c.difference as number), c.unit)}`}
+            strong
+          />
+        </dl>
+      )}
+      <ul className="mt-2.5 flex flex-wrap gap-1.5">
+        {c.values.map((v) => {
+          const at = frameOfCycle(v.cycle);
+          const text = `Cycle ${v.cycle}: ${formatMeasure(v.value, c.unit)}`;
+          const tone = v.flagged
+            ? "bg-amber-100 text-amber-900 ring-amber-300 dark:bg-amber-400/20 dark:text-amber-100"
+            : "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-white/10 dark:text-slate-200";
+          const on = v.cycle === shownCycle && at >= 0 ? "ring-2 ring-sky-500" : "ring-1";
+          return (
+            <li key={v.cycle}>
+              {at >= 0 && onFrame ? (
+                <button
+                  type="button"
+                  onClick={() => onFrame(at)}
+                  aria-pressed={v.cycle === shownCycle}
+                  title="Show this cycle's frame"
+                  className={`rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ${tone} ${on} focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none`}
+                >
+                  {text} <span aria-hidden="true">▸</span>
+                </button>
+              ) : (
+                <span
+                  className={`inline-block rounded-full px-2.5 py-1 text-xs font-medium tabular-nums ring-1 ${tone}`}
+                >
+                  {text}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {c.summary && <p className="mt-2.5 text-sm text-slate-700">{c.summary}</p>}
+    </div>
+  );
+}
+
+function Figure({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div
+      className={`rounded-lg px-2 py-1.5 ${strong ? "bg-amber-50 dark:bg-amber-400/10" : "bg-slate-50 dark:bg-white/5"}`}
+    >
+      <dt className="text-[11px] text-slate-500">{label}</dt>
+      <dd className="font-display text-lg font-semibold text-slate-900 tabular-nums">{value}</dd>
+    </div>
   );
 }
 

@@ -169,12 +169,29 @@ test("evidence labels are kept apart and an exploratory suggestion is never upgr
   assert.equal(evidenceNote(topics[0]), "Joints placed from this frame's own pose");
 });
 
-test("the words for a topic are the stored ones, shortest first, and numbers stay in the details", () => {
+test("the words for a topic are the stored ones, with the numbers a swimmer needs to see", () => {
   const noticed =
     "Two consecutive cycles took 1.02 and 1.07 s, then the next two both took 1.18 s. You already repeat a beat; it shifted between these pairs.";
   assert.equal(plainSentences(noticed), "You already repeat a beat; it shifted between these pairs.");
   assert.equal(plainSentences("It took 1.2 s. Then 1.4 s."), "");
-  const [ai, tentative] = buildTopics(
+  const comparison = {
+    feature: "front_phase_s",
+    label: "Reach to catch",
+    unit: "s",
+    kind: "elapsed",
+    values: [
+      { cycle: 1, value: 0.33, flagged: false },
+      { cycle: 2, value: 0.38, flagged: false },
+      { cycle: 3, value: 0.83, flagged: true },
+    ],
+    typical: 0.38,
+    flagged_cycle: 3,
+    flagged_value: 0.83,
+    difference: 0.45,
+    caveats: ["The stroke cycle right after this one was not followed clearly."],
+    summary: "In 2 of the 3 measured stroke cycles the left arm took 0.33 s to 0.38 s.",
+  };
+  const [ai, tentative, compared] = buildTopics(
     [],
     null,
     advice([
@@ -187,27 +204,51 @@ test("the words for a topic are the stored ones, shortest first, and numbers sta
         check_next_time: "Compare neighbouring cycles.",
       }),
       suggestion("s2", { try_this: "", tentative: true, tentative_reasons: ["Only 3 cycles."] }),
+      suggestion("s3", {
+        tentative: true,
+        tentative_reasons: [
+          "Only 3 cycles.",
+          "The value that stands out (cycle 3) may come from the tracking and not from your movement: The stroke cycle right after this one was not followed clearly.",
+        ],
+        comparison,
+      }),
     ]),
     null,
   );
   const copy = coachCopy(ai);
-  assert.equal(copy.lead, "Use each hand entry as a beat."); // what to do comes first
-  assert.equal(copy.saw, "You already repeat a beat; it shifted between these pairs.");
+  assert.equal(copy.lead, "Use each hand entry as a beat.");
+  assert.equal(copy.saw, noticed); // the whole stored sentence, numbers included
+  assert.equal(copy.means, "Spacing is worth practising.");
+  assert.equal(copy.comparison, null); // an earlier record: nothing is worked out here
+  assert.deepEqual(copy.caveats, []);
   assert.deepEqual(copy.drill, { name: "Even-effort repeats", how: "Swim easy repeats." });
-  assert.deepEqual(
-    copy.more.map((m) => m.label),
-    ["What was measured", "Why it matters", "Check next time"],
-  );
-  assert.equal(copy.more[0].text, noticed); // the full sentence with its numbers is kept
-  // no instruction stored: the observation leads, and nothing is made up
+  assert.deepEqual(copy.more, [{ label: "Check next time", text: "Compare neighbouring cycles." }]);
+  // no instruction stored: nothing is made up for it
   const t = coachCopy(tentative);
-  assert.equal(t.lead, "Noticed.");
-  assert.equal(t.saw, "");
+  assert.equal(t.lead, "");
+  assert.equal(t.saw, "Noticed.");
   assert.equal(t.drill, null);
   assert.deepEqual(t.more, [{ label: "Why it is tentative", text: "Only 3 cycles." }]);
+  // a stored comparison: its values, its typical value and the reasons to doubt it
+  const c = coachCopy(compared);
+  assert.equal(c.comparison?.typical, 0.38);
+  assert.equal(c.comparison?.flaggedCycle, 3);
+  assert.equal(c.comparison?.difference, 0.45);
+  assert.deepEqual(c.comparison?.values.map((v) => v.flagged), [false, false, true]);
+  assert.deepEqual(c.caveats, ["The stroke cycle right after this one was not followed clearly."]);
+  // the caveat is on the card, so it is not said again among the reasons
+  assert.deepEqual(c.more, [{ label: "Why it is tentative", text: "Only 3 cycles." }]);
   // a measured priority has no instruction of its own
   const [measured] = buildTopics([priority()], null, null, null);
-  assert.deepEqual(coachCopy(measured), { lead: "Your cycle time varied.", saw: "", drill: null, more: [] });
+  assert.deepEqual(coachCopy(measured), {
+    lead: "Your cycle time varied.",
+    saw: "",
+    means: "",
+    comparison: null,
+    caveats: [],
+    drill: null,
+    more: [],
+  });
 });
 
 test("topics get short names, numbered when two share one", () => {

@@ -40,6 +40,10 @@ export type ProblemFrame = {
   skeleton: FrameSkeleton | null; // absent in documents stored before it existed
   caption: string;
   role: "" | "start" | "end";
+  // The measured value this frame stands for, in words that say what kind of number it is
+  // ("0.83 s after reach"): never a video time, which is `t`. "" on earlier records.
+  measure: string;
+  standsOut: boolean; // its cycle is the one the suggestion's comparison flags
 };
 
 export type EmptyReason = "" | "no_issue" | "no_frame_rule" | "no_trusted_frame";
@@ -147,6 +151,8 @@ function parseFrame(raw: unknown): ProblemFrame[] {
       skeleton: parseSkeleton(o.skeleton),
       caption: str(o.caption),
       role: o.role === "start" || o.role === "end" ? o.role : "",
+      measure: str(o.measure),
+      standsOut: o.stands_out === true,
     },
   ];
 }

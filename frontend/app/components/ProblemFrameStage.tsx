@@ -130,6 +130,18 @@ export function ProblemFrameStage({
                         </span>
                       )}
                     </span>
+                    {/* The value this frame stands for, apart from the video time beside it */}
+                    {current.measure && (
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                          current.standsOut
+                            ? "bg-amber-300 text-[#422006]"
+                            : "bg-white/20 text-white"
+                        }`}
+                      >
+                        {current.measure}
+                      </span>
+                    )}
                     <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>
                   </span>
                 </div>
@@ -244,7 +256,9 @@ export function ProblemFrameStage({
       <div className="mt-2 flex flex-wrap justify-between gap-2 px-1 text-xs text-slate-500">
         <span>
           {current
-            ? `Frame ${selected + 1} of ${shown.length} from your video`
+            ? `Frame ${selected + 1} of ${shown.length} at ${formatClock(current.t)} in your video${
+                current.caption ? `. ${current.caption}` : ""
+              }`
             : "Your video, no markings"}
         </span>
         {current && topic && (

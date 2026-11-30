@@ -5,7 +5,12 @@
 //
 // Pure: no Firebase, no React. Tested in tests/stageTopics.test.ts.
 
-import { categoryLabel, type Advice, type AdviceSuggestion } from "./advice.ts";
+import {
+  categoryLabel,
+  type Advice,
+  type AdviceComparison,
+  type AdviceSuggestion,
+} from "./advice.ts";
 import type { FeedbackItem } from "./feedback.ts";
 import type {
   AdviceFrames,
@@ -172,15 +177,24 @@ export function plainSentences(text: string): string {
 export type CoachCopy = {
   // The one thing to do (an AI suggestion) or what was found (a measured priority).
   lead: string;
-  saw: string; // one plain observation; "" when the lead already is it or there is none
+  // What was noticed, in the stored words and with their numbers: a swimmer has to be able
+  // to see what was measured. "" when the lead already is it or there is none.
+  saw: string;
+  // What that could mean for the movement (an AI suggestion's own "why", a possibility).
+  means: string;
+  // The measured values behind it, computed by the backend; null when the record has none.
+  comparison: AdviceComparison | null;
+  // Reasons from the tracking to doubt the value that stands out. Shown on the card, not
+  // folded away: a swimmer should read them before acting on the number.
+  caveats: string[];
   drill: { name: string; how: string } | null;
-  // The rest, for whoever wants it: the numbers, the reasons, what to check next time.
+  // The rest, for whoever wants it: what to check next time, why it is tentative.
   more: { label: string; text: string }[];
 };
 
-// The words for a topic, shortest first. Nothing is written here: every sentence is the
-// stored advice's or the stored feedback's own. A measured priority has no instruction of
-// its own, so none is made up for it.
+// The words for a topic. Nothing is written here: every sentence is the stored advice's or
+// the stored feedback's own, and every number is one the backend stored. A measured
+// priority has no instruction of its own, so none is made up for it.
 export function coachCopy(topic: StageTopic): CoachCopy {
   const more: CoachCopy["more"] = [];
   const add = (label: string, text: string) => {
@@ -188,25 +202,27 @@ export function coachCopy(topic: StageTopic): CoachCopy {
   };
   const s = topic.suggestion;
   if (s) {
-    const plain = plainSentences(s.noticed);
-    const lead = s.tryThis || plain || s.noticed;
-    const saw = s.tryThis ? plain : "";
-    if (s.noticed !== lead && s.noticed !== saw) add("What was measured", s.noticed);
-    add("Why it matters", s.whyItMayMatter);
+    const caveats = s.comparison?.caveats ?? [];
     add("Check next time", s.checkNextTime);
-    if (s.tentative) add("Why it is tentative", s.tentativeReasons.join(" "));
+    // What the comparison already says on the card is not repeated among the reasons.
+    const reasons = s.tentativeReasons.filter((r) => !caveats.some((c) => r.includes(c)));
+    if (s.tentative) add("Why it is tentative", reasons.join(" "));
     return {
-      lead,
-      saw,
+      lead: s.tryThis,
+      saw: s.noticed,
+      means: s.whyItMayMatter,
+      comparison: s.comparison,
+      caveats,
       drill: s.drillName || s.drillHow ? { name: s.drillName, how: s.drillHow } : null,
       more,
     };
   }
   const p = topic.priority;
-  if (!p) return { lead: "", saw: "", drill: null, more };
+  const none = { means: "", comparison: null, caveats: [], drill: null };
+  if (!p) return { lead: "", saw: "", ...none, more };
   const lead = plainSentences(p.text) || p.text;
   if (p.text !== lead) add("What was measured", p.text);
   add("Why it matters", p.whyItMayMatter);
   add("Check next time", p.monitor);
-  return { lead, saw: "", drill: null, more };
+  return { lead, saw: "", ...none, more };
 }
