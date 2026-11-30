@@ -285,3 +285,13 @@ verified: a real recommendation (the model's one suggestion was refused by a def
 reference check, corrected in the code as advice 1.6 and not deployed), and several
 recommendations on one swim.
 
+## Phase 9X: reference check corrected, a real recommendation shown (2026-12-01)
+
+`docs/PHASE_9X_VALIDATION.md`. Advice 1.6 in worker image `cpu-9x`. The 9W refusal was
+reproduced on the stored profile (same digest) and the stored pieces; the corrected check
+accepts a reference into the comparisons by cycle only when the path exists. Verified with
+real data: one run in which the model's one suggestion was accepted and shown with its
+comparison, frames and drill, beside two observations. Not verified with real data: several
+recommendations in one answer; a refusal under 1.6 (tests only). Open: the frames of a
+finding about cycle duration show another interval than its numbers.
+

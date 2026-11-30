@@ -149,8 +149,11 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   (four technique domains, twelve measurements, any number of findings: `docs/analysis-9t/`,
   result page `docs/analysis-9u/`, image `cpu-9w`) ran once online on that clip on 2026-12-01
   (`docs/PHASE_9W_DEPLOYMENT.md`): two observations with their frames; the model's one
-  suggestion was refused by a defect in the reference check, corrected in the code (advice
-  1.6) and not yet deployed, so no real recommendation has been shown. Not yet run: any GPU (9B), a cancelled
+  suggestion was refused by a defect in the reference check. With that corrected (advice
+  1.6, image `cpu-9x`, `docs/PHASE_9X_VALIDATION.md`) the clip ran once more: one real
+  recommendation (stroke rhythm) was accepted and shown beside the two observations. The
+  model proposed one suggestion each time: several recommendations on one real swim have
+  not been seen. Not yet run: any GPU (9B), a cancelled
   execution's recovery online, and a pool side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
