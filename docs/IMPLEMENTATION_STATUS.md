@@ -210,6 +210,14 @@ saved poses (reference values unchanged), and run once online with the same resu
 Timing agrees with one hand count on one clip; angles and depths remain unvalidated.
 `docs/PHASE_9O_SWIM_WINDOW.md`.
 
+9P (2026-11-30): a suggestion carries a code-computed comparison (values by cycle, typical,
+the one that stands out, reasons to doubt it), the frames show those cycles and name their
+values, and the coaching card shows the observation with its numbers, the comparison and
+what to try. Implemented; tested with hand-made profiles and a synthetic swimmer; shown in
+a browser on a stored result with its stored model answer replayed. The web app is
+deployed; **the worker part and the new prompt are not in the deployed image, and the
+model has never answered the new prompt**. `docs/PHASE_9P_COACHING_EVIDENCE.md`.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

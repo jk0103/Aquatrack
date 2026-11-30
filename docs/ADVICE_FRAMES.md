@@ -14,6 +14,15 @@ Status (2026-11-28): implemented; unit-tested on synthetic swimmers; looked at i
 on two public clips with two stored real advice answers. **Joint placement was checked by
 eye on those clips only; it is not validated on other swimmers. Not deployed.**
 
+
+Frames 1.1 (2026-11-30): when the suggestion carries a comparison of the value pictured, the
+frames are the flagged cycle in full and the cycle closest to the typical value; each frame
+that pictures a value states it in words that name its kind (`measure`, "0.83 s after reach",
+shown beside the video time and never in its place) and whether its cycle stands out
+(`stands_out`); captions give the difference from the typical value. The coaching card shows
+the observation in full with its numbers, the comparison, the reasons to doubt it, what the
+frames show and what to try; a cycle with a frame is a button that shows it.
+
 ## 1. Who chooses the frame
 
 Code, never the model. A suggestion already carries `evidence_refs` (checked when the advice

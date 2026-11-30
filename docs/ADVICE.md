@@ -60,6 +60,15 @@ described, faithfully, a timing difference between two "cycles" of which one was
 The profile (1.2) now also carries why the tracking was graded as it was. These checks act on
 the answer; they cannot detect a wrong measurement that is labelled reliable.
 
+Since profile 1.4 / advice 1.3 / prompt 2026.11-4 (2026-11-30, `docs/PHASE_9P_COACHING_EVIDENCE.md`)
+a kept suggestion carries its measured comparison (`comparison`, computed by
+`analysis/advice_evidence.py`, never by the model): each trusted cycle's value, the typical
+one, the cycle that stands out with its difference, and reasons from the tracking to doubt it.
+The same comparisons are in the profile (`motion.comparisons_over_trusted_cycles`) so the model
+can state them. A flagged value with a reason to doubt it makes the suggestion tentative. The
+prompt asks for a title naming the body part, phase and difference, for the values by cycle,
+and for one cycle to be worded as one cycle.
+
 Since profile 1.3 / checks 1.2 (2026-11-30) the tracking section describes the swim itself
 (usable pose of the swim window, beside the whole clip) and gives changes of the person followed
 by where they happened: inside the measured cycles, during or right next to the swim, in the

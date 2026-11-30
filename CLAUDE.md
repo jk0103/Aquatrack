@@ -241,6 +241,14 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   state no angle. The stage shows one topic at a time and keeps the labels apart (Measured /
   AI suggestion / tentative / exploratory). Stored once at
   `videos/{id}/frames/advice-{adviceId}`; opening a result generates nothing.
+- Coaching card (owner's instruction, 2026-11-30, replaces "numbers folded away" for AI
+  suggestions): the card states what was measured. Stored observation in full, the
+  code-computed comparison (`analysis/advice_evidence.py`: values by cycle, typical, the
+  cycle that stands out, difference), what it may mean, reasons to doubt it on the card,
+  what the frames show, what to try, the drill; a cycle with a frame is a button to it. An
+  elapsed time is never shown where it could be read as a video time. A difference between
+  cycles is never called a fault, one cycle is never a habit, and no problem is made up to
+  fill the card. `docs/PHASE_9P_COACHING_EVIDENCE.md`.
 - Result page (owner's instruction, 2026-11-29): what to improve, how, and where it shows in
   the video come first; everything else is optional. The page's heading names the swim (stroke, distance,
   date, camera) and never changes; one topic at a time in the coaching card under the stage,
