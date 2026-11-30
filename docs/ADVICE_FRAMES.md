@@ -94,6 +94,12 @@ now also carry the timing arm's skeleton, without an angle.
 
 ## 3. The stage
 
+> Since Phase 9U (`docs/analysis-9u/RESULTS_UI.md`) the single coaching card with Previous /
+> Next described below is replaced by a list of finding cards (`ResultCoach.FindingCards`):
+> one card per finding, any number of them, the open card being the stage's topic. Where
+> this section says `CoachCard`, "Main focus" or Previous / Next, read that list. The rules
+> about frames, labels and wording are unchanged.
+
 One topic is shown at a time (`stageTopics.buildTopics`): each measured priority and each AI
 suggestion is a topic with its own frames. The swimmer moves between topics with Previous /
 Next at the top of the coaching card under the stage (`ResultCoach.CoachCard`, "1 / 3";
