@@ -116,7 +116,9 @@ export function CoachCard({
     onTopic(to.id);
   }
 
-  const ai = Boolean(topic.suggestion);
+  // A suggestion and an observation open with what was seen; a measured priority with
+  // what was found.
+  const ai = Boolean(topic.suggestion) || topic.kind === "noted";
   const rows = Boolean(copy.saw || copy.drill || copy.means || copy.comparison);
   const shownCycle = topic.frames[frame]?.cycleIndex ?? 0;
   // The frame that pictures a cycle's value: the last one of that cycle.
@@ -156,7 +158,11 @@ export function CoachCard({
       <div key={topic.id} className="feedback-enter">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold tracking-wide text-sky-700 uppercase">
-            {main ? "Main focus" : "Also worth trying"}
+            {topic.kind === "noted"
+              ? "Movement observation"
+              : main
+                ? "Main focus"
+                : "Also worth trying"}
           </span>
           <button
             type="button"
@@ -198,9 +204,17 @@ export function CoachCard({
             {ai && !framesLoading && topic.frames.length > 0 && topic.shows && (
               <Row label="In the frames">{topic.shows}</Row>
             )}
+            {copy.verdict && (
+              <div className="rounded-xl bg-slate-100 px-3.5 py-3 dark:bg-white/10">
+                <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase dark:text-[#cbd5e1]">
+                  Recommendation
+                </dt>
+                <dd className="mt-0.5 text-base text-slate-900">{copy.verdict}</dd>
+              </div>
+            )}
             {ai && copy.lead && (
               <div className="rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-400/10">
-                <dt className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-sky-200">
+                <dt className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-[#bae6fd]">
                   What to try
                 </dt>
                 <dd className="mt-0.5 text-base text-slate-900">{copy.lead}</dd>
@@ -219,7 +233,7 @@ export function CoachCard({
           {copy.more.length > 0 && (
             <details className={`text-sm ${rows || note ? "mt-4 border-t border-slate-200/70 pt-3" : ""}`}>
               <summary className="cursor-pointer font-medium text-sky-700 hover:text-sky-900">
-                Why this {topic.kind === "ai" ? "suggestion" : "focus"}
+                Why this {topic.kind === "ai" ? "suggestion" : topic.kind === "noted" ? "observation" : "focus"}
               </summary>
               <dl className="mt-3 space-y-3">
                 {copy.more.map((m) => (
@@ -291,8 +305,8 @@ function Comparison({
           const at = frameOfCycle(v.cycle);
           const text = `Cycle ${v.cycle}: ${formatMeasure(v.value, c.unit)}`;
           const tone = v.flagged
-            ? "bg-amber-100 text-amber-900 ring-amber-300 dark:bg-amber-400/20 dark:text-amber-100"
-            : "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-white/10 dark:text-slate-200";
+            ? "bg-amber-100 text-amber-900 ring-amber-300 dark:bg-amber-400/25 dark:text-[#fde68a] dark:ring-amber-400/60"
+            : "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-white/10 dark:text-[#e2e8f0] dark:ring-white/20";
           const on = v.cycle === shownCycle && at >= 0 ? "ring-2 ring-sky-500" : "ring-1";
           return (
             <li key={v.cycle}>
@@ -325,7 +339,7 @@ function Comparison({
 function Figure({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
   return (
     <div
-      className={`rounded-lg px-2 py-1.5 ${strong ? "bg-amber-50 dark:bg-amber-400/10" : "bg-slate-50 dark:bg-white/5"}`}
+      className={`rounded-lg px-2 py-1.5 ${strong ? "bg-amber-50 dark:bg-amber-400/20" : "bg-slate-50 dark:bg-white/5"}`}
     >
       <dt className="text-[11px] text-slate-500">{label}</dt>
       <dd className="font-display text-lg font-semibold text-slate-900 tabular-nums">{value}</dd>

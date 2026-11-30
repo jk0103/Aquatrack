@@ -34,7 +34,7 @@ import {
   currentAdviceId,
   loadWhenStored,
 } from "@/app/lib/coachingArrival";
-import { buildTopics, currentTopic } from "@/app/lib/stageTopics";
+import { buildTopics, currentTopic, hasRecommendation } from "@/app/lib/stageTopics";
 import type { Feedback } from "@/app/lib/feedback";
 import { loadFeedback } from "@/app/lib/feedbackLoad";
 import type { Interpretation } from "@/app/lib/interpretation";
@@ -241,7 +241,11 @@ export default function UploadPage() {
     id: string;
     value: LoadedAdviceFrames | null;
   } | null>(null);
-  const adviceFramesWanted = advice?.source === "ai" && advice.suggestions.length > 0;
+  // Frames belong to what is shown: an AI suggestion, or a measured difference noted
+  // without one (which needs no model).
+  const adviceFramesWanted =
+    !!advice &&
+    ((advice.source === "ai" && advice.suggestions.length > 0) || advice.noted.length > 0);
   useEffect(() => {
     if (!id || !adviceId || !adviceFramesWanted) return;
     // Stored a moment after the advice itself: read again while that can be.
@@ -385,7 +389,11 @@ export default function UploadPage() {
           title={heading}
           meta={meta}
           onEvidence={
-            !topic && !pendingCoaching && !adviceLoading && advice && hasAdviceEvidence(advice)
+            !hasRecommendation(topics) &&
+            !pendingCoaching &&
+            !adviceLoading &&
+            advice &&
+            hasAdviceEvidence(advice)
               ? () => {
                   for (const id of ["evidence", "coaching-evidence"]) {
                     const el = document.getElementById(id);
@@ -398,7 +406,9 @@ export default function UploadPage() {
               : undefined
           }
           empty={
-            topic || pendingCoaching || adviceLoading
+            // With nothing to work on the header gives the conclusion, also when a measured
+            // difference is shown below as an observation.
+            hasRecommendation(topics) || pendingCoaching || adviceLoading
               ? null
               : emptyHeadline(
                   advice,

@@ -274,6 +274,7 @@ export const labelTone = {
   ai: "indigo",
   tentative: "amber",
   exploratory: "amber",
+  noted: "sky",
 } as const;
 
 // One frame, drawn in an SVG the size of the image so everything stays on the body points

@@ -8,6 +8,8 @@ import { parseAdviceFrames, parseProblemFrames } from "../app/lib/problemFrames.
 import {
   LABEL_TEXT,
   buildTopics,
+  hasRecommendation,
+  topicIdForNoted,
   coachCopy,
   currentTopic,
   defaultTopicId,
@@ -128,7 +130,7 @@ test("with neither a priority nor a suggestion the stage keeps its plain no-issu
     const topics = buildTopics([], null, a, null);
     assert.deepEqual(topics, []);
     assert.equal(currentTopic(topics, null), null);
-    assert.equal(stageNote(topics, null), "No measured issue to mark on the video");
+    assert.equal(stageNote(topics, null), "Nothing in the measurements stood out to show on the video");
   }
 });
 
@@ -246,9 +248,80 @@ test("the words for a topic are the stored ones, with the numbers a swimmer need
     means: "",
     comparison: null,
     caveats: [],
+    verdict: "",
     drill: null,
     more: [],
   });
+});
+
+test("a measured difference is an observation of its own, with frames and no recommendation", () => {
+  const comparison = {
+    feature: "front_phase_s",
+    label: "Reach to catch",
+    unit: "s",
+    kind: "elapsed",
+    values: [
+      { cycle: 1, value: 0.33, flagged: false },
+      { cycle: 2, value: 0.38, flagged: false },
+      { cycle: 3, value: 0.83, flagged: true },
+    ],
+    typical: 0.38,
+    flagged_cycle: 3,
+    flagged_value: 0.83,
+    difference: 0.45,
+    caveats: ["The stroke cycle right after this one was not followed clearly."],
+    summary: "In cycle 3 it took 0.83 s: 0.45 s longer than the typical 0.38 s.",
+  };
+  const noted = {
+    id: "n1",
+    title: "One left-arm reach-to-catch time was measured longer than the others",
+    comparison,
+    could_mean: "It could mean the arm stayed extended longer.",
+    conclusion: "No technique change is recommended from this measurement alone.",
+  };
+  // The model suggested nothing (the real case of 2026-11-30); also with no model at all.
+  for (const source of ["ai", "deterministic"]) {
+    const doc = parseAdvice({ advice_version: "1.4", source, suggestions: [], noted: [noted] });
+    const topics = buildTopics(
+      [],
+      null,
+      doc,
+      adviceFrames([{ suggestion_id: "n1", evidence: "estimated", shows: "Cycle 3 and cycle 2.", frames: [frame("n1", 2), frame("n1", 3)] }]),
+    );
+    assert.equal(topics.length, 1);
+    const [topic] = topics;
+    assert.equal(topic.kind, "noted");
+    assert.equal(LABEL_TEXT[topic.label], "Measured difference");
+    assert.equal(topic.id, topicIdForNoted("n1"));
+    assert.deepEqual(topic.frames.map((f) => f.cycleIndex), [2, 3]);
+    assert.equal(topic.evidence, "estimated");
+    assert.equal(hasRecommendation(topics), false); // the header still says nothing is recommended
+    assert.equal(defaultTopicId(topics), topic.id); // and the stage shows the observation
+    const copy = coachCopy(topic);
+    assert.equal(copy.lead, ""); // no instruction: none is made up
+    assert.equal(copy.drill, null);
+    assert.equal(copy.saw, comparison.summary);
+    assert.equal(copy.means, "It could mean the arm stayed extended longer.");
+    assert.equal(copy.comparison?.flaggedCycle, 3);
+    assert.deepEqual(copy.caveats, comparison.caveats);
+    assert.equal(copy.verdict, "No technique change is recommended from this measurement alone.");
+    assert.equal(tabNames(topics)[topic.id], "Observation");
+  }
+  // Beside a suggestion it comes after it and does not make the page say "nothing to work on".
+  const both = buildTopics(
+    [],
+    null,
+    parseAdvice({ advice_version: "1.4", source: "ai", suggestions: [suggestion("s1")], noted: [noted] }),
+    null,
+  );
+  assert.deepEqual(both.map((x) => x.kind), ["ai", "noted"]);
+  assert.equal(hasRecommendation(both), true);
+  assert.equal(both[1].note, "No frames were saved for this observation");
+  // An earlier record has none, and nothing is worked out for it; a broken one is dropped.
+  assert.deepEqual(advice([suggestion("s1")])?.noted, []);
+  const broken = parseAdvice({ advice_version: "1.4", source: "ai", suggestions: [], noted: [{ id: "n1", title: "x" }] });
+  assert.deepEqual(broken?.noted, []);
+  assert.equal(hasRecommendation([]), false);
 });
 
 test("topics get short names, numbered when two share one", () => {

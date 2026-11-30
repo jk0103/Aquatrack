@@ -416,7 +416,7 @@ test("with nothing to work on the page says so briefly and fills nothing in", as
   await expect(header(page)).toContainText("Your left arm repeated both its reach and its rhythm well");
   await expect(detail(page)).toHaveCount(0);
   await expect(
-    stage(page).getByText("No measured issue to mark on the video"),
+    stage(page).getByText("Nothing in the measurements stood out to show on the video"),
   ).toBeVisible();
   await uncluttered(page);
   await shot(page, "11-ai-found-nothing", true);

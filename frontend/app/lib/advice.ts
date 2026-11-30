@@ -36,6 +36,14 @@ export type AdviceSuggestion = {
   comparison: AdviceComparison | null;
 };
 
+export type AdviceNoted = {
+  id: string;
+  title: string;
+  comparison: AdviceComparison;
+  couldMean: string; // a possibility, worded as one
+  conclusion: string; // that no technique change is recommended from this alone
+};
+
 export type AdviceComparison = {
   label: string; // "Reach to catch"
   unit: string;
@@ -101,6 +109,10 @@ export type Advice = {
   observations: AdviceStatement[];
   consistent: AdviceStatement[];
   suggestions: AdviceSuggestion[];
+  // Measured differences shown as observations of their own, with or without a suggestion
+  // (advice 1.4). Written by the backend's code from the measurements; empty on earlier
+  // records, and nothing is worked out for those here.
+  noted: AdviceNoted[];
   generalPractice: AdvicePractice[];
   limitations: string[];
   createdAt: string;
@@ -171,6 +183,20 @@ export function parseAdvice(raw: unknown): Advice | null {
     consistent: statements(d.consistent),
     // An AI suggestion is only ever shown from a document the checks marked as AI advice.
     suggestions: source === "ai" ? suggestions : [],
+    noted: records(d.noted).flatMap((n) => {
+      const comparison = parseComparison(n.comparison);
+      return comparison && str(n.id) && str(n.title)
+        ? [
+            {
+              id: str(n.id),
+              title: str(n.title),
+              comparison,
+              couldMean: str(n.could_mean),
+              conclusion: str(n.conclusion),
+            },
+          ]
+        : [];
+    }),
     generalPractice: records(d.general_practice)
       .map((p) => ({
         activityId: str(p.activity_id),

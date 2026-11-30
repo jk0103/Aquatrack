@@ -9,6 +9,7 @@ import {
   categoryLabel,
   type Advice,
   type AdviceComparison,
+  type AdviceNoted,
   type AdviceSuggestion,
 } from "./advice.ts";
 import type { FeedbackItem } from "./feedback.ts";
@@ -19,11 +20,13 @@ import type {
   ProblemFrames,
 } from "./problemFrames.ts";
 
-export type TopicKind = "measured" | "ai";
+// "noted": a measured difference between the swimmer's own stroke cycles, shown as an
+// observation. Not a finding and not a recommendation.
+export type TopicKind = "measured" | "ai" | "noted";
 // How a topic is labelled. "measured": found by the measurement rules. The other three are
 // AI suggestions: plain, resting on few cycles or frame-limited timing ("tentative"), or on
 // joint positions that are not a verified measurement ("exploratory").
-export type TopicLabel = "measured" | "ai" | "tentative" | "exploratory";
+export type TopicLabel = "measured" | "ai" | "tentative" | "exploratory" | "noted";
 
 export type StageTopic = {
   id: string; // unique on the page: "p:<feedback item id>" or "s:<suggestion id>"
@@ -38,10 +41,16 @@ export type StageTopic = {
   note: string;
   suggestion: AdviceSuggestion | null;
   priority: FeedbackItem | null;
+  noted?: AdviceNoted | null;
 };
 
 export const topicIdForSuggestion = (id: string): string => `s:${id}`;
 export const topicIdForPriority = (id: string): string => `p:${id}`;
+export const topicIdForNoted = (id: string): string => `n:${id}`;
+// Is there anything to work on (a measured priority or a suggestion)? Observations alone
+// leave the page's conclusion to the header: nothing is recommended.
+export const hasRecommendation = (topics: StageTopic[]): boolean =>
+  topics.some((t) => t.kind !== "noted");
 
 const NO_FRAME_NOTE = {
   no_frame_rule: "This suggestion is about something a single frame can't show",
@@ -97,6 +106,23 @@ export function buildTopics(
       priority: null,
     });
   }
+  for (const n of advice?.noted ?? []) {
+    const group = adviceFrames?.suggestions.find((g) => g.suggestionId === n.id);
+    const frames = group?.frames ?? [];
+    topics.push({
+      id: topicIdForNoted(n.id),
+      kind: "noted",
+      label: "noted",
+      title: n.title,
+      frames,
+      evidence: group?.evidence ?? "tracked",
+      shows: frames.length ? (group?.shows ?? "") : "",
+      note: frames.length ? "" : "No frames were saved for this observation",
+      suggestion: null,
+      priority: null,
+      noted: n,
+    });
+  }
   return topics;
 }
 
@@ -120,6 +146,7 @@ export const LABEL_TEXT: Record<TopicLabel, string> = {
   ai: "AI suggestion",
   tentative: "AI suggestion · tentative",
   exploratory: "AI suggestion · exploratory",
+  noted: "Measured difference",
 };
 
 // One line under the stage on how far the drawn joints can be relied on.
@@ -137,7 +164,7 @@ export function evidenceNote(topic: StageTopic): string {
 // The stage's note when it has no frame to show.
 export function stageNote(topics: StageTopic[], topic: StageTopic | null): string {
   if (topic) return topic.note;
-  return topics.length ? "" : "No measured issue to mark on the video";
+  return topics.length ? "" : "Nothing in the measurements stood out to show on the video";
 }
 
 // What a label means, in one short sentence: shown on demand next to the label instead of
@@ -148,12 +175,16 @@ export const LABEL_HELP: Record<TopicLabel, string> = {
   tentative: "An AI suggestion that rests on only a few strokes. Treat it as a first idea.",
   exploratory:
     "An AI suggestion based on leg positions AquaTrack can't measure reliably yet. Something to look at, not a finding.",
+  noted:
+    "A difference between your own stroke cycles, found by AquaTrack's measurements. It is not a technique fault and not a recommendation.",
 };
 
 // Short names for the topics (the names of the Previous / Next buttons): the area a suggestion is about, or a measured
 // priority's own title. Two topics with the same name are numbered.
 export function tabNames(topics: StageTopic[]): Record<string, string> {
-  const base = topics.map((t) => (t.suggestion ? categoryLabel(t.suggestion.category) : t.title));
+  const base = topics.map((t) =>
+    t.suggestion ? categoryLabel(t.suggestion.category) : t.kind === "noted" ? "Observation" : t.title,
+  );
   const names: Record<string, string> = {};
   topics.forEach((t, i) => {
     const same = base.filter((b) => b === base[i]).length;
@@ -187,6 +218,8 @@ export type CoachCopy = {
   // Reasons from the tracking to doubt the value that stands out. Shown on the card, not
   // folded away: a swimmer should read them before acting on the number.
   caveats: string[];
+  // For an observation: the stored statement that nothing is recommended from it.
+  verdict: string;
   drill: { name: string; how: string } | null;
   // The rest, for whoever wants it: what to check next time, why it is tentative.
   more: { label: string; text: string }[];
@@ -213,12 +246,25 @@ export function coachCopy(topic: StageTopic): CoachCopy {
       means: s.whyItMayMatter,
       comparison: s.comparison,
       caveats,
+      verdict: "",
       drill: s.drillName || s.drillHow ? { name: s.drillName, how: s.drillHow } : null,
       more,
     };
   }
+  const n = topic.noted;
+  if (n)
+    return {
+      lead: "",
+      saw: n.comparison.summary,
+      means: n.couldMean,
+      comparison: n.comparison,
+      caveats: n.comparison.caveats,
+      verdict: n.conclusion,
+      drill: null,
+      more,
+    };
   const p = topic.priority;
-  const none = { means: "", comparison: null, caveats: [], drill: null };
+  const none = { means: "", comparison: null, caveats: [], verdict: "", drill: null };
   if (!p) return { lead: "", saw: "", ...none, more };
   const lead = plainSentences(p.text) || p.text;
   if (p.text !== lead) add("What was measured", p.text);
