@@ -162,9 +162,24 @@ export function evidenceNote(topic: StageTopic): string {
 }
 
 // The stage's note when it has no frame to show.
-export function stageNote(topics: StageTopic[], topic: StageTopic | null): string {
+// `looked`: the result was made by an analysis that looks for measured differences to show
+// (advice 1.4 on). An earlier result was not, so nothing can be said about what stood out.
+export function stageNote(
+  topics: StageTopic[],
+  topic: StageTopic | null,
+  looked = true,
+): string {
   if (topic) return topic.note;
-  return topics.length ? "" : "Nothing in the measurements stood out to show on the video";
+  if (topics.length) return "";
+  return looked
+    ? "Nothing in the measurements stood out to show on the video"
+    : "No frames were saved with this result";
+}
+
+// Does this advice document come from an analysis that stores observations (1.4 on)?
+export function looksForDifferences(advice: Advice | null): boolean {
+  const minor = Number(advice?.version.split(".")[1]);
+  return !!advice && advice.version.startsWith("1.") && Number.isFinite(minor) && minor >= 4;
 }
 
 // What a label means, in one short sentence: shown on demand next to the label instead of

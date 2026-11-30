@@ -34,7 +34,12 @@ import {
   currentAdviceId,
   loadWhenStored,
 } from "@/app/lib/coachingArrival";
-import { buildTopics, currentTopic, hasRecommendation } from "@/app/lib/stageTopics";
+import {
+  buildTopics,
+  currentTopic,
+  hasRecommendation,
+  looksForDifferences,
+} from "@/app/lib/stageTopics";
 import type { Feedback } from "@/app/lib/feedback";
 import { loadFeedback } from "@/app/lib/feedbackLoad";
 import type { Interpretation } from "@/app/lib/interpretation";
@@ -434,6 +439,7 @@ export default function UploadPage() {
           loading={framesLoading}
           videoUrl={url}
           onPlayFrom={playFrom}
+          looked={looksForDifferences(advice)}
         />
         {/* The rest of the chosen topic, and the original video right beside or under it.
             The stage shows the video itself when there are no frames. */}

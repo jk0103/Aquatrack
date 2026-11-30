@@ -9,6 +9,7 @@ import {
   LABEL_TEXT,
   buildTopics,
   hasRecommendation,
+  looksForDifferences,
   topicIdForNoted,
   coachCopy,
   currentTopic,
@@ -322,6 +323,15 @@ test("a measured difference is an observation of its own, with frames and no rec
   const broken = parseAdvice({ advice_version: "1.4", source: "ai", suggestions: [], noted: [{ id: "n1", title: "x" }] });
   assert.deepEqual(broken?.noted, []);
   assert.equal(hasRecommendation([]), false);
+  // With nothing to show: an analysis that looks for differences found none; an earlier
+  // one never looked, and the page does not claim it did.
+  assert.equal(stageNote([], null), "Nothing in the measurements stood out to show on the video");
+  assert.equal(stageNote([], null, false), "No frames were saved with this result");
+  const v = (advice_version: string) => parseAdvice({ advice_version, source: "ai", suggestions: [] });
+  assert.equal(looksForDifferences(v("1.4")), true);
+  assert.equal(looksForDifferences(v("1.10")), true);
+  assert.equal(looksForDifferences(v("1.3")), false);
+  assert.equal(looksForDifferences(null), false);
 });
 
 test("topics get short names, numbered when two share one", () => {

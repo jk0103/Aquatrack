@@ -74,7 +74,10 @@ export function ProblemFrameStage({
   loading,
   videoUrl,
   onPlayFrom,
+  looked = true,
 }: {
+  // Whether this result's analysis looks for measured differences to show (stageNote).
+  looked?: boolean;
   video: VideoRecord;
   analysis: AnalysisV1;
   // What can be shown: measured priorities and AI suggestions, each with its own frames
@@ -103,7 +106,7 @@ export function ProblemFrameStage({
   // offered right on top of it.
   const cited = shown.length === 0 ? (topic?.suggestion?.timesS ?? []).slice(0, 4) : [];
   const current = shown[selected];
-  const note = loading ? null : stageNote(topics, topic);
+  const note = loading ? null : stageNote(topics, topic, looked);
 
   return (
     <>
