@@ -139,7 +139,11 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   `tracking.subject_uncertain`, a limited count under three cycles, advice checks 1.1;
   `docs/PHASE_9M_RELIABILITY.md`) are tested on synthetic swimmers and recalculated on saved
   poses, and are in the worker image `cpu-9m`, which ran once online on that clip
-  (`docs/PHASE_9N_ACCEPTANCE.md`: 25.9 /min limited, as in the local replay). Not yet run: any GPU (9B), a cancelled
+  (`docs/PHASE_9N_ACCEPTANCE.md`: 25.9 /min limited, as in the local replay). Engine 0.3.0
+  (`docs/PHASE_9O_SWIM_WINDOW.md`, image `cpu-9o`): tracking is graded on the swim window
+  (`quality.swim_window`, from the detector's boxes) and a change of person holds metrics
+  back only inside the cycles; run once online on a private pool clip of another swimmer
+  (24.1 /min against about 23.6 by hand). Not yet run: any GPU (9B), a cancelled
   execution's recovery online, and a pool side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to

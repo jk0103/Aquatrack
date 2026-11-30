@@ -200,6 +200,16 @@ limited with 22.2 % of frames partly outside the picture, no AI suggestion. Veri
 real cloud inference for this one clip only; limb swaps are still in the pose.
 `docs/PHASE_9N_ACCEPTANCE.md`.
 
+9O (2026-11-30): tracking is graded on the swim window and a change of the person followed
+holds measurements back only inside the stroke cycles (engine 0.3.0, image `cpu-9o`).
+A private pool clip of a different swimmer, side view: 24.1 cycles/min against about 23.6
+by hand; under 0.2.0 everything was limited because of people on the deck at the start and
+end of the clip, under 0.3.0 the two timing values, rhythm, legs and head are reliable and
+five others limited for their own reasons. Tested on synthetic swimmers, replayed on all
+saved poses (reference values unchanged), and run once online with the same result.
+Timing agrees with one hand count on one clip; angles and depths remain unvalidated.
+`docs/PHASE_9O_SWIM_WINDOW.md`.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

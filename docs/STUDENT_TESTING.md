@@ -12,7 +12,7 @@ here uses what already exists; there is no administrator screen and none is plan
 | API | https://aquatrack-api.vercel.app (Vercel project `aquatrack-api`) |
 | Firebase | `aquaproject-ac6ab`: Auth (e-mail and password, open sign-up), Firestore and Storage in `us-central1`, bucket `aquaproject-ac6ab.firebasestorage.app`, the ordinary per-owner rules (`firebase/*.rules`) |
 | Worker | Cloud Run job `aquatrack-worker-cpu`, project `aquatrack-9b-test-516210`, `us-central1`: 4 vCPU, 16 GiB, no GPU, 0 retries, 90 minutes |
-| Worker image | `worker@sha256:ea2c7899025269e6858b43a89f8feec6d7431721dc74142851f5919cd432e74f` (`cpu-9m`, commit `b107071`, engine 0.2.0; first run 2026-11-30: `docs/PHASE_9N_ACCEPTANCE.md`). Before it: `cpu-9g`, `sha256:5e86adcd…515d9d` |
+| Worker image | `worker@sha256:4433c7c195bccae463e2b92c269c325b2dbe22f50f55d64a1479ba3d11770328` (`cpu-9o`, commit `ae3fb09`, engine 0.3.0; `docs/PHASE_9O_SWIM_WINDOW.md`). Before it: `cpu-9m`, `sha256:ea2c7899…e74f` |
 | Rollback image | `worker@sha256:96e86c319ae350e0a6d5a7052303ffe869be3951ddb213a405598d68ea0653f1` (`cpu`, commit `8605363`), kept for now |
 | Scheduler | `aquatrack-sweep`, every 2 minutes, enabled |
 | Source | https://github.com/jk0103/Aquatrack/tree/feature/aquatrack-production |
