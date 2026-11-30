@@ -937,7 +937,7 @@ def _after_ready(
     try:
         ready = store.get_video(video_id)
         if ready is not None:
-            advise_video(store, ready, analysis_id, raw, result)
+            advise_video(store, ready, analysis_id, raw, result, video_path=local)
     except VideoGone:
         raise
     except Exception:
@@ -1080,14 +1080,17 @@ def advise_video(
     result: AnalysisResult,
     interpreter: advice_engine.Interpreter | None = None,
     regenerate: bool = False,
+    video_path: Path | None = None,
 ) -> dict[str, Any]:
     """Build and store the advice for one analysis. The motion profile is rebuilt from the
     raw pose (deterministic), and the advice's id is a hash of the analysis, the profile, the
     model and the prompt: when a document with that id exists nothing is called or written,
     so the same interpretation is never paid for twice. `regenerate` (an explicit request)
     asks the model again and stores the answer as a new document beside the earlier ones."""
-    clean = clean_pose(raw).clean
-    profile = motion_profile.build(clean, analyze_strokes(clean), result)
+    processed = clean_pose(raw)
+    clean = processed.clean
+    strokes = analyze_strokes(clean)
+    profile = motion_profile.build(clean, strokes, result)
     interpreter = interpreter if interpreter is not None else advice_engine.interpreter_from_env()
     model = interpreter.model if interpreter is not None else "deterministic"
     aid = advice_engine.advice_id(analysis_id, motion_profile.digest(profile), model)
@@ -1097,11 +1100,32 @@ def advise_video(
     if existing is None or existing.get("uid") != video.uid:
         profile_doc = store.get_profile(video.uid) or {}
         goals = profile_doc.get("goals")
+        # The frames the model is shown (advice 1.7): only when a model is asked, and only
+        # from the video still on disk. Without it the advice rests on the measurements.
+        visual = None
+        if interpreter is not None:
+            try:
+                from aquatrack.analysis import visual_frames
+                from aquatrack.analysis.problem_frames import view_of
+
+                visual = visual_frames.build(
+                    view_of(processed, strokes, result),
+                    profile.get("motion") or {},
+                    profile.get("clip") or {},
+                    video_path,
+                )
+            except Exception as e:  # a picture problem never costs the swimmer the advice
+                log.warning(
+                    "frames for the advice could not be made video=%s (%s)",
+                    video.id,
+                    type(e).__name__,
+                )
         built = advice_engine.build_advice(
             result,
             analysis_id,
             profile,
             interpreter,
+            visual=visual,
             goals=[g for g in goals if isinstance(g, str)] if isinstance(goals, list) else [],
             level=profile_doc.get("swim_level")
             if isinstance(profile_doc.get("swim_level"), str)

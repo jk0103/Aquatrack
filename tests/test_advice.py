@@ -116,9 +116,10 @@ class FakeInterpreter:
     def __init__(self, reply=None, error=None):
         self.reply, self.error, self.calls, self.payloads = reply, error, 0, []
 
-    def interpret(self, payload):
+    def interpret(self, payload, images=None):
         self.calls += 1
         self.payloads.append(payload)
+        self.images = images
         if self.error:
             raise self.error
         return copy.deepcopy(self.reply), {
@@ -198,7 +199,7 @@ class FakeClient:
         )()
 
 
-def test_the_request_asks_the_chosen_model_for_a_strict_answer_and_sends_only_the_profile(steady):
+def test_without_frames_the_request_is_text_only_and_says_that_nothing_can_be_seen(steady):
     client = FakeClient()
     interpreter = advice.OpenAIInterpreter(client=client)
     result, profile = steady
@@ -214,11 +215,19 @@ def test_the_request_asks_the_chosen_model_for_a_strict_answer_and_sends_only_th
         and request["text"]["format"]["schema"] == advice.SCHEMA
     )
     sent = json.loads(request["input"])
-    assert set(sent) == {"swimmer_goals", "swimmer_level", "drills_you_may_choose", "data"}
+    assert set(sent) == {
+        "swimmer_goals",
+        "swimmer_level",
+        "drills_you_may_choose",
+        "data",
+        "frames",
+        "frames_note",
+    }
+    assert sent["frames"] == [] and "measurements only" in sent["frames_note"]
     assert sent["data"] == profile and sent["drills_you_may_choose"]
     assert isinstance(request["input"], str)  # text only: no image parts
     assert "input_image" not in json.dumps(request) and "@" not in request["input"]  # no e-mail
-    assert "measurements, not video" in request["instructions"]
+    assert made.visual is None and "measurements only, not the video" in " ".join(made.limitations)
     assert made.source == "ai" and made.model == "gpt-6.2-astra" and made.reasoning_effort == "high"
     assert made.usage == {"input_tokens": 100, "output_tokens": 50, "reasoning_tokens": 20}
 
@@ -523,7 +532,7 @@ def test_the_model_is_called_after_the_job_is_finished_so_a_slow_answer_cannot_t
     seen = {}
 
     class Slow(FakeInterpreter):
-        def interpret(self, payload):
+        def interpret(self, payload, images=None):
             v = store.videos["vid1"]
             seen.update(
                 status=v["status"],
@@ -643,7 +652,7 @@ def test_a_video_deleted_during_the_model_call_gets_no_advice_left_behind(stored
     video = store.get_video("vid1")
 
     class DeletedMeanwhile(FakeInterpreter):
-        def interpret(self, payload):
+        def interpret(self, payload, images=None):
             store.delete_video_data(video)  # what DELETE /videos/{id} does
             return super().interpret(payload)
 
@@ -660,7 +669,7 @@ def test_a_video_being_deleted_during_the_model_call_is_finished_off(stored):
     video = store.get_video("vid1")
 
     class DeletingMeanwhile(FakeInterpreter):
-        def interpret(self, payload):
+        def interpret(self, payload, images=None):
             store.videos["vid1"]["status"] = "deleting"  # deletion started, not finished
             return super().interpret(payload)
 

@@ -2,14 +2,16 @@
  "_case": "The model suggested nothing; three observations in three domains remain.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.6",
+  "advice_version": "1.7",
   "analysis_id": "EXAMPLE_ANALYSIS",
-  "analysis_schema_version": "1.3",
+  "analysis_schema_version": "1.4",
+  "area_review": [],
   "consistent": [
    {
     "evidence_refs": [
      "rhythm_variation"
     ],
+    "frames": [],
     "statement": "The rhythm repeats from cycle to cycle.",
     "times_s": []
    }
@@ -18,7 +20,7 @@
   "data_quality": [
    "One side-on camera only. (depth)"
   ],
-  "engine_version": "0.4.0",
+  "engine_version": "0.5.0",
   "fallback_reason": "",
   "findings": [
    {
@@ -87,7 +89,7 @@
   ],
   "library_version": "2026.11-1",
   "limitations": [
-   "The suggestions are an AI model's interpretation of the measurements. They are ideas to try, not confirmed technique faults, and no coach has reviewed this swim.",
+   "The suggestions are an AI model's interpretation of the frames and the measurements. They are ideas to try, not confirmed technique faults, and no coach has reviewed this swim.",
    "The model was given measurements only, not the video.",
    "One underwater side camera: movement toward or away from the camera, the far arm and the above-water recovery are not seen.",
    "Checked against synthetic swimmers and a few clips only; not validated for accuracy on real swimmers."
@@ -376,13 +378,14 @@
     "evidence_refs": [
      "cycle_duration"
     ],
+    "frames": [],
     "statement": "Cycle time stayed the same.",
     "times_s": []
    }
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.11-5",
+  "prompt_version": "2026.12-1",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
@@ -394,7 +397,8 @@
    "output_tokens": 5,
    "reasoning_tokens": 2
   },
-  "video_id": "vid1"
+  "video_id": "vid1",
+  "visual": null
  },
  "analysis": {
   "coverage": {
@@ -462,7 +466,7 @@
     "unavailable": 0
    }
   ],
-  "engine_version": "0.4.0",
+  "engine_version": "0.5.0",
   "metrics": [
    {
     "basis": "11 reliable cycles of the left arm",
@@ -747,13 +751,13 @@
     "value": 0.0
    }
   ],
-  "schema_version": "1.3"
+  "schema_version": "1.4"
  },
  "frames": {
   "advice_id": "example-advice",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "created_at": "2026-11-30T00:00:00+00:00",
-  "frames_version": "1.3",
+  "frames_version": "1.4",
   "kind": "advice",
   "suggestions": [
    {
@@ -782,6 +786,7 @@
       "cycle_index": 3,
       "cycle_start_s": 2.72,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n1-91",
       "frame_index": 91,
       "height": 400,
@@ -789,6 +794,7 @@
       "item_id": "n1",
       "joint_confidence": 1.0,
       "measure": "",
+      "plain": false,
       "rank": null,
       "role": "start",
       "sharpness": null,
@@ -890,6 +896,7 @@
       "cycle_index": 3,
       "cycle_start_s": 2.72,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n1-92",
       "frame_index": 92,
       "height": 400,
@@ -897,6 +904,7 @@
       "item_id": "n1",
       "joint_confidence": 1.0,
       "measure": "0.83 s after reach",
+      "plain": false,
       "rank": null,
       "role": "end",
       "sharpness": null,
@@ -961,6 +969,7 @@
       "cycle_index": 4,
       "cycle_start_s": 3.92,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n1-120",
       "frame_index": 120,
       "height": 400,
@@ -968,6 +977,7 @@
       "item_id": "n1",
       "joint_confidence": 1.0,
       "measure": "0.36 s after reach",
+      "plain": false,
       "rank": null,
       "role": "end",
       "sharpness": null,
@@ -1057,6 +1067,7 @@
       "cycle_index": 2,
       "cycle_start_s": 1.52,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n2-38",
       "frame_index": 38,
       "height": 400,
@@ -1064,6 +1075,7 @@
       "item_id": "n2",
       "joint_confidence": 1.0,
       "measure": "Body line angle: 4.5\u00b0",
+      "plain": false,
       "rank": null,
       "role": "",
       "sharpness": null,
@@ -1128,6 +1140,7 @@
       "cycle_index": 5,
       "cycle_start_s": 5.12,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n2-128",
       "frame_index": 128,
       "height": 400,
@@ -1135,6 +1148,7 @@
       "item_id": "n2",
       "joint_confidence": 1.0,
       "measure": "Body line angle: 24.0\u00b0",
+      "plain": false,
       "rank": null,
       "role": "",
       "sharpness": null,
@@ -1199,6 +1213,7 @@
       "cycle_index": 6,
       "cycle_start_s": 6.32,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n2-158",
       "frame_index": 158,
       "height": 400,
@@ -1206,6 +1221,7 @@
       "item_id": "n2",
       "joint_confidence": 1.0,
       "measure": "Body line angle: 4.5\u00b0",
+      "plain": false,
       "rank": null,
       "role": "",
       "sharpness": null,
@@ -1282,6 +1298,7 @@
       "cycle_index": 3,
       "cycle_start_s": 2.72,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n3-68",
       "frame_index": 68,
       "height": 400,
@@ -1289,6 +1306,7 @@
       "item_id": "n3",
       "joint_confidence": 1.0,
       "measure": "Legs against the trunk line: -9.5\u00b0",
+      "plain": false,
       "rank": null,
       "role": "",
       "sharpness": null,
@@ -1353,6 +1371,7 @@
       "cycle_index": 4,
       "cycle_start_s": 3.92,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n3-98",
       "frame_index": 98,
       "height": 400,
@@ -1360,6 +1379,7 @@
       "item_id": "n3",
       "joint_confidence": 1.0,
       "measure": "Legs against the trunk line: -25.0\u00b0",
+      "plain": false,
       "rank": null,
       "role": "",
       "sharpness": null,
@@ -1424,6 +1444,7 @@
       "cycle_index": 7,
       "cycle_start_s": 7.52,
       "finding_id": "",
+      "focus": [],
       "frame_id": "n3-188",
       "frame_index": 188,
       "height": 400,
@@ -1431,6 +1452,7 @@
       "item_id": "n3",
       "joint_confidence": 1.0,
       "measure": "Legs against the trunk line: -9.5\u00b0",
+      "plain": false,
       "rank": null,
       "role": "",
       "sharpness": null,

@@ -22,7 +22,8 @@ SCHEMA_VERSION = "1.0"  # pose files (RawPose, ProcessedPose)
 # Analysis results. 1.1 adds `metrics` and `coverage` and more detail on stroke cycles; it
 # only adds fields, so 1.0 results stay readable and are never rewritten. 1.2 adds the five
 # exclusive arm classes (`ArmObservation.*_pct`), `coverage.view` and `Metric.excluded_cycles`.
-ANALYSIS_SCHEMA_VERSION = "1.3"
+# 1.3 adds the four technique domains. 1.4 adds `surface_reference` (experimental).
+ANALYSIS_SCHEMA_VERSION = "1.4"
 NUM_KEYPOINTS = 133
 # RawPose files written by the student's CLI before this schema existed.
 LEGACY_SCHEMA_VERSION = "0"
@@ -574,6 +575,31 @@ class Metric(BaseModel):
     domain: str = ""
 
 
+class SurfaceReference(BaseModel):
+    """The body line against "level" at the swimmer's own position, taken from the pool's
+    lane-parallel lines with the camera's turn accounted for
+    (analysis/surface_reference.py). EXPERIMENTAL (schema 1.4): reported beside
+    `body_line_angle`, never in its place. `body_line_angle` keeps its meaning (the line
+    against the reference named in its `basis`) and its reliability; nothing here changes
+    either. The water surface itself is not detected: the reference is parallel to it only
+    as far as the pool's lines are."""
+
+    method: str = "pool_lines_vanishing_point"
+    status: Literal["experimental", "unavailable"] = "unavailable"
+    reason: str = ""  # why there is no value
+    frames_sampled: int = 0
+    frames_with_reference: int = 0
+    coverage_pct: float = 0.0  # of the swim's frames that have a reference
+    value: float | None = None  # degrees; median over the cycles below
+    low: float | None = None
+    high: float | None = None
+    n_cycles: int = 0
+    cycles_of_swim: int = 0  # reliable cycles there were: `n_cycles` of them have a value
+    samples: list[MetricSample] = []
+    compared_with: str = ""  # the reference `body_line_angle` itself used in this result
+    note: str = ""
+
+
 class DomainSummary(BaseModel):
     """One of the four technique domains of a result (schema 1.3). All four are always
     present, in a fixed order, also when nothing in a domain could be measured."""
@@ -693,6 +719,7 @@ class AnalysisResult(BaseModel):
     metrics: list[Metric] = []  # 1.1
     coverage: AnalysisCoverage | None = None  # 1.1
     domains: list[DomainSummary] = []  # 1.3: the four technique domains; [] before 1.3
+    surface_reference: SurfaceReference | None = None  # 1.4, experimental; None before
     artifacts: list[ArtifactRef] = []
     created_at: str = Field(default_factory=_now)
 
@@ -1206,6 +1233,10 @@ class ProblemFrame(BaseModel):
     # Frames 1.3: unique within the document: "<finding id>-<video frame number>". The same
     # video frame may serve two findings; its image is stored once.
     frame_id: str = ""
+    # Frames 1.4: the picture as filmed, with nothing drawn on it (a frame the model was
+    # shown and cited). `focus`: the part of the picture to look at, 0-1.
+    plain: bool = False
+    focus: list[float] = []
 
 
 class ProblemFrames(BaseModel):
@@ -1229,7 +1260,8 @@ class ProblemFrames(BaseModel):
 
 # 1.1: frames say which measured value they stand for. 1.2: observations have frames too.
 # 1.3: every finding (any number) has its group, with kind, domain and frame ids.
-ADVICE_FRAMES_VERSION = "1.3"
+# 1.4: a finding that rests on what was seen has the frames the model cited, as filmed.
+ADVICE_FRAMES_VERSION = "1.4"
 
 
 class SuggestionFrames(BaseModel):
@@ -1247,7 +1279,8 @@ class SuggestionFrames(BaseModel):
     # How far the frames can be relied on: "tracked" (every drawn joint is one the analysis
     # stands behind), "estimated" (some are the pose model's estimate only), "exploratory"
     # (leg positions, never a verified measurement).
-    evidence: Literal["tracked", "estimated", "exploratory"] = "tracked"
+    # 1.4: "visual": the frames the model cited for what it saw; nothing is drawn on them.
+    evidence: Literal["tracked", "estimated", "exploratory", "visual"] = "tracked"
     frames: list[ProblemFrame] = []  # at most three
     # Why there are none: "no_frame_rule" (what the suggestion cites cannot be shown in a
     # still frame), "no_cycles" (no measured cycle to take a moment from),
@@ -1284,7 +1317,10 @@ class AdviceFrames(BaseModel):
 # that measurement (before, such a reference was refused as not in the data); a sentence may
 # name only stroke cycles the profile has; a refused piece is kept as written (`piece`); the
 # model's summary is replaced by one of the shown findings when a suggestion was refused.
-ADVICE_VERSION = "1.6"
+# 1.7: the model is shown frames of the video (`visual`), and a finding says where its
+# evidence comes from (`evidence_source`: what was seen, what was measured, or both). What
+# was seen is checked against the frames that were sent, not against a measurement.
+ADVICE_VERSION = "1.7"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1297,6 +1333,7 @@ class AdviceObservation(BaseModel):
     statement: str
     evidence_refs: list[str] = []  # metric keys or motion-profile fields
     times_s: list[float] = []
+    frames: list[str] = []  # 1.7: ids of the frames it was seen in, when it was seen
 
 
 class AdviceComparisonValue(BaseModel):
@@ -1390,6 +1427,60 @@ class AdviceSuggestion(BaseModel):
     domain: str = ""
     metric_keys: list[str] = []
     metric_status: dict[str, str] = {}
+    # Advice 1.7. Where the evidence comes from: "measured" (the analysis's numbers, as
+    # before), "visual" (seen by the model in frames it was sent), "both". `visual_frames`:
+    # the ids of those frames (`Advice.visual.frames`). `visual_confidence`, set by the
+    # checks from how the frames support it ("clear" / "tentative"; "" when nothing was
+    # seen): it says how well the claim is pictured, not how reliable a measurement is, and
+    # neither decides the other. `pattern`: a held position ("posture"), a movement within a
+    # stroke ("movement") or a difference between cycles ("between_cycles"). `agreement`:
+    # what the model said of the measurement next to what it saw. `limitations`: what the
+    # frames or the measurement cannot show for this finding.
+    evidence_source: Literal["measured", "visual", "both"] = "measured"
+    body_part: str = ""
+    visual_frames: list[str] = []
+    visual_confidence: Literal["", "clear", "tentative"] = ""
+    pattern: Literal["", "posture", "movement", "between_cycles"] = ""
+    agreement: Literal["", "agrees", "disagrees", "no_measurement"] = ""
+    limitations: list[str] = []
+
+
+class AdviceVisualFrame(BaseModel):
+    """One frame of the video that was shown to the model: where it is in the video and why
+    it was chosen (analysis/visual_frames.py). `crop`: the part of the picture that was
+    sent, 0-1. The picture itself is not stored here."""
+
+    id: str  # "F07"
+    frame_index: int
+    t_s: float
+    kind: str = ""  # "sequence" | "kick" | "overview" | "spread"
+    sequence: str = ""  # "C2": consecutive frames of stroke cycle 2; "K"; "O"
+    cycle: int | None = None
+    phase: str = ""
+    crop: list[float] = []
+
+
+class AdviceVisual(BaseModel):
+    """What the model was shown (advice 1.7). Absent when no frame was sent."""
+
+    version: str = ""
+    images: int = 0
+    max_side: int = 0
+    detail: str = ""
+    frames: list[AdviceVisualFrame] = []
+    note: str = ""  # why no frame was sent, when none was
+
+
+class AdviceAreaReview(BaseModel):
+    """What the model reported for one area of the stroke after looking at the frames,
+    whether or not it suggests anything there. `visibility` is the model's own statement of
+    how well the area can be seen. A description, never a finding."""
+
+    area: str  # body_alignment | head_position | arm_technique | kick_leg_position | stroke_rhythm
+    domain: str = ""  # the technique domain it is shown under
+    visibility: Literal["clear", "partial", "not_visible"] = "partial"
+    seen: str = ""
+    frames: list[str] = []
 
 
 class AdviceFinding(BaseModel):
@@ -1468,6 +1559,9 @@ class Advice(BaseModel):
     general_practice: list[AdvicePractice] = []
     rejected: list[AdviceRejected] = []
     limitations: list[str] = []
+    # Advice 1.7: the frames the model was shown, and what it reported area by area.
+    visual: AdviceVisual | None = None
+    area_review: list[AdviceAreaReview] = []
     created_at: str = Field(default_factory=_now)
 
     def to_firestore(self) -> dict:

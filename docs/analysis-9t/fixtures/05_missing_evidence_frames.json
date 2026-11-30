@@ -2,14 +2,16 @@
  "_case": "The same findings with no usable frame: every group is empty and says why.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.6",
+  "advice_version": "1.7",
   "analysis_id": "EXAMPLE_ANALYSIS",
-  "analysis_schema_version": "1.3",
+  "analysis_schema_version": "1.4",
+  "area_review": [],
   "consistent": [
    {
     "evidence_refs": [
      "rhythm_variation"
     ],
+    "frames": [],
     "statement": "The rhythm repeats from cycle to cycle.",
     "times_s": []
    }
@@ -18,7 +20,7 @@
   "data_quality": [
    "One side-on camera only. (depth)"
   ],
-  "engine_version": "0.4.0",
+  "engine_version": "0.5.0",
   "fallback_reason": "",
   "findings": [
    {
@@ -87,7 +89,7 @@
   ],
   "library_version": "2026.11-1",
   "limitations": [
-   "The suggestions are an AI model's interpretation of the measurements. They are ideas to try, not confirmed technique faults, and no coach has reviewed this swim.",
+   "The suggestions are an AI model's interpretation of the frames and the measurements. They are ideas to try, not confirmed technique faults, and no coach has reviewed this swim.",
    "The model was given measurements only, not the video.",
    "One underwater side camera: movement toward or away from the camera, the far arm and the above-water recovery are not seen.",
    "Checked against synthetic swimmers and a few clips only; not validated for accuracy on real swimmers."
@@ -376,13 +378,14 @@
     "evidence_refs": [
      "cycle_duration"
     ],
+    "frames": [],
     "statement": "Cycle time stayed the same.",
     "times_s": []
    }
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.11-5",
+  "prompt_version": "2026.12-1",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
@@ -394,7 +397,8 @@
    "output_tokens": 5,
    "reasoning_tokens": 2
   },
-  "video_id": "vid1"
+  "video_id": "vid1",
+  "visual": null
  },
  "analysis": {
   "coverage": {
@@ -462,7 +466,7 @@
     "unavailable": 0
    }
   ],
-  "engine_version": "0.4.0",
+  "engine_version": "0.5.0",
   "metrics": [
    {
     "basis": "11 reliable cycles of the left arm",
@@ -747,13 +751,13 @@
     "value": 0.0
    }
   ],
-  "schema_version": "1.3"
+  "schema_version": "1.4"
  },
  "frames": {
   "advice_id": "example-advice",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "created_at": "2026-11-30T00:00:00+00:00",
-  "frames_version": "1.3",
+  "frames_version": "1.4",
   "kind": "advice",
   "suggestions": [
    {

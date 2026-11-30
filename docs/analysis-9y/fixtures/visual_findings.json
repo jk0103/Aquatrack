@@ -1,0 +1,1773 @@
+{
+ "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer; the frames are drawn placeholders and the model answer is hand-written. Nothing here was seen by a model.",
+ "advice": {
+  "advice_version": "1.7",
+  "analysis_id": "a1",
+  "analysis_schema_version": "1.4",
+  "area_review": [
+   {
+    "area": "body_alignment",
+    "domain": "body_position",
+    "frames": [
+     "F01",
+     "F11"
+    ],
+    "seen": "Example: the trunk lies close to level in the sequences.",
+    "visibility": "clear"
+   },
+   {
+    "area": "head_position",
+    "domain": "body_position",
+    "frames": [],
+    "seen": "Example: the head is partly behind the arm.",
+    "visibility": "partial"
+   },
+   {
+    "area": "kick_leg_position",
+    "domain": "kick_leg_position",
+    "frames": [
+     "F02"
+    ],
+    "seen": "Example: the legs sit below the line of the trunk.",
+    "visibility": "clear"
+   },
+   {
+    "area": "arm_technique",
+    "domain": "arm_technique",
+    "frames": [],
+    "seen": "",
+    "visibility": "clear"
+   },
+   {
+    "area": "stroke_rhythm",
+    "domain": "stroke_rhythm",
+    "frames": [],
+    "seen": "",
+    "visibility": "not_visible"
+   }
+  ],
+  "consistent": [
+   {
+    "evidence_refs": [
+     "rhythm_variation"
+    ],
+    "frames": [],
+    "statement": "The rhythm repeats from cycle to cycle.",
+    "times_s": []
+   }
+  ],
+  "created_at": "2026-12-01T00:00:00+00:00",
+  "data_quality": [
+   "One side-on camera only. (depth)"
+  ],
+  "engine_version": "0.5.0",
+  "fallback_reason": "",
+  "findings": [
+   {
+    "domain": "kick_leg_position",
+    "id": "s1",
+    "kind": "recommendation",
+    "metric_keys": [],
+    "order": 1,
+    "title": "Legs stay below the line of the trunk through the stroke"
+   },
+   {
+    "domain": "body_position",
+    "id": "s2",
+    "kind": "recommendation",
+    "metric_keys": [
+     "head_height"
+    ],
+    "order": 2,
+    "title": "Head lifts ahead of the shoulders"
+   },
+   {
+    "domain": "arm_technique",
+    "id": "s3",
+    "kind": "recommendation",
+    "metric_keys": [],
+    "order": 3,
+    "title": "The left elbow straightens early in the pull"
+   },
+   {
+    "domain": "kick_leg_position",
+    "id": "s4",
+    "kind": "recommendation",
+    "metric_keys": [],
+    "order": 4,
+    "title": "One picture of the knees"
+   },
+   {
+    "domain": "stroke_rhythm",
+    "id": "s5",
+    "kind": "recommendation",
+    "metric_keys": [
+     "cycle_duration"
+    ],
+    "order": 5,
+    "title": "Example rhythm"
+   }
+  ],
+  "general_practice": [
+   {
+    "activity_id": "tech.count_strokes",
+    "instructions": [
+     "Swim one length of easy freestyle and count every hand entry.",
+     "Rest, then swim the next length at the same easy effort and count again.",
+     "Just notice whether the count stays the same. There is no number to aim for."
+    ],
+    "name": "Count your strokes",
+    "purpose": "Notice your own stroke rhythm from one length to the next.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   },
+   {
+    "activity_id": "tech.even_pace",
+    "instructions": [
+     "Swim each repeat of freestyle at the same comfortable effort, not fast.",
+     "Try to make the last repeat feel the same as the first.",
+     "If the effort starts to climb, rest longer before the next one."
+    ],
+    "name": "Even-effort repeats",
+    "purpose": "Practise swimming repeats at one steady, comfortable effort.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   },
+   {
+    "activity_id": "tech.head_still",
+    "instructions": [
+     "Swim easy freestyle looking down and slightly forward.",
+     "Keep your head still between breaths and turn it only to breathe.",
+     "Keep the kick small and steady."
+    ],
+    "name": "Still head, eyes down",
+    "purpose": "Practise a steady head position while swimming easy freestyle.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   }
+  ],
+  "library_version": "2026.11-1",
+  "limitations": [
+   "The suggestions are an AI model's interpretation of the frames and the measurements. They are ideas to try, not confirmed technique faults, and no coach has reviewed this swim.",
+   "The model was shown 35 still frames of the video and the measurements, not the video itself: what happens between frames, speed, and anything above the water are not seen. What it reports as seen is its own reading of those frames.",
+   "One underwater side camera: movement toward or away from the camera, the far arm and the above-water recovery are not seen.",
+   "Checked against synthetic swimmers and a few clips only; not validated for accuracy on real swimmers."
+  ],
+  "model": "fake-model",
+  "noted": [],
+  "observations": [
+   {
+    "evidence_refs": [
+     "cycle_duration"
+    ],
+    "frames": [],
+    "statement": "Cycle time stayed the same.",
+    "times_s": []
+   }
+  ],
+  "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "profile_version": "1.5",
+  "prompt_version": "2026.12-1",
+  "reasoning_effort": "high",
+  "rejected": [],
+  "source": "ai",
+  "suggestions": [
+   {
+    "agreement": "no_measurement",
+    "body_part": "hips and legs",
+    "category": "legs",
+    "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "comparison": null,
+    "confidence": "medium",
+    "cycles_supporting": 3,
+    "domain": "kick_leg_position",
+    "drill_how": "Swim it easily and notice the start of each pull.",
+    "drill_id": "tech.catch_up",
+    "drill_name": "Catch-up freestyle",
+    "evidence_basis": "measured",
+    "evidence_refs": [],
+    "evidence_source": "visual",
+    "id": "s1",
+    "limitations": [],
+    "metric_keys": [],
+    "metric_status": {},
+    "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+    "pattern": "posture",
+    "tentative": false,
+    "tentative_reasons": [],
+    "times_s": [],
+    "title": "Legs stay below the line of the trunk through the stroke",
+    "try_this": "Keep the kick compact and let the heels come near the surface.",
+    "visual_confidence": "clear",
+    "visual_frames": [
+     "F02",
+     "F12",
+     "F22"
+    ],
+    "why_it_may_matter": "A lower leg position may add drag."
+   },
+   {
+    "agreement": "agrees",
+    "body_part": "head",
+    "category": "head",
+    "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "comparison": {
+     "arm": "",
+     "caveats": [],
+     "difference": null,
+     "domain": "body_position",
+     "feature": "head_height",
+     "flagged_cycle": null,
+     "flagged_value": null,
+     "kind": "distance",
+     "label": "Head against the trunk line",
+     "metric_key": "head_height",
+     "status": "reliable",
+     "summary": "Across the 11 measured stroke cycles head against the trunk line was -0.00 trunk lengths to -0.00 trunk lengths (typical -0.00 trunk lengths). No single cycle stands out from the others.",
+     "typical": -0.0,
+     "unit": "trunk lengths",
+     "values": [
+      {
+       "cycle": 1,
+       "end_s": 1.52,
+       "flagged": false,
+       "start_s": 0.32,
+       "value": -0.0
+      },
+      {
+       "cycle": 2,
+       "end_s": 2.72,
+       "flagged": false,
+       "start_s": 1.52,
+       "value": -0.0
+      },
+      {
+       "cycle": 3,
+       "end_s": 3.92,
+       "flagged": false,
+       "start_s": 2.72,
+       "value": -0.0
+      },
+      {
+       "cycle": 4,
+       "end_s": 5.12,
+       "flagged": false,
+       "start_s": 3.92,
+       "value": -0.0
+      },
+      {
+       "cycle": 5,
+       "end_s": 6.32,
+       "flagged": false,
+       "start_s": 5.12,
+       "value": -0.0
+      },
+      {
+       "cycle": 6,
+       "end_s": 7.52,
+       "flagged": false,
+       "start_s": 6.32,
+       "value": -0.0
+      },
+      {
+       "cycle": 7,
+       "end_s": 8.72,
+       "flagged": false,
+       "start_s": 7.52,
+       "value": -0.0
+      },
+      {
+       "cycle": 8,
+       "end_s": 9.88,
+       "flagged": false,
+       "start_s": 8.72,
+       "value": -0.0
+      },
+      {
+       "cycle": 9,
+       "end_s": 11.12,
+       "flagged": false,
+       "start_s": 9.88,
+       "value": -0.0
+      },
+      {
+       "cycle": 10,
+       "end_s": 12.32,
+       "flagged": false,
+       "start_s": 11.12,
+       "value": -0.0
+      },
+      {
+       "cycle": 11,
+       "end_s": 13.52,
+       "flagged": false,
+       "start_s": 12.32,
+       "value": -0.0
+      }
+     ]
+    },
+    "confidence": "medium",
+    "cycles_supporting": 3,
+    "domain": "body_position",
+    "drill_how": "Swim it easily and notice the start of each pull.",
+    "drill_id": "tech.catch_up",
+    "drill_name": "Catch-up freestyle",
+    "evidence_basis": "measured",
+    "evidence_refs": [
+     "head_height"
+    ],
+    "evidence_source": "both",
+    "id": "s2",
+    "limitations": [
+     "The head is partly behind the arm in these frames."
+    ],
+    "metric_keys": [
+     "head_height"
+    ],
+    "metric_status": {
+     "head_height": "reliable"
+    },
+    "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+    "pattern": "posture",
+    "tentative": false,
+    "tentative_reasons": [],
+    "times_s": [],
+    "title": "Head lifts ahead of the shoulders",
+    "try_this": "Keep the kick compact and let the heels come near the surface.",
+    "visual_confidence": "clear",
+    "visual_frames": [
+     "F03",
+     "F13"
+    ],
+    "why_it_may_matter": "A lower leg position may add drag."
+   },
+   {
+    "agreement": "no_measurement",
+    "body_part": "left arm",
+    "category": "arm_path",
+    "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "comparison": null,
+    "confidence": "medium",
+    "cycles_supporting": 3,
+    "domain": "arm_technique",
+    "drill_how": "Swim it easily and notice the start of each pull.",
+    "drill_id": "tech.catch_up",
+    "drill_name": "Catch-up freestyle",
+    "evidence_basis": "measured",
+    "evidence_refs": [],
+    "evidence_source": "visual",
+    "id": "s3",
+    "limitations": [],
+    "metric_keys": [],
+    "metric_status": {},
+    "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+    "pattern": "movement",
+    "tentative": false,
+    "tentative_reasons": [],
+    "times_s": [],
+    "title": "The left elbow straightens early in the pull",
+    "try_this": "Keep the kick compact and let the heels come near the surface.",
+    "visual_confidence": "clear",
+    "visual_frames": [
+     "F09",
+     "F10"
+    ],
+    "why_it_may_matter": "A lower leg position may add drag."
+   },
+   {
+    "agreement": "no_measurement",
+    "body_part": "knees",
+    "category": "legs",
+    "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "comparison": null,
+    "confidence": "medium",
+    "cycles_supporting": 3,
+    "domain": "kick_leg_position",
+    "drill_how": "Swim it easily and notice the start of each pull.",
+    "drill_id": "tech.catch_up",
+    "drill_name": "Catch-up freestyle",
+    "evidence_basis": "measured",
+    "evidence_refs": [],
+    "evidence_source": "visual",
+    "id": "s4",
+    "limitations": [],
+    "metric_keys": [],
+    "metric_status": {},
+    "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+    "pattern": "posture",
+    "tentative": true,
+    "tentative_reasons": [
+     "Seen in one frame only: a single picture can mislead."
+    ],
+    "times_s": [],
+    "title": "One picture of the knees",
+    "try_this": "Keep the kick compact and let the heels come near the surface.",
+    "visual_confidence": "tentative",
+    "visual_frames": [
+     "F01"
+    ],
+    "why_it_may_matter": "A lower leg position may add drag."
+   },
+   {
+    "agreement": "",
+    "body_part": "",
+    "category": "timing",
+    "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "comparison": {
+     "arm": "",
+     "caveats": [],
+     "difference": null,
+     "domain": "stroke_rhythm",
+     "feature": "cycle_duration",
+     "flagged_cycle": null,
+     "flagged_value": null,
+     "kind": "elapsed",
+     "label": "Time per stroke cycle",
+     "metric_key": "cycle_duration",
+     "status": "reliable",
+     "summary": "Across the 11 measured stroke cycles time per stroke cycle was 1.20 s to 1.20 s (typical 1.20 s). No single cycle stands out from the others.",
+     "typical": 1.2,
+     "unit": "s",
+     "values": [
+      {
+       "cycle": 1,
+       "end_s": 1.52,
+       "flagged": false,
+       "start_s": 0.32,
+       "value": 1.2
+      },
+      {
+       "cycle": 2,
+       "end_s": 2.72,
+       "flagged": false,
+       "start_s": 1.52,
+       "value": 1.2
+      },
+      {
+       "cycle": 3,
+       "end_s": 3.92,
+       "flagged": false,
+       "start_s": 2.72,
+       "value": 1.2
+      },
+      {
+       "cycle": 4,
+       "end_s": 5.12,
+       "flagged": false,
+       "start_s": 3.92,
+       "value": 1.2
+      },
+      {
+       "cycle": 5,
+       "end_s": 6.32,
+       "flagged": false,
+       "start_s": 5.12,
+       "value": 1.2
+      },
+      {
+       "cycle": 6,
+       "end_s": 7.52,
+       "flagged": false,
+       "start_s": 6.32,
+       "value": 1.2
+      },
+      {
+       "cycle": 7,
+       "end_s": 8.72,
+       "flagged": false,
+       "start_s": 7.52,
+       "value": 1.2
+      },
+      {
+       "cycle": 8,
+       "end_s": 9.88,
+       "flagged": false,
+       "start_s": 8.72,
+       "value": 1.2
+      },
+      {
+       "cycle": 9,
+       "end_s": 11.12,
+       "flagged": false,
+       "start_s": 9.88,
+       "value": 1.2
+      },
+      {
+       "cycle": 10,
+       "end_s": 12.32,
+       "flagged": false,
+       "start_s": 11.12,
+       "value": 1.2
+      },
+      {
+       "cycle": 11,
+       "end_s": 13.52,
+       "flagged": false,
+       "start_s": 12.32,
+       "value": 1.2
+      }
+     ]
+    },
+    "confidence": "medium",
+    "cycles_supporting": 4,
+    "domain": "stroke_rhythm",
+    "drill_how": "Swim it easily and notice the start of each pull.",
+    "drill_id": "tech.catch_up",
+    "drill_name": "Catch-up freestyle",
+    "evidence_basis": "measured",
+    "evidence_refs": [
+     "cycle_duration"
+    ],
+    "evidence_source": "measured",
+    "id": "s5",
+    "limitations": [],
+    "metric_keys": [
+     "cycle_duration"
+    ],
+    "metric_status": {
+     "cycle_duration": "reliable"
+    },
+    "noticed": "The elbow angle at mid-pull alternates between strokes.",
+    "pattern": "",
+    "tentative": false,
+    "tentative_reasons": [],
+    "times_s": [
+     1.0,
+     2.2
+    ],
+    "title": "Example rhythm",
+    "try_this": "Aim to feel the same pressure on the forearm at the start of each pull.",
+    "visual_confidence": "",
+    "visual_frames": [],
+    "why_it_may_matter": "A pull that changes shape may make the stroke harder to repeat."
+   }
+  ],
+  "summary": "A steady rhythm with a pull that changes shape.",
+  "trusted_cycles": 6,
+  "usage": {
+   "input_tokens": 10,
+   "output_tokens": 5,
+   "reasoning_tokens": 2
+  },
+  "video_id": "vid1",
+  "visual": {
+   "detail": "high",
+   "frames": [
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 8,
+     "id": "F01",
+     "kind": "sequence",
+     "phase": "mid-pull",
+     "sequence": "C1",
+     "t_s": 0.32
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 13,
+     "id": "F02",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C1",
+     "t_s": 0.52
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 17,
+     "id": "F03",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C1",
+     "t_s": 0.68
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 22,
+     "id": "F04",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C1",
+     "t_s": 0.88
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 26,
+     "id": "F05",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C1",
+     "t_s": 1.04
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 31,
+     "id": "F06",
+     "kind": "sequence",
+     "phase": "reach",
+     "sequence": "C1",
+     "t_s": 1.24
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 32,
+     "id": "F07",
+     "kind": "sequence",
+     "phase": "catch",
+     "sequence": "C1",
+     "t_s": 1.28
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 36,
+     "id": "F08",
+     "kind": "overview",
+     "phase": "",
+     "sequence": "O",
+     "t_s": 1.44
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 37,
+     "id": "F09",
+     "kind": "sequence",
+     "phase": "mid-pull",
+     "sequence": "C1",
+     "t_s": 1.48
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 1,
+     "frame_index": 44,
+     "id": "F10",
+     "kind": "sequence",
+     "phase": "end of the pull that was followed",
+     "sequence": "C1",
+     "t_s": 1.76
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 68,
+     "id": "F11",
+     "kind": "sequence",
+     "phase": "mid-pull",
+     "sequence": "C3",
+     "t_s": 2.72
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 73,
+     "id": "F12",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C3",
+     "t_s": 2.92
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 77,
+     "id": "F13",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C3",
+     "t_s": 3.08
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 82,
+     "id": "F14",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C3",
+     "t_s": 3.28
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 86,
+     "id": "F15",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C3",
+     "t_s": 3.44
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 91,
+     "id": "F16",
+     "kind": "sequence",
+     "phase": "reach",
+     "sequence": "C3",
+     "t_s": 3.64
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 92,
+     "id": "F17",
+     "kind": "sequence",
+     "phase": "catch",
+     "sequence": "C3",
+     "t_s": 3.68
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 97,
+     "id": "F18",
+     "kind": "sequence",
+     "phase": "mid-pull",
+     "sequence": "C3",
+     "t_s": 3.88
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 3,
+     "frame_index": 104,
+     "id": "F19",
+     "kind": "sequence",
+     "phase": "end of the pull that was followed",
+     "sequence": "C3",
+     "t_s": 4.16
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 108,
+     "id": "F20",
+     "kind": "overview",
+     "phase": "",
+     "sequence": "O",
+     "t_s": 4.32
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 158,
+     "id": "F21",
+     "kind": "sequence",
+     "phase": "mid-pull",
+     "sequence": "C6",
+     "t_s": 6.32
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 162,
+     "id": "F22",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C6",
+     "t_s": 6.48
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 166,
+     "id": "F23",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C6",
+     "t_s": 6.64
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 170,
+     "id": "F24",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C6",
+     "t_s": 6.8
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 174,
+     "id": "F25",
+     "kind": "sequence",
+     "phase": "",
+     "sequence": "C6",
+     "t_s": 6.96
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 176,
+     "id": "F26",
+     "kind": "kick",
+     "phase": "",
+     "sequence": "K",
+     "t_s": 7.04
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 178,
+     "id": "F27",
+     "kind": "sequence",
+     "phase": "reach",
+     "sequence": "C6",
+     "t_s": 7.12
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 179,
+     "id": "F28",
+     "kind": "kick",
+     "phase": "",
+     "sequence": "K",
+     "t_s": 7.16
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 180,
+     "id": "F29",
+     "kind": "sequence",
+     "phase": "catch",
+     "sequence": "C6",
+     "t_s": 7.2
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 181,
+     "id": "F30",
+     "kind": "kick",
+     "phase": "",
+     "sequence": "K",
+     "t_s": 7.24
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 183,
+     "id": "F31",
+     "kind": "kick",
+     "phase": "",
+     "sequence": "K",
+     "t_s": 7.32
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 184,
+     "id": "F32",
+     "kind": "sequence",
+     "phase": "mid-pull",
+     "sequence": "C6",
+     "t_s": 7.36
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": 6,
+     "frame_index": 191,
+     "id": "F33",
+     "kind": "sequence",
+     "phase": "end of the pull that was followed",
+     "sequence": "C6",
+     "t_s": 7.64
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 251,
+     "id": "F34",
+     "kind": "overview",
+     "phase": "",
+     "sequence": "O",
+     "t_s": 10.04
+    },
+    {
+     "crop": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ],
+     "cycle": null,
+     "frame_index": 323,
+     "id": "F35",
+     "kind": "overview",
+     "phase": "",
+     "sequence": "O",
+     "t_s": 12.92
+    }
+   ],
+   "images": 35,
+   "max_side": 768,
+   "note": "",
+   "version": "1.0"
+  }
+ },
+ "frames": {
+  "advice_id": "",
+  "analysis_id": "a1",
+  "created_at": "2026-12-01T00:00:00+00:00",
+  "frames_version": "1.4",
+  "kind": "advice",
+  "suggestions": [
+   {
+    "domain": "kick_leg_position",
+    "empty_reason": "",
+    "evidence": "visual",
+    "feature": "",
+    "frames": [
+     {
+      "arrows": [],
+      "caption": "stroke cycle 1",
+      "cycle_end_s": null,
+      "cycle_index": 1,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s1-13",
+      "frame_index": 13,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/13.jpg",
+      "item_id": "s1",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 0.52,
+      "width": 0
+     },
+     {
+      "arrows": [],
+      "caption": "stroke cycle 3",
+      "cycle_end_s": null,
+      "cycle_index": 3,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s1-73",
+      "frame_index": 73,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/73.jpg",
+      "item_id": "s1",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 2.92,
+      "width": 0
+     },
+     {
+      "arrows": [],
+      "caption": "stroke cycle 6",
+      "cycle_end_s": null,
+      "cycle_index": 6,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s1-162",
+      "frame_index": 162,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/162.jpg",
+      "item_id": "s1",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 6.48,
+      "width": 0
+     }
+    ],
+    "kind": "recommendation",
+    "metric_key": "",
+    "shows": "Frames of your video in which this was seen. Nothing is drawn on them.",
+    "suggestion_id": "s1"
+   },
+   {
+    "domain": "body_position",
+    "empty_reason": "",
+    "evidence": "visual",
+    "feature": "",
+    "frames": [
+     {
+      "arrows": [],
+      "caption": "stroke cycle 1",
+      "cycle_end_s": null,
+      "cycle_index": 1,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s2-17",
+      "frame_index": 17,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/17.jpg",
+      "item_id": "s2",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 0.68,
+      "width": 0
+     },
+     {
+      "arrows": [],
+      "caption": "stroke cycle 3",
+      "cycle_end_s": null,
+      "cycle_index": 3,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s2-77",
+      "frame_index": 77,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/77.jpg",
+      "item_id": "s2",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 3.08,
+      "width": 0
+     }
+    ],
+    "kind": "recommendation",
+    "metric_key": "head_height",
+    "shows": "Frames of your video in which this was seen. Nothing is drawn on them.",
+    "suggestion_id": "s2"
+   },
+   {
+    "domain": "arm_technique",
+    "empty_reason": "",
+    "evidence": "visual",
+    "feature": "",
+    "frames": [
+     {
+      "arrows": [],
+      "caption": "stroke cycle 1, mid-pull",
+      "cycle_end_s": null,
+      "cycle_index": 1,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s3-37",
+      "frame_index": 37,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/37.jpg",
+      "item_id": "s3",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 1.48,
+      "width": 0
+     },
+     {
+      "arrows": [],
+      "caption": "stroke cycle 1, end of the pull that was followed",
+      "cycle_end_s": null,
+      "cycle_index": 1,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s3-44",
+      "frame_index": 44,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/44.jpg",
+      "item_id": "s3",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 1.76,
+      "width": 0
+     }
+    ],
+    "kind": "recommendation",
+    "metric_key": "",
+    "shows": "Frames of your video in which this was seen. Nothing is drawn on them.",
+    "suggestion_id": "s3"
+   },
+   {
+    "domain": "kick_leg_position",
+    "empty_reason": "",
+    "evidence": "visual",
+    "feature": "",
+    "frames": [
+     {
+      "arrows": [],
+      "caption": "stroke cycle 1, mid-pull",
+      "cycle_end_s": null,
+      "cycle_index": 1,
+      "cycle_start_s": null,
+      "finding_id": "",
+      "focus": [
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ],
+      "frame_id": "s4-8",
+      "frame_index": 8,
+      "height": 0,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/8.jpg",
+      "item_id": "s4",
+      "joint_confidence": null,
+      "measure": "",
+      "plain": true,
+      "rank": null,
+      "role": "",
+      "sharpness": null,
+      "skeleton": null,
+      "stands_out": false,
+      "t_s": 0.32,
+      "width": 0
+     }
+    ],
+    "kind": "recommendation",
+    "metric_key": "",
+    "shows": "Frames of your video in which this was seen. Nothing is drawn on them.",
+    "suggestion_id": "s4"
+   },
+   {
+    "domain": "stroke_rhythm",
+    "empty_reason": "",
+    "evidence": "estimated",
+    "feature": "cycle_duration_s",
+    "frames": [
+     {
+      "arrows": [
+       {
+        "joint": "left wrist",
+        "label": "Next mid-pull 1.20 s later",
+        "label_at": [
+         0.4911,
+         0.601
+        ],
+        "to": [
+         0.5711,
+         0.801
+        ]
+       }
+      ],
+      "caption": "Cycle 1: next mid-pull 1.20 s later (typical 1.20 s)",
+      "cycle_end_s": 1.52,
+      "cycle_index": 1,
+      "cycle_start_s": 0.32,
+      "finding_id": "",
+      "focus": [],
+      "frame_id": "s5-38",
+      "frame_index": 38,
+      "height": 400,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/38.jpg",
+      "item_id": "s5",
+      "joint_confidence": 1.0,
+      "measure": "1.20 s for the whole cycle",
+      "plain": false,
+      "rank": null,
+      "role": "end",
+      "sharpness": null,
+      "skeleton": {
+       "angle_at": "",
+       "angle_deg": null,
+       "joints": [
+        {
+         "at": [
+          0.625,
+          0.4925
+         ],
+         "name": "shoulder",
+         "verified": true
+        },
+        {
+         "at": [
+          0.6146,
+          0.6581
+         ],
+         "name": "elbow",
+         "verified": false
+        },
+        {
+         "at": [
+          0.5711,
+          0.801
+         ],
+         "name": "wrist",
+         "verified": false
+        }
+       ],
+       "segments": [
+        "shoulder-elbow",
+        "elbow-wrist"
+       ],
+       "side": "left",
+       "trail": [
+        {
+         "x": 0.5153,
+         "y": 0.6553
+        },
+        {
+         "x": 0.4853,
+         "y": 0.5705
+        },
+        {
+         "x": 0.4794,
+         "y": 0.4735
+        },
+        {
+         "x": 0.4988,
+         "y": 0.381
+        },
+        {
+         "x": 0.5399,
+         "y": 0.3091
+        },
+        {
+         "x": 0.5958,
+         "y": 0.2703
+        },
+        {
+         "x": 0.6567,
+         "y": 0.2711
+        },
+        {
+         "x": 0.7122,
+         "y": 0.3115
+        },
+        {
+         "x": 0.7525,
+         "y": 0.3846
+        },
+        {
+         "x": 0.7708,
+         "y": 0.4775
+        },
+        {
+         "x": 0.7691,
+         "y": 0.5683
+        },
+        {
+         "x": 0.7976,
+         "y": 0.5955
+        },
+        {
+         "x": 0.7869,
+         "y": 0.6757
+        },
+        {
+         "x": 0.7287,
+         "y": 0.7656
+        },
+        {
+         "x": 0.6522,
+         "y": 0.8101
+        },
+        {
+         "x": 0.5711,
+         "y": 0.801
+        }
+       ],
+       "trail_of": "wrist"
+      },
+      "stands_out": false,
+      "t_s": 1.52,
+      "width": 640
+     },
+     {
+      "arrows": [
+       {
+        "joint": "left wrist",
+        "label": "Mid-pull: the cycle starts here",
+        "label_at": [
+         0.4353,
+         0.4553
+        ],
+        "to": [
+         0.5153,
+         0.6553
+        ]
+       }
+      ],
+      "caption": "Cycle 11: Mid-pull: the cycle starts here",
+      "cycle_end_s": 13.52,
+      "cycle_index": 11,
+      "cycle_start_s": 12.32,
+      "finding_id": "",
+      "focus": [],
+      "frame_id": "s5-308",
+      "frame_index": 308,
+      "height": 400,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/308.jpg",
+      "item_id": "s5",
+      "joint_confidence": 1.0,
+      "measure": "",
+      "plain": false,
+      "rank": null,
+      "role": "start",
+      "sharpness": null,
+      "skeleton": {
+       "angle_at": "",
+       "angle_deg": null,
+       "joints": [
+        {
+         "at": [
+          0.625,
+          0.4925
+         ],
+         "name": "shoulder",
+         "verified": true
+        },
+        {
+         "at": [
+          0.6146,
+          0.6581
+         ],
+         "name": "elbow",
+         "verified": false
+        },
+        {
+         "at": [
+          0.5153,
+          0.6553
+         ],
+         "name": "wrist",
+         "verified": false
+        }
+       ],
+       "segments": [
+        "shoulder-elbow",
+        "elbow-wrist"
+       ],
+       "side": "left",
+       "trail": [
+        {
+         "x": 0.7531,
+         "y": 0.6172
+        },
+        {
+         "x": 0.7141,
+         "y": 0.683
+        },
+        {
+         "x": 0.6837,
+         "y": 0.7144
+        },
+        {
+         "x": 0.6542,
+         "y": 0.7297
+        },
+        {
+         "x": 0.6237,
+         "y": 0.7344
+        },
+        {
+         "x": 0.5933,
+         "y": 0.7289
+        },
+        {
+         "x": 0.5642,
+         "y": 0.7133
+        },
+        {
+         "x": 0.5378,
+         "y": 0.6885
+        },
+        {
+         "x": 0.5153,
+         "y": 0.6553
+        }
+       ],
+       "trail_of": "wrist"
+      },
+      "stands_out": false,
+      "t_s": 12.32,
+      "width": 640
+     },
+     {
+      "arrows": [
+       {
+        "joint": "left wrist",
+        "label": "Next mid-pull: end of cycle 11",
+        "label_at": [
+         0.4911,
+         0.601
+        ],
+        "to": [
+         0.5711,
+         0.801
+        ]
+       }
+      ],
+      "caption": "Cycle 11: next mid-pull: end of cycle 11 (typical 1.20 s)",
+      "cycle_end_s": 13.52,
+      "cycle_index": 11,
+      "cycle_start_s": 12.32,
+      "finding_id": "",
+      "focus": [],
+      "frame_id": "s5-338",
+      "frame_index": 338,
+      "height": 400,
+      "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example/338.jpg",
+      "item_id": "s5",
+      "joint_confidence": 1.0,
+      "measure": "1.20 s for the whole cycle",
+      "plain": false,
+      "rank": null,
+      "role": "end",
+      "sharpness": null,
+      "skeleton": {
+       "angle_at": "",
+       "angle_deg": null,
+       "joints": [
+        {
+         "at": [
+          0.625,
+          0.4925
+         ],
+         "name": "shoulder",
+         "verified": true
+        },
+        {
+         "at": [
+          0.6146,
+          0.6581
+         ],
+         "name": "elbow",
+         "verified": false
+        },
+        {
+         "at": [
+          0.5711,
+          0.801
+         ],
+         "name": "wrist",
+         "verified": false
+        }
+       ],
+       "segments": [
+        "shoulder-elbow",
+        "elbow-wrist"
+       ],
+       "side": "left",
+       "trail": [
+        {
+         "x": 0.5153,
+         "y": 0.6553
+        },
+        {
+         "x": 0.4853,
+         "y": 0.5705
+        },
+        {
+         "x": 0.4794,
+         "y": 0.4735
+        },
+        {
+         "x": 0.4988,
+         "y": 0.381
+        },
+        {
+         "x": 0.5399,
+         "y": 0.3091
+        },
+        {
+         "x": 0.5958,
+         "y": 0.2703
+        },
+        {
+         "x": 0.6567,
+         "y": 0.2711
+        },
+        {
+         "x": 0.7122,
+         "y": 0.3115
+        },
+        {
+         "x": 0.7525,
+         "y": 0.3846
+        },
+        {
+         "x": 0.7708,
+         "y": 0.4775
+        },
+        {
+         "x": 0.7691,
+         "y": 0.5683
+        },
+        {
+         "x": 0.7976,
+         "y": 0.5955
+        },
+        {
+         "x": 0.7869,
+         "y": 0.6757
+        },
+        {
+         "x": 0.7287,
+         "y": 0.7656
+        },
+        {
+         "x": 0.6522,
+         "y": 0.8101
+        },
+        {
+         "x": 0.5711,
+         "y": 0.801
+        }
+       ],
+       "trail_of": "wrist"
+      },
+      "stands_out": false,
+      "t_s": 13.52,
+      "width": 640
+     }
+    ],
+    "kind": "recommendation",
+    "metric_key": "cycle_duration",
+    "shows": "One whole stroke cycle, from one mid-pull to the next, in the cycles that took the longest and the shortest time. This is the time of the whole cycle, not of one part of the stroke.",
+    "suggestion_id": "s5"
+   }
+  ],
+  "video_id": "vid1"
+ }
+}

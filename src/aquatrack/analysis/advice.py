@@ -1,20 +1,26 @@
-"""Hybrid advice: a model interprets the motion profile, deterministic code checks it.
+"""Hybrid advice: a model looks at frames of the swim and at what was measured,
+deterministic code checks what it says.
 
     AnalysisResult + cleaned pose -> motion profile (motion_profile.py, deterministic)
-        -> one model call: movement patterns, hypotheses, things to try (this file)
-        -> checks: every piece of the answer is verified against the profile; pieces that
-           fail are dropped one by one, the rest is kept
+    video + pose                  -> a time-ordered sample of frames (visual_frames.py)
+        -> one model call: what is seen, what the numbers add, things to try (this file)
+        -> checks: every piece of the answer is verified, what was measured against the
+           profile and what was seen against the frames that were sent; pieces that fail
+           are dropped one by one, the rest is kept
         -> Advice document (contracts.Advice), stored once per set of inputs
 
-The Python analysis stays the authority for every measurement. The model may interpret the
-numbers; it may not add, change or contradict them. Its confidence is recorded and counts
-for nothing in the checks.
+Since advice 1.7 (owner's direction, 2026-12-01) what the model sees in the frames is
+evidence of its own: a finding may rest on what was seen, on what was measured, or on both,
+and says which. A missing or limited measurement does not silence something that is visible.
+The Python analysis stays the authority for every number: the model may not add, change or
+estimate one. Its confidence is recorded and counts for nothing in the checks.
 
 Off unless AQUATRACK_ADVICE_PROVIDER=openai and OPENAI_API_KEY are set in the backend's
 environment (each analysed video then makes one billed call). Without it, or when the call
 fails or nothing passes the checks, the Advice document has source "deterministic" and the
-app shows the existing Feedback. Only the profile is sent: no video, frame, name, e-mail
-or free-text note. Requests use `store=False`.
+app shows the existing Feedback. Sent: the profile and, unless AQUATRACK_ADVICE_VISION=off,
+frames of the video cut out around the swimmer (pictures of the person; no name, e-mail or
+free-text note, and never the video file). Requests use `store=False`.
 
 Evidence for this design, and its limits: docs/ADVICE.md.
 """
@@ -31,11 +37,13 @@ from aquatrack import __version__
 from aquatrack.analysis import advice_evidence, domains, motion_profile
 from aquatrack.contracts import (
     Advice,
+    AdviceAreaReview,
     AdviceFinding,
     AdviceObservation,
     AdvicePractice,
     AdviceRejected,
     AdviceSuggestion,
+    AdviceVisual,
     AnalysisResult,
 )
 from aquatrack.training import library
@@ -44,7 +52,9 @@ log = logging.getLogger("aquatrack.advice")
 
 # -4: a suggestion names the movement and states its numbers.
 # -5: four technique domains; as many suggestions as the evidence supports, none required.
-PROMPT_VERSION = "2026.11-5"
+# 2026.12-1: the model is shown frames of the swim and coaches from what it sees; the
+# measurements support, refine or challenge that.
+PROMPT_VERSION = "2026.12-1"
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
@@ -84,82 +94,125 @@ IDEAL = re.compile(
     r"\b(ideal|optimal|correct|proper|should be)\b[^.]{0,40}\b(angle|degrees?|°)", re.I
 )
 
-SYSTEM = """You are an expert swimming-technique analyst. You are given what a \
-pose-estimation pipeline measured from one freestyle clip filmed underwater from the side: \
-the metrics and a motion profile. Nobody has interpreted it for you. Work out how this \
-swimmer moves and what, if anything, they could work on.
+AREAS = {
+    # area the model reviews -> the technique domain it is shown under
+    "body_alignment": "body_position",
+    "head_position": "body_position",
+    "arm_technique": "arm_technique",
+    "kick_leg_position": "kick_leg_position",
+    "stroke_rhythm": "stroke_rhythm",
+}
+EVIDENCE_SOURCES = ["visual", "measured", "both"]
+PATTERNS = ["posture", "movement", "between_cycles"]
+FRAME_ID = re.compile(r"\bF\d{2,3}\b")
+
+SYSTEM = """Act as an experienced freestyle swimming coach reviewing a swimmer's actual \
+underwater video, filmed from the side. You are given:
+  1. Frames of the video in time order. Each has an id (F01, F02, ...), its time in the \
+video, and where known the stroke cycle and the moment the tracking found (reach, catch, \
+mid-pull). Frames of one "sequence" follow each other within one stroke cycle; the "kick \
+burst" frames are 1/15 s apart; "the whole picture" frames show the surroundings. Most \
+frames are cut out around the swimmer. Nothing is drawn on them.
+  2. What a pose-estimation pipeline measured from the same clip: twelve measurements in \
+four technique domains, each with its reliability, and a motion profile with values by \
+stroke cycle.
+Nobody has interpreted either for you.
 
 How to work:
-- Read the motion as movement: how the arm travels through reach, catch, pull and exit, how \
-the joints relate (shoulder, elbow, wrist; hip, knee, ankle; head and body line), and above \
-all what changes or repeats from one stroke cycle to the next.
-- First judge the data. Where the pose data cannot be trusted (missing, interpolated or \
-dropped points, untrusted cycles, camera effects), say so in data_quality and do not build \
-on those parts. Anything that could equally be the camera, the tracker or one odd sample \
-belongs in data_quality, not in suggestions.
-- observations: what the measurements show, stated plainly with the numbers.
-- consistent: what the swimmer repeats well. A steady rhythm or a repeatable pull goes \
-here. It is never a suggestion and never a problem.
-- The analysis is reported in four technique domains (input: domains, and each metric's \
-domain): body_position, arm_technique, kick_leg_position, stroke_rhythm. Look at all four. \
-A domain with nothing measured, or nothing that differs, gets no suggestion: say in \
-data_quality what could not be measured there.
-- suggestions: as many as the evidence supports, the most useful first, and none when it \
-supports none. There is no number to reach and none to stay under: one per distinct \
-movement, never two about the same measurement, and never one made to cover a domain. \
-Give each its domain. Each is a coaching hypothesis about something the swimmer \
-does, seen in at least two stroke cycles or as a steady trend over \
-several, and larger than the stated measurement uncertainty. Give: what was noticed, why it \
-may matter (as a possibility, not an established cause), something concrete to try in the \
-water, a drill, and what to look for in the next video. Choose drill_id from the drill list \
-when one fits this pattern, otherwise leave it empty; drill_note says how to do that drill \
-for this swimmer.
-- Be specific. A swimmer must be able to tell from each suggestion which movement it is \
-about and why you raise it:
-  - title: name the arm or body part, the phase of the stroke and what differs ("One left \
-catch began later than the others"). Not an instruction and not a topic: no "Check your \
-timing", "Improve your catch", "Work on consistency".
-  - noticed: what was measured, in which stroke cycles, with the values. Take them from \
-measurement_comparisons_by_cycle (the measurements themselves, with their status) or \
-motion.comparisons_over_trusted_cycles: the values by cycle, the typical value, the cycle \
-that stands out, its value and its difference from typical are given there so that you do \
-not compute anything. Say which part of the stroke stayed the same, if one did. When \
-reasons_to_doubt_it is not empty, say in "noticed" that the value may come from the tracking \
-and not from the swimmer.
-  - why_it_may_matter: what that difference could mean for the movement itself (for a \
-longer time before the catch: the arm may have stayed extended longer before it began to \
-pull), as a possibility. Never state that the swimmer paused, dropped the elbow or lost \
-propulsion: those were not measured.
-  - try_this: one cue for that movement, saying what to keep unchanged and what not to \
+- First look at the frames. Go through the sequences and judge the movement you can see: \
+body alignment, head position, the arm through entry, extension, catch and pull (and the \
+recovery where it is visible), the position and movement of the legs, and how the whole \
+stroke fits together. Then read the measurements and use them to support, refine or \
+challenge what you saw.
+- Coach. Identify technique corrections that would be useful to this swimmer, based on \
+movement patterns that are visible in the frames, also when no measurement exists for them, \
+when the measurement is limited or unavailable, and when the swimmer does the same thing in \
+every stroke. A position held throughout the swim (for example legs that stay below the \
+line of the body, or a head that stays lifted) is something to coach although nothing \
+differs between the cycles. Do not restrict yourself to differences between the swimmer's \
+own stroke cycles, and do not wait for a numerical abnormality.
+- Do not invent. Every finding must rest on something that can be pointed at in the frames \
+or in the measurements. Do not describe a posture problem, a movement, a phase or an action \
+that the frames do not show. Do not make up a problem to fill an area. When an area looks \
+fine, say what you see. When an area cannot be seen well enough, say that.
+- area_review: one entry for each of body_alignment, head_position, arm_technique, \
+kick_leg_position and stroke_rhythm: how well it can be seen ("clear", "partial", \
+"not_visible"), what you see there in one or two plain sentences, and the frames that show \
+it. This is a description, not a list of faults.
+- suggestions: every distinct, useful coaching point the evidence supports, the most useful \
+first; none when there is none. There is no number to reach and none to stay under. One per \
+distinct movement: never two about the same thing, never a trivial or generic one. For each:
+  - domain: body_position (body and head), arm_technique, kick_leg_position, stroke_rhythm.
+  - body_part: the specific body part ("left arm", "head", "hips and legs").
+  - title: the body part, the phase of the stroke and what is seen or what differs ("Legs \
+stay below the line of the trunk through the stroke", "One left catch began later than the \
+others"). Not an instruction and not a topic: no "Check your timing", "Improve your catch".
+  - evidence_source: "visual" when it rests on what you see in the frames; "measured" when \
+it rests on the measurements; "both" when you saw it and a measurement supports it.
+  - frames: the ids of the frames that show it (required for "visual" and "both"; empty \
+for "measured"). Cite only frames you were given and only frames in which it is visible.
+  - pattern: "posture" (a position that is held; cite frames from different moments or \
+cycles when it is repeated), "movement" (how something moves within a stroke: cite at least \
+two frames that follow each other in one sequence, because a movement cannot be read from \
+one picture), "between_cycles" (something that differs from one cycle to another: cite \
+frames from at least two cycles).
+  - noticed: what you actually observed, where (frames or stroke cycles), and with which \
+measured values if any. Take numbers only from the input (measurement_comparisons_by_cycle \
+or motion.comparisons_over_trusted_cycles give the values by cycle, the typical value and \
+the cycle that stands out, so that you do not compute anything).
+  - why_it_may_matter: what that could mean for the swimming, as a possibility. Never state \
+as fact something that was neither seen nor measured (lost propulsion, a dropped elbow, a \
+weak kick, poor efficiency).
+  - try_this: one practical cue for that movement, saying what to keep and what not to \
 overcorrect. Not a general instruction that would fit any swimmer.
-  - drill_note: how to use the drill for this difference: what to pay attention to and what \
-to compare from stroke to stroke.
-  - check_next_time: the same measurement, named, and what would show a change.
-  One value that stands out in one cycle is one observation. Word it as that ("one cycle"), \
-not as a habit, and leave the suggestion out when its reasons_to_doubt_it leave too little.
-- Small samples. Count the trusted stroke cycles of the followed arm. With fewer than four, \
-a pattern is a first indication, not an established habit: say so in "noticed" and word the \
-suggestion as something to check on a longer clip. Stroke events are placed to the nearest \
-video frame (see uncertainty.timing_resolution_s), so a timing difference of only a frame or \
-two between cycles is not a difference; do not build a suggestion on it.
-- Exploratory values. The input lists, under motion.exploratory, per-cycle features and \
-sample fields that are raw leg positions and not verified measurements (the kick is faster \
-than the path samples and has never been checked against video). You may point to a \
-repeated pattern in them as something for the swimmer to look at in their video, but say in \
-"noticed" that it comes from unverified leg tracking, never call it a fault, and put any \
-suggestion that rests on measured values first.
-- Finding nothing to suggest is a correct answer for a steady swimmer or unusable data. Do \
-not invent a suggestion to be helpful, and do not withhold a pattern the data show clearly.
+  - drill_id from the drill list when one fits, otherwise empty; drill_note: how to do it \
+for this point.
+  - check_next_time: what to look for in the next video.
+  - evidence_refs: for "measured" and "both", the metric keys or paths into the input the \
+point rests on (a metric key such as "leg_line_angle", or a path such as \
+"motion.comparisons_over_trusted_cycles.catch_to_mid_pull_s"); empty for "visual".
+  - measurement_agreement: "agrees" when a measurement supports what you saw, "disagrees" \
+when it points the other way, "no_measurement" when there is none for it.
+  - limitations: what the frames or the measurement cannot show for this point (hidden far \
+arm, refraction, a single frame, a limited measurement), in one sentence; empty if none.
+  - cycles_supporting: in how many stroke cycles it is seen or measured; times_s: the times \
+of the frames or events you mean.
+- Whole-cycle timing and the timing of a phase are different things. cycle_duration is the \
+time from one mid-pull to the next: it says that a whole stroke cycle was shorter or longer, \
+not which part of it was. Say that a particular phase (the reach, the catch, the pull) took \
+longer or came sooner only when a phase measurement shows it (front_phase_s, \
+catch_to_mid_pull_s, mid_pull_to_exit_s) or consecutive frames show it. Keep the cycle \
+numbers as given: a frame's stroke cycle is stated with it.
+- When what you see and what was measured disagree, do not silently pick one. Say so in \
+"noticed", name what could explain it (the tracking, the camera angle, refraction), set \
+measurement_agreement to "disagrees" and claim only what the evidence in front of you \
+supports.
+- Seeing has limits. From one side under water the far arm is partly hidden by the body, the \
+recovery happens above the surface, water bends and mirrors what is near the surface, and \
+bubbles hide detail. A single frame can mislead: do not claim a speed, an acceleration or a \
+timing from still pictures unless consecutive frames show it. Do not confuse the left and \
+the right arm: the input says which side faces the camera. Describe as seen only what is \
+visible.
+- observations and consistent: what the frames and the measurements show, and what the \
+swimmer repeats well. They are never problems. Give frames for what you saw and \
+evidence_refs for what was measured.
+- data_quality: where the pictures or the pose data cannot be trusted and what that affects.
+- Small samples: with fewer than four trusted stroke cycles a measured pattern between \
+cycles is a first indication; say so. A timing difference of a frame or two is not a \
+difference (see uncertainty.timing_resolution_s).
+- Prefer useful, specific coaching to statements that the measurements are insufficient. \
+Finding nothing to suggest is still a correct answer for a swimmer whose stroke shows \
+nothing worth changing in these frames.
 
 Hard limits:
-- Every number you write must appear in the input, in every field including try_this, \
-drill_note and check_next_time. Do not compute new numbers.
-- Do not describe footage: you were given measurements, not video.
-- Do not reason from a metric whose status is "unavailable", or about joints the tracking \
-section shows as mostly unusable.
-- Do not assume an ideal angle or position. Compare the swimmer with themselves.
-- evidence_refs: metric keys, or paths into the input such as \
-"motion.cycle_to_cycle.elbow_angle_at_mid_pull_deg".
+- Every number you write must appear in the input (the measurements, or a frame's time). Do \
+not estimate an angle, a distance, a duration or a rate from the pictures: describe what \
+you see in words, and quote a measured value only where one exists.
+- Do not assume an ideal angle or position.
+- Do not reason from a metric whose status is "unavailable" as if it were measured; you may \
+still describe what you see.
+- Do not claim to assess propulsion, kick efficiency or breathing technique: they are not \
+visible in these frames.
 - No breath-holding or hypoxic work and no promises about performance."""
 
 
@@ -175,7 +228,7 @@ def _obj(**props) -> dict:
 _STR = {"type": "string"}
 _REFS = {"type": "array", "items": _STR}
 _TIMES = {"type": "array", "items": {"type": "number"}}
-_STATEMENT = _obj(statement=_STR, evidence_refs=_REFS, times_s=_TIMES)
+_STATEMENT = _obj(statement=_STR, evidence_refs=_REFS, times_s=_TIMES, frames=_REFS)
 SCHEMA = _obj(
     data_quality={"type": "array", "items": _obj(problem=_STR, affects=_STR)},
     observations={"type": "array", "items": _STATEMENT},
@@ -196,6 +249,24 @@ SCHEMA = _obj(
             cycles_supporting={"type": "integer"},
             evidence_refs=_REFS,
             times_s=_TIMES,
+            body_part=_STR,
+            evidence_source={"type": "string", "enum": EVIDENCE_SOURCES},
+            frames=_REFS,
+            pattern={"type": "string", "enum": PATTERNS},
+            measurement_agreement={
+                "type": "string",
+                "enum": ["agrees", "disagrees", "no_measurement"],
+            },
+            limitations=_STR,
+        ),
+    },
+    area_review={
+        "type": "array",
+        "items": _obj(
+            area={"type": "string", "enum": list(AREAS)},
+            visibility={"type": "string", "enum": ["clear", "partial", "not_visible"]},
+            seen=_STR,
+            frames=_REFS,
         ),
     },
     summary=_STR,
@@ -210,8 +281,9 @@ class Interpreter(Protocol):
     model: str
     reasoning: str
 
-    def interpret(self, payload: dict) -> tuple[dict, dict[str, int]]:
-        """The model's answer (SCHEMA) and its token usage."""
+    def interpret(self, payload: dict, images: list | None = None) -> tuple[dict, dict[str, int]]:
+        """The model's answer (SCHEMA) and its token usage. `images`: the frames to show
+        (visual_frames.VisualFrame), in the order of `payload["frames"]`."""
         ...
 
 
@@ -241,11 +313,33 @@ class OpenAIInterpreter:
         self._day, self._calls = "", 0
         self._lock = threading.Lock()
 
-    def request(self, payload: dict) -> dict:
+    def request(self, payload: dict, images: list | None = None, detail: str = "high") -> dict:
+        text = json.dumps(payload, separators=(",", ":"))
+        if images:
+            # One user turn: the measurements, then each frame with its line of text right
+            # before it (id, time, cycle), in time order.
+            import base64
+
+            from aquatrack.analysis.visual_frames import describe
+
+            content: list[dict] = [{"type": "input_text", "text": text}]
+            for frame in images:
+                content.append({"type": "input_text", "text": describe(frame)})
+                content.append(
+                    {
+                        "type": "input_image",
+                        "image_url": "data:image/jpeg;base64,"
+                        + base64.b64encode(frame.jpeg).decode("ascii"),
+                        "detail": detail,
+                    }
+                )
+            sent: str | list = [{"role": "user", "content": content}]
+        else:
+            sent = text
         return {
             "model": self.model,
             "instructions": SYSTEM,
-            "input": json.dumps(payload, separators=(",", ":")),
+            "input": sent,
             "text": {
                 "format": {
                     "type": "json_schema",
@@ -259,8 +353,9 @@ class OpenAIInterpreter:
             "store": False,
         }
 
-    def interpret(self, payload: dict) -> tuple[dict, dict[str, int]]:
+    def interpret(self, payload: dict, images: list | None = None) -> tuple[dict, dict[str, int]]:
         openai = self._openai
+        detail = os.environ.get("AQUATRACK_ADVICE_IMAGE_DETAIL") or "high"
         today = datetime.now(UTC).date().isoformat()
         with self._lock:  # a ceiling on attempts per process per day
             if today != self._day:
@@ -269,7 +364,7 @@ class OpenAIInterpreter:
                 raise AdviceError("daily call limit reached")
             self._calls += 1
         try:
-            response = self._client.responses.create(**self.request(payload))
+            response = self._client.responses.create(**self.request(payload, images, detail))
         except openai.APITimeoutError as e:
             raise AdviceError("timed out") from e
         except openai.RateLimitError as e:
@@ -436,9 +531,22 @@ def _ref_problem(ref: str, profile: dict, metrics: dict[str, str]) -> str | None
 class Checker:
     """Checks one answer against the profile it was made from."""
 
-    def __init__(self, profile: dict):
+    def __init__(self, profile: dict, frames: list[dict] | None = None, areas=None):
         self.profile = profile
         self.allowed = _numbers(profile)
+        # The frames the model was shown, by id; what it says it saw is checked against
+        # these. A frame's time is a number it may write.
+        self.frames = {f["id"]: f for f in (frames or [])}
+        self.order = {f["id"]: k for k, f in enumerate(frames or [])}
+        for f in self.frames.values():
+            self.allowed |= {round(f["t_s"], d) for d in (1, 2, 3)}
+        # What the model itself reported it could see, by technique domain.
+        self.visibility: dict[str, list[str]] = {}
+        for a in areas or []:
+            self.visibility.setdefault(AREAS.get(a.get("area", ""), ""), []).append(
+                a.get("visibility", "")
+            )
+        self.camera_side = str(profile["motion"].get("arm_followed") or "")
         self.metrics = {m["key"]: m["status"] for m in profile["metrics"]}
         self.duration = float(profile["clip"]["duration_s"] or 0)
         cycles = profile["stroke_cycles"]["cycles"]
@@ -466,10 +574,104 @@ class Checker:
     def exploratory(self, item: dict) -> bool:
         """Does the suggestion rest on raw leg positions instead of verified measurements?
         Decided from what it cites and what it is about, not from how it is worded."""
+        if self.source(item) != "measured":
+            return False  # what was seen in the frames is not a pose-based leg position
         listed = self.profile["motion"].get("exploratory", {})
         names = set(listed.get("features", [])) | set(listed.get("sample_fields", []))
         cited = {part for ref in item["evidence_refs"] for part in ref.replace("[", ".").split(".")}
         return item["category"] == "legs" or bool(names & cited)
+
+    # ---------- what was seen (advice 1.7) ----------
+
+    @staticmethod
+    def source(item: dict) -> str:
+        """Where a piece says its evidence comes from. Answers from before 1.7, and tests
+        written for them, name none: those rest on the measurements."""
+        named = item.get("evidence_source")
+        return named if named in EVIDENCE_SOURCES else "measured"
+
+    def cited_frames(self, item: dict) -> list[dict]:
+        return [self.frames[f] for f in item.get("frames") or [] if f in self.frames]
+
+    def visual_problems(self, item: dict, texts: list[str]) -> list[str]:
+        """Why a piece that says it was seen cannot stand. This replaces, for what was seen,
+        the demand for a measurement: the frames it cites must have been sent, and they
+        must be of a kind that can show what is claimed."""
+        reasons = []
+        cited = list(item.get("frames") or [])
+        if not self.frames:
+            return ["says it was seen, but no frame was sent with this request"]
+        if not cited:
+            reasons.append("names no frame that shows it")
+        named = set(cited) | set(FRAME_ID.findall(" ".join(texts)))
+        unknown = sorted(named - set(self.frames))
+        if unknown:
+            reasons.append("cites frames that were not sent: " + ", ".join(unknown[:5]))
+        shown = self.cited_frames(item)
+        pattern = item.get("pattern") or "posture"
+        if pattern == "movement" and not self._consecutive(shown):
+            reasons.append(
+                "describes a movement without two frames that follow each other in one "
+                "sequence: a movement cannot be read from separate still pictures"
+            )
+        if pattern == "between_cycles":
+            cycles = {f.get("cycle") for f in shown if f.get("cycle") is not None}
+            if len(cycles) < 2:
+                reasons.append("compares stroke cycles without frames from two of them")
+        times = [f["t_s"] for f in self.frames.values()]
+        off = [x for x in item.get("times_s") or [] if min(abs(x - y) for y in times) > 0.1]
+        if off and self.source(item) == "visual":
+            reasons.append("refers to a time that is none of the frames shown")
+        seen = self.visibility.get(self.domain(item), [])
+        if seen and all(v == "not_visible" for v in seen):
+            reasons.append("is about an area the frames were reported not to show")
+        return reasons
+
+    def _consecutive(self, shown: list[dict]) -> bool:
+        """Do two of these frames follow each other within one sequence (or the kick burst)?"""
+        by: dict[str, list[int]] = {}
+        for f in shown:
+            if f.get("kind") in ("sequence", "kick"):
+                by.setdefault(f.get("sequence", ""), []).append(self.order[f["id"]])
+        for name, places in by.items():
+            members = sorted(
+                self.order[i] for i, f in self.frames.items() if f.get("sequence") == name
+            )
+            rank = {place: k for k, place in enumerate(members)}
+            ranks = sorted(rank[p] for p in places)
+            if any(b - a == 1 for a, b in zip(ranks, ranks[1:], strict=False)):
+                return True
+        return False
+
+    def visual_doubts(self, item: dict) -> list[str]:
+        """Why something that was seen is still only a tentative visual observation. Facts
+        about the frames and about what the model itself reported; a measurement's
+        reliability plays no part here."""
+        reasons = []
+        shown = self.cited_frames(item)
+        moments = {(f.get("sequence"), f.get("cycle")) for f in shown}
+        span = max((f["t_s"] for f in shown), default=0) - min((f["t_s"] for f in shown), default=0)
+        if len(shown) == 1:
+            reasons.append("Seen in one frame only: a single picture can mislead.")
+        elif (item.get("pattern") or "posture") == "posture" and len(moments) < 2 and span < 1.0:
+            reasons.append(
+                "Seen at one moment of the swim only: whether it is held throughout is not shown."
+            )
+        if item.get("measurement_agreement") == "disagrees":
+            reasons.append(
+                "What was seen and what was measured point different ways: one of them may "
+                "be the tracking, the camera angle or the water."
+            )
+        text = " ".join(str(item.get(k, "")) for k in ("title", "body_part", "noticed")).lower()
+        far = {"left": "right", "right": "left"}.get(self.camera_side, "")
+        if far and re.search(rf"\b{far} (arm|hand|elbow|shoulder|leg)", text):
+            reasons.append(
+                f"It concerns the {far} side, which is partly hidden by the body from this camera."
+            )
+        seen = self.visibility.get(self.domain(item), [])
+        if seen and "clear" not in seen:
+            reasons.append("This area was only partly visible in the frames.")
+        return reasons
 
     def comparison(self, item: dict):
         """The measured comparison behind a suggestion: the first value it cites that has a
@@ -496,6 +698,10 @@ class Checker:
     def tentative(self, item: dict) -> list[str]:
         """Why a suggestion that passed the checks is still only a first indication. These
         are facts about the sample, decided here; the model's confidence plays no part."""
+        if self.source(item) != "measured":
+            # What was seen is judged by how the frames show it, not by how well a
+            # measurement could be made: neither decides the other.
+            return self.visual_doubts(item)
         reasons = []
         if self.exploratory(item):
             reasons.append(
@@ -587,8 +793,13 @@ class Checker:
 
     def statement(self, item: dict) -> list[str]:
         reasons = self.common([item["statement"]], item["evidence_refs"], item["times_s"])
-        if not item["evidence_refs"] and not NUMBER.search(item["statement"]):
-            reasons.append("gives no measurement or reference to support it")
+        cited = list(item.get("frames") or [])
+        named = set(cited) | set(FRAME_ID.findall(item["statement"]))
+        unknown = sorted(named - set(self.frames))
+        if unknown:
+            reasons.append("cites frames that were not sent: " + ", ".join(unknown[:5]))
+        if not item["evidence_refs"] and not cited and not NUMBER.search(item["statement"]):
+            reasons.append("gives no measurement, frame or reference to support it")
         return reasons
 
     def suggestion(self, item: dict) -> list[str]:
@@ -604,6 +815,16 @@ class Checker:
             )
         ]
         reasons = self.common(texts, item["evidence_refs"], item["times_s"])
+        if self.source(item) != "measured":
+            # Seen in the frames: checked against the frames. No measurement is demanded,
+            # and the pose tracking's own trouble with a joint does not hide what a picture
+            # shows. A measurement named in support must still exist.
+            reasons += self.visual_problems(item, texts)
+            if self.source(item) == "both" and not item["evidence_refs"]:
+                reasons.append("says a measurement supports it, but names none")
+            if IDEAL.search(" ".join(texts)):
+                reasons.append("prescribes an ideal angle or position")
+            return reasons
         if not item["evidence_refs"]:
             reasons.append("names no measurement it is based on")
         n = item["cycles_supporting"]
@@ -659,15 +880,64 @@ def _summary_of_shown(suggestions: list, noted: list) -> str:
     return " ".join(parts)
 
 
-def check(answer: dict, profile: dict) -> dict:
-    """Split a model answer into what passed and what was dropped, piece by piece."""
-    checker = Checker(profile)
+def _settle_source(item: dict, checker: "Checker") -> None:
+    """A measurement that could not be made does not take a visible thing down with it: when
+    a piece that was seen also names an unavailable measurement, that reference is dropped
+    and the piece stands on what was seen (it says so). A reference that does not exist is
+    left in, and refuses the piece as before."""
+    if checker.source(item) != "both":
+        return
+    gone = [r for r in item["evidence_refs"] if checker.metrics.get(r) == "unavailable"]
+    if not gone:
+        return
+    item["evidence_refs"] = [r for r in item["evidence_refs"] if r not in gone]
+    note = f"The measurement named with it ({', '.join(gone)}) could not be made in this clip."
+    item["limitations"] = " ".join(x for x in (item.get("limitations", ""), note) if x)
+    if not item["evidence_refs"]:
+        item["evidence_source"] = "visual"
+        item["measurement_agreement"] = "no_measurement"
+
+
+def _area_review(answer: dict, checker: "Checker") -> list[AdviceAreaReview]:
+    """What the model reported area by area, kept when it invents no number and no frame."""
+    out = []
+    for a in answer.get("area_review") or []:
+        area = a.get("area", "")
+        if area not in AREAS or any(x.area == area for x in out):
+            continue
+        seen = str(a.get("seen", ""))
+        if _ungrounded([seen], checker.allowed) or UNSAFE.search(seen) or IDEAL.search(seen):
+            seen = ""
+        if set(FRAME_ID.findall(seen)) - set(checker.frames):
+            seen = ""
+        visibility = a.get("visibility") if checker.frames else "not_visible"
+        out.append(
+            AdviceAreaReview(
+                area=area,
+                domain=AREAS[area],
+                visibility=visibility
+                if visibility in ("clear", "partial", "not_visible")
+                else "partial",
+                seen=seen if checker.frames else "",
+                frames=[f for f in a.get("frames") or [] if f in checker.frames],
+            )
+        )
+    return out
+
+
+def check(answer: dict, profile: dict, frames: list[dict] | None = None) -> dict:
+    """Split a model answer into what passed and what was dropped, piece by piece.
+    `frames`: the frames that were sent with the request (visual_frames refs)."""
+    checker = Checker(profile, frames, answer.get("area_review"))
     kept = {"observations": [], "consistent": [], "suggestions": [], "rejected": []}
+    kept["area_review"] = _area_review(answer, checker)
     for kind in ("observations", "consistent", "suggestions"):
         for item in answer.get(kind, []):
             item["evidence_refs"] = [
                 _canonical_ref(ref, profile, checker.metrics) for ref in item["evidence_refs"]
             ]
+            if kind == "suggestions":
+                _settle_source(item, checker)
     for kind, target in (("observations", "observation"), ("consistent", "consistent")):
         for item in answer.get(kind, []):
             reasons = checker.statement(item)
@@ -678,15 +948,29 @@ def check(answer: dict, profile: dict) -> dict:
                     )
                 )
             else:
-                kept[kind].append(AdviceObservation(**item))
+                kept[kind].append(
+                    AdviceObservation(
+                        statement=item["statement"],
+                        evidence_refs=item["evidence_refs"],
+                        times_s=item["times_s"],
+                        frames=list(item.get("frames") or []),
+                    )
+                )
     families: dict[str, int] = {}  # underlying measurement -> the suggestion that has it
     for item in answer.get("suggestions", []):
         reasons = checker.suggestion(item)
-        comparison = None if reasons else checker.comparison(item)
+        source = checker.source(item)
+        comparison = None if reasons or source == "visual" else checker.comparison(item)
         family = advice_evidence.family_of(comparison.feature) if comparison else ""
+        if not family and source != "measured":
+            # What was seen has no measurement to be told apart by: one finding per body
+            # part and kind of movement within a domain.
+            part = re.sub(r"[^a-z]+", " ", str(item.get("body_part", "")).lower()).strip()
+            family = f"seen:{checker.domain(item)}:{part}:{item.get('pattern', '')}"
         if family and family in families:
             # Two suggestions on one measurement are one finding said twice: the first stays.
-            reasons = [f"is about the same measurement as suggestion {families[family]}"]
+            what = "thing seen" if family.startswith("seen:") else "measurement"
+            reasons = [f"is about the same {what} as suggestion {families[family]}"]
         if reasons:
             kept["rejected"].append(
                 AdviceRejected(
@@ -698,6 +982,18 @@ def check(answer: dict, profile: dict) -> dict:
             families[family] = len(kept["suggestions"]) + 1
         cited = checker.cited_metrics(item)
         drill = checker.drills.get(item["drill_id"])
+        doubts = checker.tentative(item)
+        limits = [str(item.get("limitations") or "").strip()]
+        if source == "both":
+            # The measurement's own weaknesses are said beside it; they do not make what
+            # was seen tentative.
+            limits += [
+                f"The measurement named with it ({k}) is marked limited in this clip."
+                for k in cited
+                if checker.metrics[k] == "limited"
+            ]
+            if comparison is not None and comparison.flagged_cycle is not None:
+                limits += comparison.caveats
         kept["suggestions"].append(
             AdviceSuggestion(
                 id=f"s{len(kept['suggestions']) + 1}",
@@ -714,13 +1010,24 @@ def check(answer: dict, profile: dict) -> dict:
                 cycles_supporting=item["cycles_supporting"],
                 evidence_refs=item["evidence_refs"],
                 times_s=item["times_s"],
-                tentative=bool(checker.tentative(item)),
-                tentative_reasons=checker.tentative(item),
+                tentative=bool(doubts),
+                tentative_reasons=doubts,
                 evidence_basis="exploratory" if checker.exploratory(item) else "measured",
                 comparison=comparison,
                 domain=checker.domain(item),
                 metric_keys=cited,
                 metric_status={k: checker.metrics[k] for k in cited},
+                evidence_source=source,
+                body_part=str(item.get("body_part") or ""),
+                visual_frames=[f["id"] for f in checker.cited_frames(item)]
+                if source != "measured"
+                else [],
+                visual_confidence=""
+                if source == "measured"
+                else ("tentative" if doubts else "clear"),
+                pattern=item.get("pattern", "") if source != "measured" else "",
+                agreement=item.get("measurement_agreement", "") if source != "measured" else "",
+                limitations=[x for x in limits if x],
             )
         )
     # Measured evidence first: an exploratory suggestion never leads the list.
@@ -733,10 +1040,17 @@ def check(answer: dict, profile: dict) -> dict:
 
 # ---------- building the document ----------
 
+SEEN_NOTHING = "The model was given measurements only, not the video."
+SEEN_FRAMES = (
+    "The model was shown {n} still frames of the video and the measurements, not the video "
+    "itself: what happens between frames, speed, and anything above the water are not seen. "
+    "What it reports as seen is its own reading of those frames."
+)
 LIMITATIONS = [
-    "The suggestions are an AI model's interpretation of the measurements. They are ideas "
-    "to try, not confirmed technique faults, and no coach has reviewed this swim.",
-    "The model was given measurements only, not the video.",
+    "The suggestions are an AI model's interpretation of the frames and the measurements. "
+    "They are ideas to try, not confirmed technique faults, and no coach has reviewed this "
+    "swim.",
+    SEEN_NOTHING,
     "One underwater side camera: movement toward or away from the camera, the far arm and "
     "the above-water recovery are not seen.",
     "Checked against synthetic swimmers and a few clips only; not validated for accuracy on "
@@ -815,9 +1129,14 @@ def build_advice(
     interpreter: Interpreter | None,
     goals: list[str] | None = None,
     level: str | None = None,
+    visual=None,
 ) -> Advice:
-    """The advice for one analysis. Never raises for a model problem: it falls back."""
+    """The advice for one analysis. Never raises for a model problem: it falls back.
+    `visual`: the frames to show the model (visual_frames.VisualPackage), or None: the
+    advice then rests on the measurements alone, as before 1.7."""
     goals = goals or []
+    shown = list(visual.frames) if visual is not None else []
+    refs = [f.ref() for f in shown]
     if interpreter is None:
         return deterministic(result, analysis_id, profile, goals, level, "AI advice is not enabled")
     if not any(c.get("trusted") for c in profile["stroke_cycles"]["cycles"]):
@@ -830,10 +1149,20 @@ def build_advice(
         "swimmer_level": level or "not given",
         "drills_you_may_choose": drill_list(),
         "data": profile,
+        # The frames that follow this text, in order. With none, nothing can be reported
+        # as seen and the answer must rest on the measurements.
+        "frames": [{k: v for k, v in r.items() if k != "crop"} for r in refs],
+        "frames_note": ""
+        if shown
+        else "No frame could be sent with this request: work from the measurements only, "
+        'use evidence_source "measured", and report every area as "not_visible".',
     }
     try:
-        answer, usage = interpreter.interpret(payload)
-        kept = check(answer, profile)
+        if shown:
+            answer, usage = interpreter.interpret(payload, shown)
+        else:
+            answer, usage = interpreter.interpret(payload)
+        kept = check(answer, profile, refs)
     except AdviceError as e:
         log.warning("advice model failed: %s", e)
         return deterministic(result, analysis_id, profile, goals, level, f"the AI call failed: {e}")
@@ -863,7 +1192,10 @@ def build_advice(
         },
     )
     summary = answer.get("summary", "")
-    if _ungrounded([summary], _numbers(profile)) or UNSAFE.search(summary):
+    known = _numbers(profile) | {round(r["t_s"], d) for r in refs for d in (1, 2, 3)}
+    if _ungrounded([summary], known) or UNSAFE.search(summary):
+        summary = ""
+    if set(FRAME_ID.findall(summary)) - {r["id"] for r in refs}:
         summary = ""
     if any(r.kind == "suggestion" for r in kept["rejected"]):
         # The summary was written for the whole answer and may point at a suggestion that
@@ -887,5 +1219,25 @@ def build_advice(
         noted=noted,
         findings=findings(kept["suggestions"], noted),
         rejected=kept["rejected"],
-        limitations=LIMITATIONS,
+        limitations=[
+            SEEN_FRAMES.format(n=len(shown)) if shown and x == SEEN_NOTHING else x
+            for x in LIMITATIONS
+        ],
+        visual=AdviceVisual(
+            version=_visual_version(),
+            images=len(shown),
+            max_side=visual.budget.max_side,
+            detail=visual.budget.detail,
+            frames=refs,
+            note=visual.note,
+        )
+        if visual is not None
+        else None,
+        area_review=kept["area_review"],
     )
+
+
+def _visual_version() -> str:
+    from aquatrack.analysis.visual_frames import VISUAL_VERSION
+
+    return VISUAL_VERSION
