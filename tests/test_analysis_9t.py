@@ -259,60 +259,249 @@ def test_an_unsupported_or_repeated_recommendation_is_dropped_alone(swim):
     assert "arm_technique" in {n.domain for n in made.noted}
 
 
+# ---------- references into the comparisons by cycle (advice 1.6) ----------
+#
+# The prompt sends the model to `measurement_comparisons_by_cycle` for the values by cycle.
+# On the first real answer (2026-12-01) such paths were refused as "not in the data" and a
+# suggestion was lost. They stand for the metric key now, and only when they exist.
+
+BY_CYCLE = "measurement_comparisons_by_cycle"
+
+
+def refused(made) -> dict[str, str]:
+    return {r.title: " ".join(r.reasons) for r in made.rejected}
+
+
+def advise(swim, profile, **reply):
+    return advice.build_advice(swim["result"], "a1", profile, FakeInterpreter(answer(**reply)))
+
+
 def test_a_reference_into_the_comparisons_by_cycle_is_a_reference_to_that_measurement(swim):
-    """The prompt sends the model to `measurement_comparisons_by_cycle` for the values by
-    cycle. On the first real answer (2026-12-01) such paths were refused as "not in the
-    data" and a suggestion was lost; the paths stand for the metric key."""
     profile = differing(swim, body=True, rhythm=True)
-    assert "cycle_duration" in profile["measurement_comparisons_by_cycle"]
-    next(m for m in profile["metrics"] if m["key"] == "pull_depth")["status"] = "unavailable"
-    reply = answer(
+    assert {"cycle_duration", "body_line_angle", "head_height"} <= set(profile[BY_CYCLE])
+    made = advise(
+        swim,
+        profile,
         consistent=[
             {
                 "statement": "The head stayed close to the trunk line.",
-                "evidence_refs": ["measurement_comparisons_by_cycle.head_height"],
+                "evidence_refs": [f"{BY_CYCLE}.head_height"],
                 "times_s": [],
             }
         ],
         suggestions=[
             suggestion(
-                title="Rhythm",
-                category="timing",
-                evidence_refs=["measurement_comparisons_by_cycle.cycle_duration"],
+                title="Rhythm", category="timing", evidence_refs=[f"{BY_CYCLE}.cycle_duration"]
             ),
             suggestion(
                 title="Body",
                 category="body_alignment",
-                evidence_refs=["measurement_comparisons_by_cycle.body_line_angle.values_by_cycle"],
-            ),
-            suggestion(
-                title="Unavailable",
-                category="arm_path",
-                evidence_refs=["measurement_comparisons_by_cycle.pull_depth"],
-            ),
-            suggestion(
-                title="Made up",
-                category="arm_path",
-                evidence_refs=["measurement_comparisons_by_cycle.hand_speed"],
+                evidence_refs=[f"{BY_CYCLE}.body_line_angle.values_by_cycle[0].value"],
             ),
         ],
     )
-    made = advice.build_advice(swim["result"], "a1", profile, FakeInterpreter(reply))
     kept = {s.title: s for s in made.suggestions}
     assert set(kept) == {"Rhythm", "Body"}
     assert kept["Rhythm"].domain == "stroke_rhythm"
     assert kept["Rhythm"].metric_keys == ["cycle_duration"]
-    assert kept["Rhythm"].comparison is not None
     assert kept["Rhythm"].comparison.metric_key == "cycle_duration"
     assert kept["Body"].domain == "body_position"
+    assert kept["Body"].metric_keys == ["body_line_angle"]
     assert [c.statement for c in made.consistent] == ["The head stayed close to the trunk line."]
-    reasons = {r.title: " ".join(r.reasons) for r in made.rejected}
-    assert "was not measured" in reasons["Unavailable"]
-    assert "not in the data" in reasons["Made up"]
-    # a suggestion was dropped, so the model's summary of its whole answer is not stored
-    assert made.summary == ""
-    whole = answer(suggestions=[suggestion(title="Rhythm", category="timing")])
-    assert advice.build_advice(swim["result"], "a1", profile, FakeInterpreter(whole)).summary
+    assert made.rejected == []
+    # every finding still has its own frame group, by its id
+    assert [f.id for f in made.findings][:2] == [s.id for s in made.suggestions]
+
+
+def test_a_path_that_does_not_exist_is_still_refused(swim):
+    profile = differing(swim, body=True, rhythm=True)
+    assert "stroke_rate" not in profile[BY_CYCLE]  # measured, but has no values by cycle
+    made = advise(
+        swim,
+        profile,
+        suggestions=[
+            suggestion(title="No such metric", evidence_refs=[f"{BY_CYCLE}.hand_speed"]),
+            suggestion(title="No comparison", evidence_refs=[f"{BY_CYCLE}.stroke_rate"]),
+            suggestion(title="No such field", evidence_refs=[f"{BY_CYCLE}.cycle_duration.speed"]),
+            suggestion(
+                title="No such value",
+                evidence_refs=[f"{BY_CYCLE}.cycle_duration.values_by_cycle[99]"],
+            ),
+            suggestion(
+                title="No such part",
+                evidence_refs=[f"{BY_CYCLE}.cycle_duration.values_by_cycle[0].pace"],
+            ),
+            suggestion(title="Other section", evidence_refs=["invented_section.cycle_duration"]),
+        ],
+    )
+    assert made.suggestions == []
+    why = refused(made)
+    assert len(why) == 6
+    assert all("which is not in the data" in reason for reason in why.values())
+
+
+def test_a_sentence_may_name_only_stroke_cycles_the_profile_has(swim):
+    profile = differing(swim, rhythm=True)
+    have = sorted(v["cycle"] for v in profile[BY_CYCLE]["cycle_duration"]["values_by_cycle"])
+    made = advise(
+        swim,
+        profile,
+        suggestions=[
+            suggestion(
+                title="Real cycles",
+                category="timing",
+                noticed=f"Cycles {have[0]} and {have[1]} were quicker than the others.",
+                evidence_refs=[f"{BY_CYCLE}.cycle_duration"],
+            ),
+            suggestion(
+                title="Invented cycle",
+                category="body_alignment",
+                noticed="In cycle 42 the body line dropped.",
+                evidence_refs=["body_line_angle"],
+            ),
+        ],
+    )
+    assert [s.title for s in made.suggestions] == ["Real cycles"]
+    assert (
+        "names a stroke cycle that is not in the measurements: 42"
+        in refused(made)["Invented cycle"]
+    )
+
+
+def test_grounding_and_reliability_hold_for_a_reference_by_path(swim):
+    profile = differing(swim, body=True, rhythm=True)
+    status = {m["key"]: m for m in profile["metrics"]}
+    status["head_height"]["status"] = "unavailable"
+    status["body_line_angle"]["status"] = "limited"
+    made = advise(
+        swim,
+        profile,
+        suggestions=[
+            suggestion(
+                title="Made-up number",
+                category="timing",
+                noticed="Cycle time rose to 7.77 s.",
+                evidence_refs=[f"{BY_CYCLE}.cycle_duration"],
+            ),
+            suggestion(
+                title="Not measured",
+                category="body_alignment",
+                evidence_refs=[f"{BY_CYCLE}.head_height"],
+            ),
+            suggestion(
+                title="Limited",
+                category="body_alignment",
+                evidence_refs=[f"{BY_CYCLE}.body_line_angle"],
+            ),
+        ],
+    )
+    why = refused(made)
+    assert "not in the measurements: 7.77" in why["Made-up number"]
+    assert "was not measured" in why["Not measured"]
+    (limited,) = made.suggestions
+    assert limited.title == "Limited" and limited.tentative
+    assert limited.metric_status == {"body_line_angle": "limited"}
+    assert any("marked limited" in reason for reason in limited.tentative_reasons)
+
+
+def test_several_recommendations_are_checked_one_by_one(swim):
+    profile = differing(swim, body=True, legs=True, rhythm=True)
+    made = advise(
+        swim,
+        profile,
+        summary="Work on rhythm first, then the body line; the hand speed cue comes last.",
+        suggestions=[
+            suggestion(
+                title="Rhythm", category="timing", evidence_refs=[f"{BY_CYCLE}.cycle_duration"]
+            ),
+            suggestion(
+                title="Body line", category="body_alignment", evidence_refs=["body_line_angle"]
+            ),
+            # the same area as the body line, another measurement: a finding of its own
+            suggestion(
+                title="Head", category="body_alignment", evidence_refs=[f"{BY_CYCLE}.head_height"]
+            ),
+            suggestion(title="Hand speed", evidence_refs=[f"{BY_CYCLE}.hand_speed"]),
+            # the same measurement as "Rhythm", cited the other way
+            suggestion(title="Rhythm again", category="timing", evidence_refs=["cycle_duration"]),
+            suggestion(
+                title="Legs", category="legs", domain="nutrition", evidence_refs=["leg_line_angle"]
+            ),
+        ],
+    )
+    kept = {s.title: s for s in made.suggestions}
+    assert list(kept) == ["Rhythm", "Body line", "Head", "Legs"]  # four, none cut off
+    assert [kept[k].domain for k in kept] == [
+        "stroke_rhythm",
+        "body_position",
+        "body_position",
+        "kick_leg_position",  # "nutrition" is not an area: taken from what it cites
+    ]
+    why = refused(made)
+    assert "which is not in the data" in why["Hand speed"]
+    assert "same measurement as suggestion 1" in why["Rhythm again"]
+    # what was refused is kept as the model wrote it, and is not among the findings
+    assert {r.title: r.piece["title"] for r in made.rejected} == {
+        "Hand speed": "Hand speed",
+        "Rhythm again": "Rhythm again",
+    }
+    assert {f.title for f in made.findings}.isdisjoint(why)
+    # a difference a kept suggestion already shows is not shown again as an observation
+    assert not {n.metric_key for n in made.noted} & {"cycle_duration", "body_line_angle"}
+
+
+# ---------- the summary never speaks of a suggestion that is not shown ----------
+
+
+def test_the_models_summary_is_kept_only_when_every_suggestion_is_shown(swim):
+    profile = differing(swim, body=True, arm=True)
+    words = "Work on the rhythm cue first."
+    whole = advise(
+        swim, profile, summary=words, suggestions=[suggestion(title="Rhythm", category="timing")]
+    )
+    assert whole.summary == words
+
+    # one of two refused: the summary is written from what is shown
+    part = advise(
+        swim,
+        profile,
+        summary="Try the rhythm cue, then the hand speed cue.",
+        suggestions=[
+            suggestion(title="Rhythm", category="timing", evidence_refs=["cycle_duration"]),
+            suggestion(title="Hand speed", evidence_refs=[f"{BY_CYCLE}.hand_speed"]),
+        ],
+    )
+    assert [s.title for s in part.suggestions] == ["Rhythm"]
+    assert part.summary.startswith(
+        "1 suggestion to try from this clip (Stroke Rhythm & Consistency)."
+    )
+    assert "hand speed" not in part.summary.lower() and "cue" not in part.summary.lower()
+    assert len(part.noted) > 0 and "shown as" in part.summary  # the observations stay
+
+    # every suggestion refused: no cue is mentioned, the observations are
+    none = advise(
+        swim,
+        profile,
+        summary="Try the hand speed cue at an easy effort.",
+        suggestions=[suggestion(title="Hand speed", evidence_refs=[f"{BY_CYCLE}.hand_speed"])],
+    )
+    assert none.suggestions == [] and none.source == "ai"
+    assert none.summary.startswith("No technique change is recommended from this clip.")
+    assert f"{len(none.noted)} measured difference" in none.summary
+    assert "cue" not in none.summary.lower()
+    assert [f.kind for f in none.findings] == ["observation"] * len(none.noted)
+
+    # refused, and nothing stands out either: nothing is said here; the page has its own words
+    steady = advise(
+        swim,
+        swim["profile"],
+        summary="Try the hand speed cue.",
+        suggestions=[suggestion(title="Hand speed", evidence_refs=[f"{BY_CYCLE}.hand_speed"])],
+        observations=[],
+        consistent=[],
+    )
+    if not steady.noted and steady.source == "ai":
+        assert steady.summary == ""
 
 
 def test_a_domain_the_model_names_is_kept_only_when_it_is_one_of_the_four(swim):

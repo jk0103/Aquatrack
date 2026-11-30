@@ -192,3 +192,28 @@ reasoning), about US$0.15 to 0.24 per video at list price, 40 to 80 seconds.
 - Conditions not tested: video frames as input, a multi-step workflow, other models in the
   application.
 - The reference to "no coach has reviewed this swim" must stay in the interface.
+
+## Advice 1.6 (2026-12-01): references into the comparisons by cycle
+
+Found on the first real answer to the 9T prompt (`docs/PHASE_9W_DEPLOYMENT.md`, section 6;
+replayed in `docs/PHASE_9X_VALIDATION.md`).
+
+- A reference `measurement_comparisons_by_cycle.<metric>[.<field>[<index>][.<part>]]` stands
+  for the metric key `<metric>` in every check (status, cycles, area, comparison, duplicate
+  measurement), when and only when it exists: the metric has a comparison in this profile,
+  the field is one of that comparison's, the index is one of its values, the part is one of
+  that value's. Anything else is left as written and refused as "not in the data"
+  (`advice._canonical_ref`). A measurement without values by cycle (stroke rate, rhythm
+  variation) has nothing there to cite; its key can still be cited directly.
+- A sentence may name only stroke cycles the profile has ("cycle 42" is refused).
+- The other checks are unchanged: numbers must be in the profile, an unavailable
+  measurement cannot be evidence, a limited one makes the suggestion tentative, one
+  suggestion per underlying measurement, each piece checked on its own.
+- A refused piece is stored as the model wrote it (`rejected[].piece`), so that a refusal
+  can be examined later. It is never shown.
+- When a suggestion is refused, the model's summary is not stored: it was written for the
+  whole answer and may speak of what is not shown, and which of its sentences still hold
+  cannot be told reliably. One or two sentences are written by code from the findings that
+  are shown (`advice._summary_of_shown`); with nothing shown the summary is empty and the
+  page gives its own conclusion. With no refusal the model's summary is kept as before.
+

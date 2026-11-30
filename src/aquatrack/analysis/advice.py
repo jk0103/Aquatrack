@@ -374,17 +374,41 @@ def _ungrounded(texts: list[str], allowed: set[float]) -> list[str]:
     return bad
 
 
-def _canonical_ref(ref: str, metrics: dict[str, str]) -> str:
+COMPARISONS = "measurement_comparisons_by_cycle"
+CITED_CYCLES = re.compile(r"\bcycles?\s+((?:\d+(?![.\d])(?:\s*(?:,|and|&|to|or)\s*)?)+)", re.I)
+
+
+def _canonical_ref(ref: str, profile: dict, metrics: dict[str, str]) -> str:
     """A reference into `measurement_comparisons_by_cycle.<metric>` is a reference to that
     measurement: the prompt sends the model there for the values by cycle, so the path
     stands for the metric key in every check (status, cycles, domain, comparison).
 
+    Only a path that exists does: the metric must have a comparison in this profile, a
+    field named after it must be one of that comparison's, and an index into its values must
+    be one of them. Anything else is left as written and is then refused as not in the data.
+
     Found on the first real answer to the 9T prompt (2026-12-01): these paths were refused
     as "not in the data" although the profile holds them, and a suggestion was lost."""
     parts = ref.strip().replace("[", ".").replace("]", "").split(".")
-    if parts[0] == "measurement_comparisons_by_cycle" and len(parts) > 1 and parts[1] in metrics:
-        return parts[1]
-    return ref
+    if parts[0] != COMPARISONS or len(parts) < 2 or parts[1] not in metrics:
+        return ref
+    comparison = profile.get(COMPARISONS, {}).get(parts[1])
+    if not isinstance(comparison, dict):
+        return ref  # a measurement without values by cycle: there is nothing there to cite
+    if len(parts) > 2:
+        if parts[2] not in comparison:
+            return ref
+        inside = comparison[parts[2]]
+        if len(parts) > 3 and isinstance(inside, list):
+            if parts[3].isdigit():
+                if int(parts[3]) >= len(inside):
+                    return ref
+                row = inside[int(parts[3])]
+                if len(parts) > 4 and not (isinstance(row, dict) and parts[4] in row):
+                    return ref
+            elif not (inside and isinstance(inside[0], dict) and parts[3] in inside[0]):
+                return ref
+    return parts[1]
 
 
 def _ref_problem(ref: str, profile: dict, metrics: dict[str, str]) -> str | None:
@@ -394,6 +418,8 @@ def _ref_problem(ref: str, profile: dict, metrics: dict[str, str]) -> str | None
     parts = key.replace("[", ".").replace("]", "").split(".")
     if parts[0] == "metrics" and len(parts) > 1 and parts[1] in metrics:
         return _ref_problem(parts[1], profile, metrics)
+    if parts[0] == COMPARISONS and len(parts) == 1:
+        return None  # the section as a whole
     if parts[0] not in PROFILE_ROOTS:
         return f"cites {key}, which is not in the data"
     node = profile
@@ -430,6 +456,12 @@ class Checker:
         # The most reliable cycles any one arm has: what a repeated pattern can rest on.
         self.reliable_cycles = max([self.followed_trusted, *per_arm.values()])
         self.tracking_quality = profile.get("tracking_quality", {})
+        # The numbers the profile gives its stroke cycles: a sentence may name only these.
+        self.cycle_numbers = {c.get("cycle") for c in motion["cycles"]} | {
+            v.get("cycle")
+            for c in profile.get(COMPARISONS, {}).values()
+            for v in c.get("values_by_cycle", [])
+        }
 
     def exploratory(self, item: dict) -> bool:
         """Does the suggestion rest on raw leg positions instead of verified measurements?
@@ -535,6 +567,15 @@ class Checker:
             problem = _ref_problem(ref, self.profile, self.metrics)
             if problem:
                 reasons.append(problem)
+        named = {
+            int(n) for found in CITED_CYCLES.findall(" ".join(texts)) for n in NUMBER.findall(found)
+        }
+        unknown = sorted(named - self.cycle_numbers)
+        if unknown:
+            reasons.append(
+                "names a stroke cycle that is not in the measurements: "
+                + ", ".join(str(n) for n in unknown[:5])
+            )
         if any(not (0 <= t <= self.duration + 0.05) for t in times):
             reasons.append("refers to a time outside the clip")
         text = " ".join(texts)
@@ -587,6 +628,37 @@ class Checker:
         return reasons
 
 
+def _summary_of_shown(suggestions: list, noted: list) -> str:
+    """One or two plain sentences on the findings a result shows. Used in place of the
+    model's summary when part of its answer was dropped; "" when nothing is shown (the
+    page then gives its own conclusion)."""
+
+    def areas(items) -> str:
+        names = list(dict.fromkeys(domains.DOMAIN_LABELS.get(i.domain, "") for i in items))
+        names = [n for n in names if n]
+        return f" ({', '.join(names)})" if names else ""
+
+    def count(n: int, one: str, many: str) -> str:
+        return f"{n} {one if n == 1 else many}"
+
+    parts = []
+    if suggestions:
+        n = len(suggestions)
+        parts.append(
+            f"{count(n, 'suggestion', 'suggestions')} to try from this clip{areas(suggestions)}."
+        )
+    elif noted:
+        parts.append("No technique change is recommended from this clip.")
+    if noted:
+        n = len(noted)
+        parts.append(
+            f"{count(n, 'measured difference', 'measured differences')} between your own "
+            f"stroke cycles {'is' if n == 1 else 'are'} shown as "
+            f"{'an observation' if n == 1 else 'observations'}{areas(noted)}."
+        )
+    return " ".join(parts)
+
+
 def check(answer: dict, profile: dict) -> dict:
     """Split a model answer into what passed and what was dropped, piece by piece."""
     checker = Checker(profile)
@@ -594,14 +666,16 @@ def check(answer: dict, profile: dict) -> dict:
     for kind in ("observations", "consistent", "suggestions"):
         for item in answer.get(kind, []):
             item["evidence_refs"] = [
-                _canonical_ref(ref, checker.metrics) for ref in item["evidence_refs"]
+                _canonical_ref(ref, profile, checker.metrics) for ref in item["evidence_refs"]
             ]
     for kind, target in (("observations", "observation"), ("consistent", "consistent")):
         for item in answer.get(kind, []):
             reasons = checker.statement(item)
             if reasons:
                 kept["rejected"].append(
-                    AdviceRejected(kind=target, title=item["statement"][:120], reasons=reasons)
+                    AdviceRejected(
+                        kind=target, title=item["statement"][:120], reasons=reasons, piece=item
+                    )
                 )
             else:
                 kept[kind].append(AdviceObservation(**item))
@@ -615,7 +689,9 @@ def check(answer: dict, profile: dict) -> dict:
             reasons = [f"is about the same measurement as suggestion {families[family]}"]
         if reasons:
             kept["rejected"].append(
-                AdviceRejected(kind="suggestion", title=item["title"][:120], reasons=reasons)
+                AdviceRejected(
+                    kind="suggestion", title=item["title"][:120], reasons=reasons, piece=item
+                )
             )
             continue
         if family:
@@ -792,8 +868,9 @@ def build_advice(
     if any(r.kind == "suggestion" for r in kept["rejected"]):
         # The summary was written for the whole answer and may point at a suggestion that
         # did not pass (seen on 2026-12-01: "try the rhythm cue", with no cue left to
-        # show). It is not stored then; the page gives its own plain conclusion.
-        summary = ""
+        # show). Which of its sentences still hold cannot be told reliably, so it is
+        # replaced by one written here from what is actually shown.
+        summary = _summary_of_shown(kept["suggestions"], noted)
     return Advice(
         **_base(result, analysis_id, profile, goals, level),
         source="ai",

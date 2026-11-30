@@ -1281,7 +1281,9 @@ class AdviceFrames(BaseModel):
 # 1.5: any number of suggestions and observations, one per underlying measurement, each
 # with its technique domain; `findings` lists them in order.
 # 1.6: a reference into `measurement_comparisons_by_cycle.<metric>` counts as a reference to
-# that measurement (before, such a reference was refused as not in the data).
+# that measurement (before, such a reference was refused as not in the data); a sentence may
+# name only stroke cycles the profile has; a refused piece is kept as written (`piece`); the
+# model's summary is replaced by one of the shown findings when a suggestion was refused.
 ADVICE_VERSION = "1.6"
 
 AdviceCategory = Literal[
@@ -1420,6 +1422,9 @@ class AdviceRejected(BaseModel):
     kind: Literal["observation", "consistent", "suggestion"]
     title: str
     reasons: list[str]
+    # 1.6: the piece as the model wrote it, kept so that a refusal can be examined later.
+    # Never shown: a refused piece is not coaching.
+    piece: dict = {}
 
 
 class Advice(BaseModel):
