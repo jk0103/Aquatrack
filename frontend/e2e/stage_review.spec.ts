@@ -416,7 +416,8 @@ test("with nothing to work on the page says so briefly and fills nothing in", as
   await expect(header(page)).toContainText("Your left arm repeated both its reach and its rhythm well");
   await expect(detail(page)).toHaveCount(0);
   await expect(
-    stage(page).getByText("Nothing in the measurements stood out to show on the video"),
+    // the seeded advice predates observations (advice 1.4), so nothing is claimed about it
+    stage(page).getByText("No frames were saved with this result"),
   ).toBeVisible();
   await uncluttered(page);
   await shot(page, "11-ai-found-nothing", true);

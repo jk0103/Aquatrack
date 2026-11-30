@@ -135,6 +135,10 @@ given an observation in the browser: the comparison was not stored with it (only
 the profile was), and working it out again there would be a second source of numbers. The
 deployed 9Q result therefore looks as before, with the link to what the coaching looked at.
 
+For such an earlier result with nothing to show, the stage reads "No frames were saved with
+this result": only an analysis that looks for differences (advice 1.4 on) can say that
+nothing stood out.
+
 ## 9. Limits
 
 - One observation per analysis, by a ratio chosen here; another clip may have a second
