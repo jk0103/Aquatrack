@@ -1,0 +1,58 @@
+{
+ "_case": "Earlier stored shapes that must keep rendering: analysis 1.2 (no domains), advice 1.2 (no comparison, no noted, no findings), frames 1.0 (no kind, no ids).",
+ "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
+ "advice": {
+  "advice_version": "1.2",
+  "analysis_id": "EXAMPLE_ANALYSIS",
+  "source": "ai",
+  "suggestions": [
+   {
+    "category": "timing",
+    "evidence_refs": [
+     "cycle_duration"
+    ],
+    "id": "s1",
+    "noticed": "Example observation.",
+    "tentative": true,
+    "tentative_reasons": [
+     "Example reason."
+    ],
+    "title": "Example suggestion",
+    "try_this": "Example cue.",
+    "why_it_may_matter": "Example."
+   }
+  ],
+  "summary": "Example summary.",
+  "video_id": "EXAMPLE_VIDEO"
+ },
+ "analysis": {
+  "engine_version": "0.3.0",
+  "metrics": [
+   {
+    "description": "Full arm cycles per minute.",
+    "group": "timing",
+    "key": "stroke_rate",
+    "kind": "temporal",
+    "label": "Stroke rate",
+    "n_cycles": 5,
+    "status": "reliable",
+    "unit": "cycles/min",
+    "value": 24.1
+   }
+  ],
+  "schema_version": "1.2"
+ },
+ "frames": {
+  "advice_id": "example-advice",
+  "frames_version": "1.0",
+  "kind": "advice",
+  "suggestions": [
+   {
+    "empty_reason": "no_frame_rule",
+    "frames": [],
+    "suggestion_id": "s1"
+   }
+  ],
+  "video_id": "EXAMPLE_VIDEO"
+ }
+}
