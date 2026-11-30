@@ -21,12 +21,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 import numpy as np  # noqa: E402
 from test_advice import FakeInterpreter, analysed, answer, suggestion, swimmer  # noqa: E402
 
-from aquatrack.analysis import advice, advice_frames  # noqa: E402
+from aquatrack.analysis import advice, advice_frames, domains  # noqa: E402
 from aquatrack.analysis import problem_frames as pf  # noqa: E402
 from aquatrack.analysis.metrics.cycles import analyze_strokes  # noqa: E402
 from aquatrack.analysis.pipeline import analyze  # noqa: E402
 from aquatrack.analysis.processing import process  # noqa: E402
-from aquatrack.contracts import SessionInfo  # noqa: E402
+from aquatrack.contracts import MetricSample, MetricStatus, SessionInfo  # noqa: E402
 
 OUT = Path(__file__).resolve().parents[1] / "docs" / "analysis-9t" / "fixtures"
 LABEL = (
@@ -36,8 +36,13 @@ LABEL = (
 WHEN = "2026-11-30T00:00:00+00:00"
 
 
-def put(profile: dict, key: str, values: list[float], status: str = "reliable") -> None:
-    """Give one of the measurements these per-cycle values (one per counted-arm cycle)."""
+def put(
+    profile: dict, key: str, values: list[float], status: str = "reliable", result=None
+) -> None:
+    """Give one of the measurements these per-cycle values (one per counted-arm cycle).
+
+    With `result`, the analysis document gets the same values (median, quartiles, samples),
+    so a page shows one number for the measurement in the finding and in its table."""
     cycles = sorted(
         (
             c
@@ -56,6 +61,27 @@ def put(profile: dict, key: str, values: list[float], status: str = "reliable") 
         {"t_s": c["start_s"], "value": v, "cycle_start_s": c["start_s"], "cycle_end_s": c["end_s"]}
         for c, v in zip(cycles, values, strict=False)
     ]
+    if result is None:
+        return
+    stored = next(m for m in result.metrics if m.key == key)
+    stored.status = MetricStatus(status)
+    stored.reason = metric["why_limited_or_unavailable"]
+    stored.value = round(float(np.median(values)), 4)
+    stored.low = round(float(np.percentile(values, 25)), 4)
+    stored.high = round(float(np.percentile(values, 75)), 4)
+    stored.n_cycles = len(metric["per_cycle"])
+    stored.samples = [
+        MetricSample(t_s=c["start_s"], value=v, start_s=c["start_s"], end_s=c["end_s"])
+        for c, v in zip(cycles, values, strict=False)
+    ]
+    result.domains = domains.summarise(result.metrics)
+    counts = [sum(m.status == s for m in result.metrics) for s in MetricStatus]
+    cov = result.coverage
+    cov.metrics_reliable, cov.metrics_limited, cov.metrics_unavailable = counts
+    cov.summary = (  # the sentence the pipeline writes, for the new counts
+        f"{counts[0] + counts[1]} of {len(result.metrics)} measurements could be made from "
+        f"this clip: {counts[0]} met their reliability criteria, {counts[1]} are limited."
+    )
 
 
 def one_differs(n: int, usual: list[float], at: int | None, value: float) -> list[float]:
@@ -162,12 +188,24 @@ def build() -> dict[str, dict]:
 
     # 3. Recommendations and observations in different domains.
     many = copy.deepcopy(profile)
+    # cases 3 to 5 get the hand-put values in their analysis document too
+    result = result.model_copy(deep=True)
     n = sum(
         c["arm"] == many["stroke_cycles"]["counted_arm"] for c in many["stroke_cycles"]["cycles"]
     )
-    put(many, "body_line_angle", one_differs(n, [4.0, 4.5, 5.0, 4.2], at=4, value=24.0))
-    put(many, "leg_line_angle", one_differs(n, [-9.0, -10.0, -9.5, -10.5], at=3, value=-25.0))
-    put(many, "head_height", one_differs(n, [-0.03, -0.02], at=None, value=0.0))
+    put(
+        many,
+        "body_line_angle",
+        one_differs(n, [4.0, 4.5, 5.0, 4.2], at=4, value=24.0),
+        result=result,
+    )
+    put(
+        many,
+        "leg_line_angle",
+        one_differs(n, [-9.0, -10.0, -9.5, -10.5], at=3, value=-25.0),
+        result=result,
+    )
+    put(many, "head_height", one_differs(n, [-0.03, -0.02], at=None, value=0.0), result=result)
     put_feature(many, "front_phase_s", [0.33, 0.38, 0.83, 0.36, 0.4, 0.35])
     reply = answer(
         suggestions=[

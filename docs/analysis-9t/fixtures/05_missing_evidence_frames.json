@@ -398,23 +398,23 @@
  },
  "analysis": {
   "coverage": {
-   "metrics_limited": 2,
-   "metrics_reliable": 6,
+   "metrics_limited": 1,
+   "metrics_reliable": 7,
    "metrics_unavailable": 4,
-   "summary": "8 of 12 measurements could be made from this clip: 6 met their reliability criteria, 2 are limited.",
+   "summary": "8 of 12 measurements could be made from this clip: 7 met their reliability criteria, 1 are limited.",
    "tracking_grade": "good"
   },
   "domains": [
    {
     "id": "body_position",
     "label": "Body Position",
-    "limited": 1,
+    "limited": 0,
     "metric_keys": [
      "body_line_angle",
      "head_height"
     ],
-    "note": "1 of 2 measurements met their reliability criteria.",
-    "reliable": 1,
+    "note": "2 of 2 measurements met their reliability criteria.",
+    "reliable": 2,
     "status": "measured",
     "unavailable": 0
    },
@@ -561,7 +561,7 @@
     "domain": "body_position",
     "excluded_cycles": 0,
     "group": "body",
-    "high": 0.0,
+    "high": 5.0,
     "key": "body_line_angle",
     "kind": "geometric",
     "label": "Body line angle",
@@ -570,13 +570,13 @@
      "Depends on knowing which way is level in the picture.",
      "Checked on two real clips of one swimmer; not scientifically validated."
     ],
-    "low": 0.0,
+    "low": 4.2,
     "n_cycles": 11,
-    "reason": "The direction of travel could not be found, so the picture's own horizontal is used: a tilted camera shifts this angle.",
+    "reason": "",
     "side": null,
-    "status": "limited",
+    "status": "reliable",
     "unit": "deg",
-    "value": 0.0
+    "value": 4.5
    },
    {
     "basis": "11 reliable cycles of the left arm",
@@ -585,7 +585,7 @@
     "domain": "kick_leg_position",
     "excluded_cycles": 0,
     "group": "body",
-    "high": 0.0,
+    "high": -9.25,
     "key": "leg_line_angle",
     "kind": "geometric",
     "label": "Legs against the trunk line",
@@ -594,13 +594,13 @@
      "The kick moves the ankles; the median over each cycle is used.",
      "Checked on two real clips of one swimmer; not scientifically validated."
     ],
-    "low": 0.0,
+    "low": -10.0,
     "n_cycles": 11,
     "reason": "",
     "side": null,
     "status": "reliable",
     "unit": "deg",
-    "value": 0.0
+    "value": -9.5
    },
    {
     "basis": "11 reliable cycles of the left arm",
@@ -609,7 +609,7 @@
     "domain": "body_position",
     "excluded_cycles": 0,
     "group": "body",
-    "high": -0.0,
+    "high": -0.02,
     "key": "head_height",
     "kind": "geometric",
     "label": "Head against the trunk line",
@@ -619,13 +619,13 @@
      "Includes the moments of breathing.",
      "Checked on two real clips of one swimmer; not scientifically validated."
     ],
-    "low": -0.0,
+    "low": -0.03,
     "n_cycles": 11,
     "reason": "",
     "side": null,
     "status": "reliable",
     "unit": "trunk lengths",
-    "value": 0.0
+    "value": -0.03
    },
    {
     "basis": "",
