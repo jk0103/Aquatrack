@@ -275,3 +275,13 @@ conflicts, with the example documents made consistent and missing frame pictures
 Tested locally (backend with emulators, frontend checks, browser on seeded results). Not
 merged into the shared line, not deployed; the worker online is still `cpu-9q`.
 
+## Phase 9W: deployed, one real run (2026-12-01)
+
+`docs/PHASE_9W_DEPLOYMENT.md`. Worker image `cpu-9w` (engine 0.4.0), API and web deployed
+from `d1d7796`; one real clip through the deployed flow stored analysis 1.3 with four
+domains and twelve measurements, advice 1.5 with two observations and their frames, and the
+new page showed them. Verified with real data: the documents and the page, on one clip. Not
+verified: a real recommendation (the model's one suggestion was refused by a defect in the
+reference check, corrected in the code as advice 1.6 and not deployed), and several
+recommendations on one swim.
+

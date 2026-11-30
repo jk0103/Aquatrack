@@ -46,7 +46,7 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
 - `frontend/`: Next.js (App Router) + Tailwind. Read `frontend/AGENTS.md` before editing.
 - `src/aquatrack/contracts.py`: versioned Pydantic contracts (ModelConfig, RawPose,
   ProcessedPose, QualityReport, AnalysisResult, Metric, AnalysisCoverage, AnalysisJobStatus).
-  Pose files use `SCHEMA_VERSION`, analysis results `ANALYSIS_SCHEMA_VERSION` (1.2). Only add
+  Pose files use `SCHEMA_VERSION`, analysis results `ANALYSIS_SCHEMA_VERSION` (1.3). Only add
   fields within a major version, never rewrite stored results, and keep older documents
   readable; `frontend/app/lib/analysisV1.ts` mirrors them (pure parser, tested with `npm test`).
 - `src/aquatrack/api/`: FastAPI. `main.py` (routes), `jobs.py` (the job queue: the video
@@ -145,7 +145,12 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   back only inside the cycles; run once online on a private pool clip of another swimmer
   (24.1 /min against about 23.6 by hand). The coaching evidence of 9P is in image `cpu-9q`
   and ran once online (`docs/PHASE_9Q_COACHING_VERIFICATION.md`): the model made no
-  suggestion, so the card with its comparison and frames has only been seen on a local replay. Not yet run: any GPU (9B), a cancelled
+  suggestion, so the card with its comparison and frames has only been seen on a local replay. Engine 0.4.0
+  (four technique domains, twelve measurements, any number of findings: `docs/analysis-9t/`,
+  result page `docs/analysis-9u/`, image `cpu-9w`) ran once online on that clip on 2026-12-01
+  (`docs/PHASE_9W_DEPLOYMENT.md`): two observations with their frames; the model's one
+  suggestion was refused by a defect in the reference check, corrected in the code (advice
+  1.6) and not yet deployed, so no real recommendation has been shown. Not yet run: any GPU (9B), a cancelled
   execution's recovery online, and a pool side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
