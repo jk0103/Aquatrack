@@ -24,7 +24,7 @@ test.use({ actionTimeout: 20_000 });
 
 const account = FILE && existsSync(FILE) ? JSON.parse(readFileSync(FILE, "utf8")) : { cases: {} };
 const cases = account.cases as Record<string, string>;
-const OUT = path.join(REPO, "docs/private/ui_review/results-9u");
+const OUT = path.join(REPO, process.env.RESULTS_9U_OUT ?? "docs/private/ui_review/results-9u");
 const WIDTHS = [1440, 1280, 768, 390];
 const shot = (name: string, tag: string) =>
   path.join(OUT, `${name.startsWith("REAL-") ? name : `TESTDATA-${name}`}-${tag}.png`);
@@ -61,6 +61,7 @@ const EXPECT: Record<string, [number, number]> = {
   "five-recommendations-shared-metric-long-text": [4, 0],
   "observations-only": [0, 3],
   "broken-images": [0, 3],
+  "some-images-missing": [0, 3],
   "no-frames": [0, 3],
   "all-unavailable": [0, 0],
   "one-domain-unavailable": [0, 0],
@@ -175,9 +176,49 @@ test("states with nothing to recommend are told apart", async ({ page }) => {
   // A finding without frames says so and still shows its numbers.
   await open(page, "no-frames");
   await expect(page.locator('section[aria-label="About this focus"]')).toContainText("Typical");
-  // Images that cannot be loaded do not break the page.
+  await expect(stage(page)).toContainText("Not enough clear frames to show this observation");
+  await expect(stage(page).locator("[data-frame-missing]")).toHaveCount(0);
+  // Pictures that cannot be loaded do not break the page: the stage says so, keeps the
+  // frame's joints and value, and the frames can still be stepped through.
   await open(page, "broken-images");
   await expect(findings(page).locator("[data-finding]")).toHaveCount(3);
+  // (frames were stored, so this is not "not enough clear frames")
+  await expect(stage(page)).toContainText("The frames saved for this observation could not be loaded");
+  await expect(page.locator('section[aria-label="About this focus"]')).toContainText("Typical");
+  // Only some pictures missing: the frames that have one are shown and can be stepped
+  // through; the others are left out instead of shown broken.
+  if (cases["some-images-missing"]) {
+    await open(page, "some-images-missing");
+    const some = stage(page).getByRole("button", { name: /^Frame at / });
+    const n = await some.count();
+    expect(n).toBeGreaterThan(0);
+    expect(n).toBeLessThan(3);
+    await expect(some.locator("img")).toHaveCount(n);
+    await some.nth(n - 1).click();
+    await expect(some.nth(n - 1)).toHaveAttribute("aria-pressed", "true");
+  }
+});
+
+test("one measurement, one number: the finding and its table row agree", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, { email: account.email, password: account.password, name: "" });
+  await open(page, "multi-across-domains");
+  const card = page.locator('section[aria-label="About this focus"]');
+  await expect(card).toContainText("body line angle");
+  const typical = card.locator('[aria-label="What was measured"]').getByText("4.5°").first();
+  await expect(typical).toBeVisible();
+  const row = areas(page).locator('details[data-metric="body_line_angle"] summary');
+  await expect(row).toContainText("4.5°");
+  // the same for the observation about the legs
+  await findings(page).locator("[data-finding]").nth(2).locator("[data-open-finding]").click();
+  await expect(card).toContainText("-9.5°");
+  await expect(areas(page).locator('details[data-metric="leg_line_angle"] summary')).toContainText("-9.5°");
+  // Two suggestions about one measurement: the analysis keeps one, and the page shows no
+  // card twice.
+  await open(page, "five-recommendations-shared-metric-long-text");
+  const titles = await findings(page).locator("[data-finding] h3").allTextContents();
+  expect(titles.length).toBe(4);
+  expect(new Set(titles).size).toBe(4);
 });
 
 test("an earlier stored result still loads; dark mode and reduced motion", async ({ page }) => {

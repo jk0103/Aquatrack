@@ -1,4 +1,5 @@
-// A result page on real pages (topics are changed with Previous / Next in the coaching card):
+// A result page on real pages (each finding has a card of its own; opening a card makes it the
+// stage's topic. Since Phase 9U there are no Previous / Next buttons):
 // what to work on is said first, the frames, the joints drawn
 // on them and the words around them always belong to the topic that is chosen, the
 // original video sits right under the coaching, and the numbers are folded away. Runs only when asked
@@ -39,7 +40,7 @@ const detail = (page: Page) =>
 // The page's heading names the swim and never changes; the topic's title is in the card.
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const SWIM = "Freestyle · 50 m"; // what every seeded video was stored with
-const focus = (page: Page) => detail(page).getByRole("heading", { level: 2 });
+const focus = (page: Page) => detail(page).getByRole("heading").first();
 const nothing = (page: Page) => header(page).getByRole("heading", { level: 2 });
 const header = (page: Page) => page.locator("main header").first();
 const evidence = (page: Page) =>
@@ -83,12 +84,10 @@ async function playsFromChosenFrame(page: Page) {
   expect(moved).toBeLessThan(500);
   await player.evaluate((v: HTMLVideoElement) => v.pause());
 }
-// Moving between topics happens in the coaching card, never on the stage.
-const steps = (page: Page) => detail(page).getByRole("navigation", { name: "Focus points" });
-const next = (page: Page) => steps(page).getByRole("button", { name: /^Next focus/ });
-const prev = (page: Page) => steps(page).getByRole("button", { name: /^Previous focus/ });
-const buttonTop = (page: Page) =>
-  next(page).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+// Moving between topics happens in the list of finding cards, never on the stage: every
+// finding has a card, and the open one is the stage's topic.
+const cards = (page: Page) => page.locator('section[aria-label="Findings"] [data-finding]');
+const opener = (page: Page, n: number) => cards(page).nth(n).locator("[data-open-finding]");
 // The annotated frame (the stats card has gauges that are also labelled SVGs).
 const frameSvg = (page: Page) =>
   stage(page).locator("svg[role=img]:has(image)");
@@ -197,11 +196,11 @@ test("a real AI suggestion: what to do first, its frames, and the video right un
   await expect(focus(page)).toHaveText(
     "Carry the same comfortable beat from one cycle to the next",
   );
-  await expect(detail(page)).toContainText("Main focus");
+  await expect(detail(page)).toContainText("AI recommendation");
   await expect(detail(page).getByText("AI suggestion", { exact: true })).toBeVisible();
   await expect(detail(page)).toContainText("use each right-hand entry as a beat");
   await expect(stage(page).getByRole("tab")).toHaveCount(0);
-  await expect(steps(page)).toHaveCount(0); // one suggestion: nothing to step through
+  await expect(cards(page)).toHaveCount(1); // one suggestion: one card, already open
   await overlayInsidePicture(page);
   // one plain observation and the drill; the numbers wait behind "Why this suggestion"
   await expect(detail(page)).toContainText("What we saw");
@@ -270,40 +269,36 @@ test("a real AI suggestion: what to do first, its frames, and the video right un
   await page.screenshot({ path: path.join(OUT, "04-measurements-open.png"), fullPage: true });
 });
 
-test("Previous and Next in the coaching card move the frames and the words together", async ({
+test("opening another finding's card moves the frames and the words together", async ({
   page,
 }) => {
   await open(page, "three");
   await expect(stage(page).getByRole("tab")).toHaveCount(0);
-  await expect(prev(page)).toBeDisabled();
+  await expect(cards(page)).toHaveCount(3);
   const cases = [
-    ["Carry the same comfortable beat", "AI suggestion", "Main focus"],
-    ["MODIFIED TEST: elbow bend", "AI suggestion", "Also worth trying"],
-    ["MODIFIED TEST: knee bend", "AI suggestion · exploratory", "Also worth trying"],
+    ["Carry the same comfortable beat", "AI suggestion"],
+    ["MODIFIED TEST: elbow bend", "AI suggestion"],
+    ["MODIFIED TEST: knee bend", "AI suggestion · exploratory"],
   ] as const;
   const seen: string[] = [];
   const tops: number[] = [];
-  for (const [n, [heading, label, eyebrow]] of cases.entries()) {
+  for (const [n, [heading, label]] of cases.entries()) {
     if (n > 0) {
       // a frame other than the first, to see that the next topic starts at its first one
       const strip = stage(page).getByRole("list", { name: "Frames" }).getByRole("button");
       if ((await strip.count()) > 1) await strip.nth(1).click();
-      await next(page).scrollIntoViewIfNeeded();
-      const at = await buttonTop(page);
-      await next(page).click();
-      // the button stays where it was pressed: no jump to the top, no page thrown around
-      expect(Math.abs((await buttonTop(page)) - at)).toBeLessThanOrEqual(2);
-      await expect(next(page)).toBeInViewport();
+      await opener(page, n).scrollIntoViewIfNeeded();
+      await opener(page, n).click();
     }
-    await expect(steps(page)).toContainText(`${n + 1} / 3`);
+    await expect(cards(page).nth(n)).toHaveAttribute("aria-label", "About this focus");
     await expect(focus(page)).toContainText(heading);
     await expect(title(page)).toHaveText(SWIM); // the page's heading stays the swim
     await expect(header(page)).not.toContainText(heading);
-    await expect(detail(page)).toContainText(eyebrow);
+    await expect(detail(page)).toContainText("AI recommendation");
     await expect(detail(page).getByText(label, { exact: true })).toBeVisible();
     await expect(stage(page).getByText(label, { exact: true })).toBeVisible();
     await expect(page.getByText(/Frame 1 of \d from your video/)).toBeVisible();
-    await expect(detail(page)).toHaveCount(1); // one expanded recommendation at a time
+    await expect(detail(page)).toHaveCount(1); // one open card at a time
     await page.waitForTimeout(700);
     await overlayInsidePicture(page);
     seen.push((await frameImage(page).getAttribute("href")) ?? "");
@@ -312,25 +307,19 @@ test("Previous and Next in the coaching card move the frames and the words toget
   }
   expect(new Set(seen).size).toBe(3); // three topics, three different frames
   expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(90);
-  // the end of the list: Next does nothing, Previous goes back, and so does the keyboard
-  await expect(next(page)).toBeDisabled();
-  await next(page).click({ force: true });
-  await expect(steps(page)).toContainText("3 / 3");
-  await prev(page).click();
-  await expect(steps(page)).toContainText("2 / 3");
+  // back to the second card: its own words, and the moment played is its own
+  await opener(page, 1).click();
   await expect(focus(page)).toContainText("MODIFIED TEST: elbow bend");
-  // the moment played after a change is the new topic's own
   await playsFromChosenFrame(page);
   const strip = stage(page).getByRole("list", { name: "Frames" }).getByRole("button");
   await strip.nth(1).click();
   await playsFromChosenFrame(page);
-  await prev(page).focus();
+  // the cards are buttons: the keyboard opens them too
+  await opener(page, 0).focus();
   await page.keyboard.press("Enter");
-  await expect(steps(page)).toContainText("1 / 3");
-  await expect(prev(page)).toBeFocused(); // focus is kept at the end of the list
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
-  await expect(steps(page)).toContainText("3 / 3");
+  await expect(focus(page)).toContainText("Carry the same comfortable beat");
+  await opener(page, 2).focus();
+  await page.keyboard.press("Enter");
   await expect(focus(page)).toContainText("MODIFIED TEST: knee bend");
   await expect(title(page)).toHaveText(SWIM);
   // exploratory: on the label, explained on demand, and the joints are not solid
@@ -352,7 +341,7 @@ test("a measured priority keeps its own frames and is never mixed with a suggest
   page,
 }) => {
   await open(page, "priority");
-  await expect(steps(page)).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(1);
   await expect(focus(page)).toContainText("SYNTHETIC priority");
   await expect(title(page)).toHaveText(SWIM);
   await expect(detail(page).getByText("Measured", { exact: true })).toBeVisible();
@@ -361,13 +350,12 @@ test("a measured priority keeps its own frames and is never mixed with a suggest
   await shot(page, "07-measured-priority-synthetic");
 
   await open(page, "both");
-  await expect(steps(page)).toContainText("1 / 2"); // measured first
+  await expect(cards(page)).toHaveCount(2);
+  await expect(cards(page).first()).toHaveAttribute("aria-label", "About this focus"); // measured first
   await expect(detail(page).getByText("Measured", { exact: true })).toBeVisible();
   const measured = await frameImage(page).getAttribute("href");
   await shot(page, "08-both-measured-selected");
-  await next(page).click();
-  await expect(steps(page)).toContainText("2 / 2");
-  await expect(next(page)).toBeDisabled();
+  await opener(page, 1).click();
   await expect(detail(page).getByText("AI suggestion", { exact: true })).toBeVisible();
   await expect(detail(page).getByText("Measured", { exact: true })).toHaveCount(0);
   await expect(focus(page)).toContainText("Carry the same comfortable beat");
@@ -392,7 +380,7 @@ test("a suggestion with no trustworthy frame stays readable and nothing is drawn
   await expect(focus(page)).toContainText("Carry the same comfortable beat");
   await expect(title(page)).toHaveText(SWIM);
   await expect(detail(page)).toContainText("Even-effort repeats");
-  await expect(steps(page)).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(1);
   // the stage is the player here: the cited moments are offered right on top of it
   await expect(playBar(page)).toHaveCount(0);
   const cited = stage(page).getByRole("button", { name: /^Play your video from/ });
@@ -470,16 +458,13 @@ test("on a phone: the focus, the frames, the words and the video fit, in that or
     });
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     if (key === "three") {
-      // big enough to tap, and the page does not jump when it is tapped
-      const size = await next(page).boundingBox();
-      expect(size!.height).toBeGreaterThanOrEqual(44);
-      expect(size!.width).toBeGreaterThanOrEqual(88);
-      for (const n of [2, 3]) {
-        await next(page).scrollIntoViewIfNeeded();
-        const at = await buttonTop(page);
-        await next(page).click();
-        await expect(steps(page)).toContainText(`${n} / 3`);
-        expect(Math.abs((await buttonTop(page)) - at)).toBeLessThanOrEqual(2);
+      // each card's title is big enough to tap
+      for (const n of [1, 2]) {
+        await opener(page, n).scrollIntoViewIfNeeded();
+        const size = await opener(page, n).boundingBox();
+        expect(size!.height).toBeGreaterThanOrEqual(44);
+        await opener(page, n).click();
+        await expect(cards(page).nth(n)).toHaveAttribute("aria-label", "About this focus");
       }
       await expect(focus(page)).toContainText("MODIFIED TEST: knee bend");
       await expect(title(page)).toHaveText(SWIM);

@@ -30,7 +30,7 @@ test("the card states what was measured and points at the frames that show it", 
   await page.goto(`/history/${account.video}`);
   const card = page.locator('section[aria-label="About this focus"]');
   const stage = page.locator('section[aria-label="Your swim"]');
-  await expect(card.getByRole("heading", { level: 2 })).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
   const measured = card.locator('[aria-label="What was measured"]');
   await expect(measured).toBeVisible();
   // The three figures and every cycle's own value, as stored.
