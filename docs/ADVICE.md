@@ -217,3 +217,14 @@ replayed in `docs/PHASE_9X_VALIDATION.md`).
   are shown (`advice._summary_of_shown`); with nothing shown the summary is empty and the
   page gives its own conclusion. With no refusal the model's summary is kept as before.
 
+## Advice 1.7 (2026-12-01): the model is shown frames of the swim
+
+`docs/VISION_COACHING.md` is the record. In short: one request carries the measurements and
+a time-ordered sample of frames; a suggestion says where its evidence comes from (`visual`,
+`measured`, `both`); what was seen is checked against the frames that were sent instead of
+being asked for a measurement; `visual_confidence` is decided from the frames and is not a
+measurement's reliability; the model reports each area of the stroke (`area_review`). The
+checks on measured pieces are those of 1.6. Sections above that say the model receives
+measurements only describe advice up to 1.6. Not deployed, and no model has been called
+with frames.
+

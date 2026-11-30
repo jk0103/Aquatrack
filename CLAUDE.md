@@ -238,8 +238,15 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   measurement and checks each piece of the answer (numbers, references, times, at least two
   cycles, usable joints, no ideal angles, no unsafe work), dropping pieces that fail. AI
   suggestions are shown as suggestions to try, never as findings, priorities or faults, and
-  never feed the training planner. Send structured data only, never videos, frames, names,
-  emails or free-text notes. Model `gpt-6.2-astra`, reasoning high; off unless
+  never feed the training planner. Since advice 1.7 (owner's direction, 2026-12-01,
+  `docs/VISION_COACHING.md`: coach from what is seen, with the measurements as support) the
+  model is also shown a time-ordered sample of frames of the swim, cut out around the
+  swimmer (`analysis/visual_frames.py`; off with `AQUATRACK_ADVICE_VISION=off`): a finding
+  says whether it was seen, measured or both, what was seen is checked against the frames
+  that were sent and needs no measurement, and its confidence is not a measurement's
+  reliability. Every number still comes from the analysis: none is estimated from a
+  picture. Never send the video file, names, emails or free-text notes. Implemented and
+  tested locally only: no model has been called with frames and it is not deployed. Model `gpt-6.2-astra`, reasoning high; off unless
   `AQUATRACK_ADVICE_PROVIDER=openai` and `OPENAI_API_KEY` are set. One call per analysis,
   stored once (`videos/{id}/advice/{id}`); opening a result never calls a model. The app
   must stay useful when the API is unavailable (deterministic fallback). Bump

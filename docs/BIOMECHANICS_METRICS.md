@@ -315,3 +315,14 @@ limited (0.16 to 0.15). No interpretation rule changed its outcome on either cli
 Not changed: the count thresholds themselves (3 cycles, 4 for a spread). A count is a whole
 number, so a clip with exactly one cycle more or fewer will always sit on one side; what was
 removed is the case where noise, not the swimmer, supplied or took away that cycle.
+
+## Experimental: body line against level at the swimmer (schema 1.4, engine 0.5.0)
+
+`AnalysisResult.surface_reference`, from `analysis/surface_reference.py`: the same line as
+`body_line_angle` against a level reference taken at the swimmer's own position from the
+pool's lane-parallel lines (their vanishing point), which allows for a camera that turns to
+follow the swimmer. Reported beside `body_line_angle`, never in its place; that
+measurement's definition, thresholds and reliability are unchanged. The water surface is
+not detected. Checked on drawn scenes only; not validated on real footage.
+`docs/VISION_COACHING.md`, section 11.
+

@@ -82,3 +82,17 @@ There is no production data. Before there is: enable Firestore point-in-time rec
 scheduled exports and Storage object versioning or soft delete; write down how a deletion
 request is re-applied after a restore (restore must not resurrect deleted accounts); test one
 restore before launch.
+
+## Frames shown to the advice model (advice 1.7, not deployed as of 2026-12-01)
+
+Up to advice 1.6 only numbers left the service for the model provider. From 1.7, when AI
+advice is on and `AQUATRACK_ADVICE_VISION` is not "off", one request per analysed video also
+carries up to 36 still frames of the video (cut out around the swimmer, at most 768 pixels
+on the longer side, nothing drawn on them). They are pictures of the person in the video,
+who may be a minor. Sent with `store=False`; not the video file, no name, e-mail, account
+id or note. The frames are made in memory for the request and are not stored by AquaTrack;
+the frames a finding cites are stored beside the other evidence frames
+(`analysis/{uid}/{video}/{analysis}/frames/…`, owner-only) and are removed with the video.
+What the provider does with request content is its own policy and has not been reviewed
+here: that review belongs to the legal and privacy items still open before any release.
+

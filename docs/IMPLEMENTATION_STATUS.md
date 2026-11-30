@@ -295,3 +295,14 @@ comparison, frames and drill, beside two observations. Not verified with real da
 recommendations in one answer; a refusal under 1.6 (tests only). Open: the frames of a
 finding about cycle duration show another interval than its numbers.
 
+## Phase 9Y: vision-first coaching (2026-12-01)
+
+`docs/VISION_COACHING.md`. Advice 1.7, frames 1.4, analysis schema 1.4, engine 0.5.0: the
+model is shown a time-ordered sample of frames with the measurements; findings rest on what
+was seen, what was measured, or both; what was seen is checked against the frames sent; the
+result page names the evidence source and shows seen findings with plain frames; the frames
+of a measured finding follow its own numbers (9X mismatch); an experimental level reference
+for the body line. Implemented and tested with drawn frames and hand-written answers. Not
+verified with real data: no model has been called with frames. Not deployed (online:
+`cpu-9x`, advice 1.6).
+

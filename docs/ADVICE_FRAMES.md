@@ -182,3 +182,16 @@ file) have no advice frames: the suggestions are shown as text.
   with a SYNTHETIC priority on real cycle measurements.
 - Callout text scales with the picture and is small on a phone.
 - Still frames only; no overlay during playback.
+
+## Frames 1.4 (2026-12-01)
+
+- A finding that rests on what the model saw is shown with the frames it cited, as filmed:
+  `evidence` "visual", `plain` frames with a `focus` and no joints, arrows or value.
+- The frames of a measured finding follow the value its numbers are of (its comparison),
+  not the first citation that has a frame rule. A whole stroke cycle is pictured by its two
+  ends (mid-pull to mid-pull) and labelled as the time of the whole cycle.
+- When the cycle that stands out cannot be pictured, the group says so and names the cycles
+  shown for comparison.
+
+`docs/VISION_COACHING.md`, section 8.
+
