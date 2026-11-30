@@ -314,7 +314,7 @@ function AnnotatedFrame({
       className="feedback-enter h-full w-full"
       preserveAspectRatio="xMidYMid meet"
       role="img"
-      aria-label={`Frame at ${formatClock(frame.t)}: ${said}`}
+      aria-label={`Frame at ${formatClock(frame.t)}: ${said || frame.caption || "your video as filmed"}`}
     >
       <defs>
         <marker
@@ -436,6 +436,13 @@ export function focusBox(
 ): { x: number; y: number; w: number; h: number } | null {
   const w = frame.width || 1280;
   const h = frame.height || 720;
+  if (frame.plain && frame.focus) {
+    // The picture as filmed: the part the model was shown, nothing else decided here.
+    const [x0, y0, x1, y1] = frame.focus;
+    return x1 - x0 >= 0.98 && y1 - y0 >= 0.98
+      ? null
+      : { x: x0 * w, y: y0 * h, w: (x1 - x0) * w, h: (y1 - y0) * h };
+  }
   if (!frame.skeleton) return null;
   const points = [
     ...frame.skeleton.joints.map((j) => j.at),

@@ -40,6 +40,26 @@ export type AdviceSuggestion = {
   domain: string; // the technique domain (lib/domains.ts)
   metricKeys: string[]; // which of the twelve measurements it cites
   metricStatus: Record<string, string>; // their reliability in this clip
+  // Advice 1.7, set by the backend's checks. Where the evidence comes from: the analysis's
+  // numbers ("measured", and every earlier record), frames of the video the model was
+  // shown ("visual"), or both. `visualConfidence` says how well the frames show it; it is
+  // not a measurement's reliability, and neither decides the other.
+  evidenceSource: "measured" | "visual" | "both";
+  bodyPart: string;
+  visualFrames: string[];
+  visualConfidence: "" | "clear" | "tentative";
+  agreement: "" | "agrees" | "disagrees" | "no_measurement";
+  limitations: string[];
+};
+
+// What the model reported for one area of the stroke after looking at the frames (advice
+// 1.7): a description, never a finding.
+export type AdviceAreaReview = {
+  area: string;
+  domain: string;
+  visibility: "clear" | "partial" | "not_visible";
+  seen: string;
+  frames: string[];
 };
 
 export type AdviceNoted = {
@@ -145,6 +165,10 @@ export type Advice = {
   findings: AdviceFinding[];
   generalPractice: AdvicePractice[];
   limitations: string[];
+  // Advice 1.7: how many frames of the video the model was shown (0: none, and on every
+  // earlier record), and what it reported area by area.
+  framesShown: number;
+  areaReview: AdviceAreaReview[];
   createdAt: string;
 };
 
@@ -209,6 +233,18 @@ export function parseAdvice(raw: unknown): Advice | null {
       domain: str(s.domain),
       metricKeys: strings(s.metric_keys),
       metricStatus: stringMap(s.metric_status),
+      evidenceSource: (["visual", "both"].includes(str(s.evidence_source))
+        ? str(s.evidence_source)
+        : "measured") as AdviceSuggestion["evidenceSource"],
+      bodyPart: str(s.body_part),
+      visualFrames: strings(s.visual_frames),
+      visualConfidence: (["clear", "tentative"].includes(str(s.visual_confidence))
+        ? str(s.visual_confidence)
+        : "") as AdviceSuggestion["visualConfidence"],
+      agreement: (["agrees", "disagrees", "no_measurement"].includes(str(s.agreement))
+        ? str(s.agreement)
+        : "") as AdviceSuggestion["agreement"],
+      limitations: strings(s.limitations),
     }))
     // Every suggestion that passed the backend's checks: there is no fixed number.
     .filter((s) => s.title && s.noticed);
@@ -253,6 +289,25 @@ export function parseAdvice(raw: unknown): Advice | null {
       }))
       .filter((p) => p.name),
     limitations: strings(d.limitations),
+    framesShown: source === "ai" ? (records([d.visual]).map((v) => v.images).find((n) => typeof n === "number") as number | undefined) ?? 0 : 0,
+    areaReview:
+      source === "ai"
+        ? records(d.area_review).flatMap((a): AdviceAreaReview[] =>
+            str(a.area)
+              ? [
+                  {
+                    area: str(a.area),
+                    domain: str(a.domain),
+                    visibility: (["clear", "not_visible"].includes(str(a.visibility))
+                      ? str(a.visibility)
+                      : "partial") as AdviceAreaReview["visibility"],
+                    seen: str(a.seen),
+                    frames: strings(a.frames),
+                  },
+                ]
+              : [],
+          )
+        : [],
     createdAt: str(d.created_at),
   };
 }

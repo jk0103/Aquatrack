@@ -513,7 +513,13 @@ export default function UploadPage() {
             <SavedPoseNotice />
           </div>
         )}
-        <DomainBreakdown analysis={analysis} topics={topics} onFinding={showFinding} />
+        <DomainBreakdown
+          analysis={analysis}
+          topics={topics}
+          onFinding={showFinding}
+          review={advice?.areaReview ?? []}
+          framesShown={advice?.framesShown ?? 0}
+        />
         <div className="mt-6">
           <SuggestedPlanCard videoId={video.id} />
         </div>

@@ -171,6 +171,21 @@ export type AnalysisV1 = {
   // 1.3: the four technique domains as the result stores them; [] on earlier results
   // (lib/domains.ts then groups the measurements by the same fixed mapping).
   domains: StoredDomain[];
+  // Schema 1.4, experimental: the body line against level at the swimmer's own position,
+  // from the pool's lines. Shown beside `body_line_angle`, never instead of it. null on
+  // earlier results and when there was no video to read the lines from.
+  surfaceReference: SurfaceReference | null;
+};
+
+export type SurfaceReference = {
+  status: "experimental" | "unavailable";
+  reason: string;
+  value: number | null;
+  low: number | null;
+  high: number | null;
+  cycles: number;
+  cyclesOfSwim: number;
+  note: string;
 };
 
 export type StoredDomain = {
@@ -183,6 +198,24 @@ export type StoredDomain = {
   status: "measured" | "limited" | "unavailable";
   note: string;
 };
+
+function parseSurface(raw: unknown): SurfaceReference | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const o = raw as Record<string, unknown>;
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  const value = o.status === "experimental" ? n(o.value) : null;
+  return {
+    // a value is only ever shown as experimental; anything else is "unavailable"
+    status: value !== null ? "experimental" : "unavailable",
+    reason: typeof o.reason === "string" ? o.reason : "",
+    value,
+    low: value !== null ? n(o.low) : null,
+    high: value !== null ? n(o.high) : null,
+    cycles: n(o.n_cycles) ?? 0,
+    cyclesOfSwim: n(o.cycles_of_swim) ?? 0,
+    note: typeof o.note === "string" ? o.note : "",
+  };
+}
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null =>
@@ -449,6 +482,7 @@ export function parseAnalysisV1(raw: unknown): AnalysisV1 | null {
     metrics: list(a.metrics).flatMap(parseMetric),
     coverage: parseCoverage(a.coverage),
     domains: list(a.domains).flatMap(parseDomain),
+    surfaceReference: parseSurface(a.surface_reference),
   };
 }
 

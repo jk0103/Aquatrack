@@ -1,7 +1,8 @@
 "use client";
 
 import { Badge } from "@/app/components/ui";
-import type { AnalysisV1, MetricV1 } from "@/app/lib/analysisV1";
+import type { AdviceAreaReview } from "@/app/lib/advice";
+import type { AnalysisV1, MetricV1, SurfaceReference } from "@/app/lib/analysisV1";
 import { DOMAIN_STATUS_TEXT, domainViews, type DomainView } from "@/app/lib/domains";
 import { formatValue, unitMeaning } from "@/app/lib/measureFormat";
 import type { StageTopic } from "@/app/lib/stageTopics";
@@ -20,10 +21,16 @@ export function DomainBreakdown({
   analysis,
   topics,
   onFinding,
+  review = [],
+  framesShown = 0,
 }: {
   analysis: AnalysisV1;
   topics: StageTopic[];
   onFinding: (topicId: string) => void; // choose a finding (and bring it into view)
+  // What the AI model reported area by area after looking at frames of the video (advice
+  // 1.7), and how many frames it was shown. Empty / 0 on earlier results.
+  review?: AdviceAreaReview[];
+  framesShown?: number;
 }) {
   const domains = domainViews(analysis);
   return (
@@ -35,6 +42,13 @@ export function DomainBreakdown({
           measurement passed AquaTrack&rsquo;s own checks for this clip (enough stroke cycles,
           the joints seen often enough). It is not a statement of scientific accuracy.{" "}
           <strong>Limited</strong> means it was measured with a stated weakness.
+          {framesShown > 0 && (
+            <>
+              {" "}
+              <strong>Seen in the frames</strong> is what an AI model reported after looking at{" "}
+              {framesShown} still frames of this video: a description, not a measurement.
+            </>
+          )}
         </p>
       </div>
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
@@ -45,6 +59,8 @@ export function DomainBreakdown({
             findings={topics.filter((t) => t.domain === d.id)}
             topics={topics}
             onFinding={onFinding}
+            review={review.filter((r) => r.domain === d.id)}
+            surface={analysis.surfaceReference}
           />
         ))}
       </div>
@@ -57,11 +73,15 @@ function DomainCard({
   findings,
   topics,
   onFinding,
+  review,
+  surface,
 }: {
   domain: DomainView;
   findings: StageTopic[];
   topics: StageTopic[];
   onFinding: (topicId: string) => void;
+  review: AdviceAreaReview[];
+  surface: SurfaceReference | null;
 }) {
   return (
     <article
@@ -86,6 +106,25 @@ function DomainCard({
           ))}
         </ul>
       )}
+      {review.length > 0 && (
+        <div
+          data-area-review
+          className="mt-3 rounded-xl bg-teal-50/70 px-3 py-2.5 ring-1 ring-teal-200/70 dark:bg-teal-400/10 dark:ring-teal-400/25"
+        >
+          <p className="text-xs font-semibold tracking-wide text-teal-800 uppercase dark:text-[#99f6e4]">
+            Seen in the frames
+          </p>
+          <ul className="mt-1 space-y-1.5">
+            {review.map((r) => (
+              <li key={r.area} className="text-sm text-slate-700">
+                <span className="font-medium text-slate-900">{AREA_LABEL[r.area] ?? r.area}</span>
+                <span className="text-slate-500"> · {VISIBILITY_TEXT[r.visibility]}</span>
+                {r.seen && <span className="block">{r.seen}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <ul className="mt-3 divide-y divide-slate-200/70 dark:divide-white/10">
         {domain.metrics.map(({ key, metric }) => (
           <li key={key}>
@@ -94,6 +133,7 @@ function DomainCard({
               metric={metric}
               related={topics.filter((t) => t.metricKeys?.includes(key))}
               onFinding={onFinding}
+              surface={key === "body_line_angle" ? surface : null}
             />
           </li>
         ))}
@@ -123,6 +163,19 @@ function FindingLink({
   );
 }
 
+const AREA_LABEL: Record<string, string> = {
+  body_alignment: "Body alignment",
+  head_position: "Head position",
+  arm_technique: "Arm movement",
+  kick_leg_position: "Legs and kick",
+  stroke_rhythm: "Rhythm and coordination",
+};
+const VISIBILITY_TEXT = {
+  clear: "clearly visible",
+  partial: "partly visible",
+  not_visible: "not visible well enough to judge",
+} as const;
+
 // The label a measurement has when the result does not hold it at all (a result from before
 // that measurement existed).
 const FALLBACK_LABEL: Record<string, string> = {
@@ -145,11 +198,13 @@ function MetricRow({
   metric,
   related,
   onFinding,
+  surface,
 }: {
   metricKey: string;
   metric: MetricV1 | null;
   related: StageTopic[];
   onFinding: (topicId: string) => void;
+  surface: SurfaceReference | null; // for the body line only (schema 1.4, experimental)
 }) {
   const label = metric?.label || FALLBACK_LABEL[metricKey] || metricKey;
   if (!metric)
@@ -206,6 +261,20 @@ function MetricRow({
               {measured ? "Why it is limited: " : "Why not: "}
             </span>
             {metric.reason}
+          </p>
+        )}
+        {surface && (
+          <p
+            data-surface-reference={surface.status}
+            className="rounded-lg bg-slate-100/80 px-2.5 py-2 text-xs text-slate-600 dark:bg-white/5"
+          >
+            <span className="font-medium text-slate-900">
+              Against the pool&rsquo;s lines at your position (experimental):{" "}
+            </span>
+            {surface.value !== null
+              ? `${formatValue(surface.value, "deg")} over ${surface.cycles} of ${surface.cyclesOfSwim} stroke cycles. `
+              : `not available. ${surface.reason} `}
+            {surface.note}
           </p>
         )}
         {metric.limitations.length > 0 && (

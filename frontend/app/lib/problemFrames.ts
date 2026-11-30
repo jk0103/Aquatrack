@@ -46,6 +46,10 @@ export type ProblemFrame = {
   standsOut: boolean;
   // Frames 1.3: "<finding id>-<video frame number>", unique in the document. "" before.
   frameId: string; // its cycle is the one the suggestion's comparison flags
+  // Frames 1.4: the picture as filmed, with nothing drawn on it (a frame the model was
+  // shown and cited). `focus`: the part of the picture to look at, 0-1; null when all of it.
+  plain: boolean;
+  focus: [number, number, number, number] | null;
 };
 
 export type EmptyReason = "" | "no_issue" | "no_frame_rule" | "no_trusted_frame";
@@ -136,9 +140,16 @@ function parseFrame(raw: unknown): ProblemFrame[] {
   const image = str(o?.image);
   const itemId = str(o?.item_id);
   if (!o || t === null || !image || !itemId) return [];
-  // An arrow is the whole point of a problem frame; at most two per frame.
+  // An arrow is the whole point of a problem frame; at most two per frame. A plain frame
+  // (frames 1.4) is the picture itself and has none.
   const arrows = list(o.arrows).flatMap(parseArrow).slice(0, 2);
-  if (!arrows.length) return [];
+  const plain = o.plain === true;
+  if (!arrows.length && !plain) return [];
+  const f = list(o.focus).map((v) => num(v));
+  const focus =
+    f.length === 4 && f.every((v) => v !== null && v >= 0 && v <= 1) && f[2]! > f[0]! && f[3]! > f[1]!
+      ? (f as [number, number, number, number])
+      : null;
   return [
     {
       itemId,
@@ -156,6 +167,8 @@ function parseFrame(raw: unknown): ProblemFrame[] {
       measure: str(o.measure),
       standsOut: o.stands_out === true,
       frameId: str(o.frame_id),
+      plain,
+      focus: plain ? focus : null,
     },
   ];
 }
@@ -165,7 +178,8 @@ function parseFrame(raw: unknown): ProblemFrame[] {
 // videos/{videoId}/frames/advice-{adviceId}. The backend chose every moment from the stroke
 // events the suggestion cites; no model picked a frame or a coordinate.
 
-export type FrameEvidence = "tracked" | "estimated" | "exploratory";
+// "visual" (frames 1.4): frames the model cited for what it saw; nothing is drawn on them.
+export type FrameEvidence = "tracked" | "estimated" | "exploratory" | "visual";
 // "images_missing" is never stored: the page sets it when frames were saved for a finding
 // but none of their pictures could be loaded.
 export type SuggestionEmptyReason =
@@ -192,6 +206,8 @@ export type SuggestionFrames = {
 export type AdviceFrames = { adviceId: string; suggestions: SuggestionFrames[] };
 
 export const MAX_FRAMES_PER_SUGGESTION = 3;
+// A finding that rests on what was seen is shown with the frames the model cited.
+export const MAX_SEEN_FRAMES = 6;
 const suggestionReasons: SuggestionEmptyReason[] = [
   "",
   "no_frame_rule",
@@ -208,13 +224,16 @@ export function parseAdviceFrames(raw: unknown): AdviceFrames | null {
     const suggestionId = str(go?.suggestion_id);
     if (!go || !suggestionId) return [];
     // A frame filed under another suggestion is never shown for this one.
+    const seen = go.evidence === "visual";
     const frames = list(go.frames)
       .flatMap(parseFrame)
-      .filter((f) => f.itemId === suggestionId)
-      .slice(0, MAX_FRAMES_PER_SUGGESTION);
+      .filter((f) => f.itemId === suggestionId && f.plain === seen)
+      .slice(0, seen ? MAX_SEEN_FRAMES : MAX_FRAMES_PER_SUGGESTION);
     const reason = suggestionReasons.find((r) => r === go.empty_reason) ?? "";
     const evidence: FrameEvidence =
-      go.evidence === "exploratory" || go.evidence === "estimated" ? go.evidence : "tracked";
+      go.evidence === "exploratory" || go.evidence === "estimated" || seen
+        ? (go.evidence as FrameEvidence)
+        : "tracked";
     return [
       {
         suggestionId,

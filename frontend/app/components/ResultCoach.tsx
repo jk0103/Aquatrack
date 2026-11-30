@@ -11,7 +11,9 @@ import { formatClock, type ProblemFrame } from "@/app/lib/problemFrames";
 import {
   LABEL_HELP,
   LABEL_TEXT,
+  SOURCE_HELP,
   coachCopy,
+  evidenceSourceText,
   type StageTopic,
 } from "@/app/lib/stageTopics";
 
@@ -191,6 +193,13 @@ function FindingCard({
             <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>
           </button>
           {domain && <Badge tone="slate">{domain}</Badge>}
+          {topic.suggestion && (
+            <span title={SOURCE_HELP} data-evidence-source={topic.suggestion.evidenceSource}>
+              <Badge tone={topic.suggestion.evidenceSource === "measured" ? "slate" : "teal"}>
+                {evidenceSourceText(topic.suggestion)}
+              </Badge>
+            </span>
+          )}
         </div>
         {help && (
           <p className="mt-1.5 text-xs text-slate-600" role="note">

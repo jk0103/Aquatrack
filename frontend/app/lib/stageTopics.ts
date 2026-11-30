@@ -73,6 +73,23 @@ const NO_FRAME_NOTE_OBSERVATION = {
   images_missing: "The frames saved for this observation could not be loaded",
 } as const;
 
+// Where a suggestion's evidence comes from, in a few words (advice 1.7). What was seen and
+// what was measured are named apart: a finding seen in the video is not "without
+// measurement evidence", it has another kind of evidence. Confidence in what was seen is
+// said here too; it is not a measurement's reliability.
+export function evidenceSourceText(s: AdviceSuggestion | null): string {
+  if (!s) return "";
+  const unsure = s.visualConfidence === "tentative";
+  if (s.evidenceSource === "visual")
+    return unsure ? "Seen in the video · tentative" : "Seen in the video";
+  if (s.evidenceSource === "both")
+    return unsure ? "Seen in the video (tentative) and measured" : "Seen in the video and measured";
+  return "From the measurements";
+}
+
+export const SOURCE_HELP =
+  "Seen in the video: an AI model's reading of still frames of your swim. From the measurements: numbers the analysis computed from the tracked pose. Neither is a proof of accuracy.";
+
 export function suggestionLabel(s: AdviceSuggestion): TopicLabel {
   if (s.evidenceBasis === "exploratory") return "exploratory";
   return s.tentative ? "tentative" : "ai";
@@ -187,6 +204,7 @@ export const LABEL_TEXT: Record<TopicLabel, string> = {
 // One line under the stage on how far the drawn joints can be relied on.
 export function evidenceNote(topic: StageTopic): string {
   if (!topic.frames.length) return "";
+  if (topic.evidence === "visual") return "Your video as filmed: nothing is drawn on these frames";
   if (topic.evidence === "exploratory")
     return "Leg positions are the pose model's drawing, not a verified measurement";
   if (topic.evidence === "estimated")
@@ -285,11 +303,15 @@ export function coachCopy(topic: StageTopic): CoachCopy {
   };
   const s = topic.suggestion;
   if (s) {
-    const caveats = s.comparison?.caveats ?? [];
+    const measured = s.evidenceSource === "measured";
+    // What was seen: its doubts and limits are on the card, not folded away.
+    const caveats = measured
+      ? (s.comparison?.caveats ?? [])
+      : [...new Set([...s.tentativeReasons, ...s.limitations, ...(s.comparison?.caveats ?? [])])];
     add("Check next time", s.checkNextTime);
     // What the comparison already says on the card is not repeated among the reasons.
     const reasons = s.tentativeReasons.filter((r) => !caveats.some((c) => r.includes(c)));
-    if (s.tentative) add("Why it is tentative", reasons.join(" "));
+    if (s.tentative && measured) add("Why it is tentative", reasons.join(" "));
     return {
       lead: s.tryThis,
       saw: s.noticed,
