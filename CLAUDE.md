@@ -251,6 +251,13 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   elapsed time is never shown where it could be read as a video time. A difference between
   cycles is never called a fault, one cycle is never a habit, and no problem is made up to
   fill the card. `docs/PHASE_9P_COACHING_EVIDENCE.md`.
+- Observations and recommendations are separate (owner's instruction, 2026-11-30):
+  a measured difference between the swimmer's own cycles is shown as a "Movement
+  observation" with its numbers and frames even when nothing is recommended
+  (`Advice.noted`, `advice_evidence.noted`: code only, at most one, only a clear
+  difference). It says what was measured, what it could mean and that no technique change
+  is recommended from it; it is never worded as a fault, never an instruction, and never
+  reaches the training planner. `docs/PHASE_9R_OBSERVATIONS.md`.
 - Result page (owner's instruction, 2026-11-29): what to improve, how, and where it shows in
   the video come first; everything else is optional. The page's heading names the swim (stroke, distance,
   date, camera) and never changes; one topic at a time in the coaching card under the stage,

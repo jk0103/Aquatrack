@@ -60,6 +60,12 @@ described, faithfully, a timing difference between two "cycles" of which one was
 The profile (1.2) now also carries why the tracking was graded as it was. These checks act on
 the answer; they cannot detect a wrong measurement that is labelled reliable.
 
+Since advice 1.4 (2026-11-30, `docs/PHASE_9R_OBSERVATIONS.md`) a measured difference is
+also stored on its own as an observation (`noted`, at most one, written entirely by
+`analysis/advice_evidence.py`), whether the model suggested anything or was asked at all. It
+has frames of its own and states that no technique change is recommended from it. It never
+feeds the training planner.
+
 Since profile 1.4 / advice 1.3 / prompt 2026.11-4 (2026-11-30, `docs/PHASE_9P_COACHING_EVIDENCE.md`)
 a kept suggestion carries its measured comparison (`comparison`, computed by
 `analysis/advice_evidence.py`, never by the model): each trusted cycle's value, the typical

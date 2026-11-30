@@ -15,6 +15,10 @@ on two public clips with two stored real advice answers. **Joint placement was c
 eye on those clips only; it is not validated on other swimmers. Not deployed.**
 
 
+Frames 1.2 (2026-11-30): an observation (`Advice.noted`) gets frames by the same rules, filed
+under its id ("n1") in the same document; the job step runs when there is a suggestion or an
+observation, with or without a model.
+
 Frames 1.1 (2026-11-30): when the suggestion carries a comparison of the value pictured, the
 frames are the flagged cycle in full and the cycle closest to the typical value; each frame
 that pictures a value states it in words that name its kind (`measure`, "0.83 s after reach",
