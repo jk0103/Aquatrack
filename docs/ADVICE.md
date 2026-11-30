@@ -53,11 +53,20 @@ part in any check.
 
 ## Small samples: tentative suggestions
 
+Dropped since checks 1.1 (2026-11-30): a suggestion in the timing category with fewer than 3
+reliable cycles of the followed arm (`MIN_CYCLES_FOR_TIMING`, the rhythm measurement's own bar),
+and one that claims more cycles than any arm has reliable ones. On a real clip the model had
+described, faithfully, a timing difference between two "cycles" of which one was half a cycle.
+The profile (1.2) now also carries why the tracking was graded as it was. These checks act on
+the answer; they cannot detect a wrong measurement that is labelled reliable.
+
 Short clips are common, and a model will find a pattern in three cycles. Such a suggestion
 is kept, because it is still useful as something to look at, but it is marked `tentative`
 by the checks (not by the model, and not as a confidence score) with the reason shown to the
 swimmer:
 
+- (checks 1.1) it cites a measurement marked limited in this clip; or the tracking grade is
+  not good; or the box moved between people;
 - fewer than 4 trusted stroke cycles of the followed arm in the clip, or fewer than 4
   cycles supporting the suggestion (`MIN_CYCLES_FOR_FIRM`): "a first indication to check on a
   longer clip, not an established pattern";

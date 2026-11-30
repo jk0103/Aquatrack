@@ -53,6 +53,10 @@ MIN_USABLE_SHARE = 0.6  # of frames, for the joints a suggestion is about
 # Below this many trusted cycles of the followed arm a pattern is a small sample: it is kept
 # but marked tentative. Engineering choice (the rhythm rule needs 6; a trend needs at least 4).
 MIN_CYCLES_FOR_FIRM = 4
+# A suggestion about timing between cycles needs as many reliable cycles as the rhythm
+# measurement itself (biomechanics.MIN_CYCLES). Found 2026-11-30: with two "cycles", one of
+# them half a cycle, the model faithfully described a timing difference that was not there.
+MIN_CYCLES_FOR_TIMING = 3
 # A timing difference smaller than this many video frames is at the limit of what the stroke
 # events can resolve (an event is placed to the nearest frame, at both ends of an interval).
 MIN_FRAMES_FOR_TIMING = 3
@@ -373,6 +377,13 @@ class Checker:
         self.followed_trusted = sum(1 for c in motion["cycles"] if c.get("trusted"))
         self.series = motion["cycle_to_cycle"]
         self.resolution = float(motion["uncertainty"]["timing_resolution_s"])
+        per_arm: dict[str, int] = {}
+        for c in cycles:
+            if c.get("trusted"):
+                per_arm[c.get("arm", "")] = per_arm.get(c.get("arm", ""), 0) + 1
+        # The most reliable cycles any one arm has: what a repeated pattern can rest on.
+        self.reliable_cycles = max([self.followed_trusted, *per_arm.values()])
+        self.tracking_quality = profile.get("tracking_quality", {})
 
     def exploratory(self, item: dict) -> bool:
         """Does the suggestion rest on raw leg positions instead of verified measurements?
@@ -398,6 +409,30 @@ class Checker:
             reasons.append(
                 f"Based on only {seen} stroke cycle{'s' if seen != 1 else ''}: a first "
                 "indication to check on a longer clip, not an established pattern."
+            )
+        limited = sorted(
+            {
+                key
+                for ref in item["evidence_refs"]
+                for key in ref.replace("[", ".").split(".")
+                if self.metrics.get(key) == "limited"
+            }
+        )
+        if limited:
+            reasons.append(
+                "Rests on measurements marked limited in this clip "
+                f"({', '.join(limited)}): they may not hold on a clearer video."
+            )
+        q = self.tracking_quality
+        if q.get("box_moved_between_people"):
+            reasons.append(
+                "More than one person was in the picture and the box moved between them: it "
+                "is not certain all of this is the same swimmer."
+            )
+        elif q.get("grade") not in (None, "good"):
+            reasons.append(
+                "The swimmer could not be followed cleanly through this clip, so this is a "
+                "first indication only."
             )
         timing = [
             ref.split(".")[-1]
@@ -458,8 +493,14 @@ class Checker:
         n = item["cycles_supporting"]
         if n < MIN_CYCLES_FOR_PATTERN:
             reasons.append("seen in fewer than two stroke cycles: not a repeated pattern")
-        elif n > max(self.trusted_cycles, len(self.profile["motion"]["cycles"])):
-            reasons.append("claims more stroke cycles than were measured")
+        elif n > self.reliable_cycles:
+            reasons.append("claims more stroke cycles than were followed reliably")
+        if item["category"] == "timing" and self.followed_trusted < MIN_CYCLES_FOR_TIMING:
+            reasons.append(
+                f"is about timing between cycles, with {self.followed_trusted} reliable "
+                f"cycle{'s' if self.followed_trusted != 1 else ''} of the followed arm "
+                f"(at least {MIN_CYCLES_FOR_TIMING}, the rhythm measurement's own bar)"
+            )
         for joint in CATEGORY_JOINTS.get(item["category"], ()):
             share = self.tracking.get(joint, {}).get("usable_share", 1.0)
             if share < MIN_USABLE_SHARE:

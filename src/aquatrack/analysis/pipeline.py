@@ -22,7 +22,7 @@ from aquatrack.analysis import biomechanics
 from aquatrack.analysis.horizon import horizontal
 from aquatrack.analysis.metrics.cycles import StrokeAnalysis, analyze_strokes, main_stretch
 from aquatrack.analysis.processing import Processed, process
-from aquatrack.analysis.quality import build_quality_report
+from aquatrack.analysis.quality import build_quality_report, out_of_picture
 from aquatrack.analysis.usability import arm_observations, arm_use, camera_side, view_check
 from aquatrack.contracts import (
     AnalysisCoverage,
@@ -202,6 +202,15 @@ def analyze(
         use,
         view,
         withhold,
+        cut=out_of_picture(raw),
+        hold=[
+            f"The box moved between people {quality.tracking.identity_breaks} "
+            f"time{'s' if quality.tracking.identity_breaks != 1 else ''} in this clip while "
+            "more than one person was in the picture, so it is not certain that every "
+            "number belongs to the same swimmer."
+        ]
+        if quality.tracking.subject_uncertain
+        else [],
     )
     arm = None if withhold else biomechanics.timing_arm(strokes, side)
     stroke = _stroke_summary(strokes, seconds, arm, metrics, withhold)

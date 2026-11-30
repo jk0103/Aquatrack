@@ -488,6 +488,10 @@ def analyze_strokes(pose: CleanPose) -> StrokeAnalysis:
         cycles += find_cycles(pose, arm, pulls[arm])
     flag_odd_durations(cycles)
     flag_unalternated(cycles)
+    for c in cycles:  # a cycle across a change of the person followed is not one swimmer's
+        if c.trusted and any(c.start < b <= c.end for b in getattr(pose, "person_changes", ())):
+            c.trusted, c.kind = False, "hidden"
+            c.reason = "the box moved to a different person inside this cycle"
     for arm in ARMS:
         durations = [c.duration_s for c in cycles if c.arm == arm and c.trusted]
         rates[arm] = 60.0 / float(np.median(durations)) if durations else float("nan")

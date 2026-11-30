@@ -108,6 +108,10 @@ class CleanPose:
     height: int
     flipped: bool
     model: str = ""
+    # First frame of every run after the first in which the box followed a (possibly)
+    # different person; filled in by `processing.process`. A stroke cycle that runs across
+    # one is not one swimmer's cycle.
+    person_changes: tuple[int, ...] = ()
 
     def __len__(self) -> int:
         return len(self.xy)

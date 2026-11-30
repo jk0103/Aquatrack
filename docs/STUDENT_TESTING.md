@@ -157,8 +157,9 @@ hour. There is no limit on who can register.
 
 ## 9. A different swimmer: test protocol (not run yet)
 
-Both real online analyses used files of one swimmer. Nothing below has been done; no
-result exists for any other swimmer.
+Three clips of other people were analysed on 2026-11-30 (`docs/PHASE_9L_VALIDATION.md`), none
+filmed as below, so they showed failure modes and not accuracy. The protocol below has still
+not been carried out: it needs a consenting swimmer's own footage.
 
 Before uploading:
 
@@ -167,6 +168,10 @@ Before uploading:
    swimmer, whole body in the picture, clear water, no other swimmer in front.
 3. At least six full cycles of one arm (nine to compare start and end), without a turn;
    1080p or 720p, 25 fps or more, under 180 s.
+4. Normal playback speed (slow motion is timed as if it were real), enough light to tell the
+   arms apart from the body (dark suits against dark water swapped left and right), and the
+   swimmer never touching the left or right edge of the picture during the cycles to be
+   measured. Nobody else in the picture if it can be arranged.
 
 On the result, write down, with the video open next to the page:
 

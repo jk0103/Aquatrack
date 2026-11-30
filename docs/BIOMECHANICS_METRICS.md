@@ -97,6 +97,14 @@ and never start or end a pull. They only keep the trunk length and the picture c
 - **Count.** `cycle_count` is given only when every cycle of the timing arm is reliable and
   neither clip edge holds more than 1.2 cycles of swimming without a pull. It counts whole cycles
   between the first and last mid-pull seen, not strokes in a length.
+  Since engine 0.2.0 a count of fewer than 3 cycles is *limited*, not reliable: it says what
+  the clip shows and nothing about the swimmer's usual rhythm, and the edge check above then
+  rests on those one or two cycles alone. The value itself is unchanged.
+- **Frames not read (0.2.0).** No position or angle is read in a frame where the swimmer's
+  box reaches the left or right edge of the picture, and a cycle gives a position value only
+  when enough of its frames remain (the existing 50% rule, now also applied to the body line).
+  Timing is not affected. A cycle that runs across a change of the person followed is
+  `hidden`, never counted.
 
 ## 4. Metrics
 

@@ -391,6 +391,12 @@ class TrackingQuality(BaseModel):
     multiple_people_pct: float | None = None  # frames where the detector saw 2+ people
     identity_breaks: int = 0  # places where the box jumped to a different person
     other_swimmer_pct: float = 0.0  # frames rejected as not the target swimmer
+    # Frames where the swimmer's box reaches the left or right edge of the picture: part of
+    # the body is outside it. None on results from before engine 0.2.0.
+    cut_off_pct: float | None = None
+    # The box moved between people while the detector saw more than one: it is not certain
+    # that everything followed was the same swimmer. None before engine 0.2.0.
+    subject_uncertain: bool | None = None
 
 
 class QualityReport(BaseModel):
@@ -1212,7 +1218,9 @@ class AdviceFrames(BaseModel):
 
 # ---------- hybrid advice (deterministic measurement + model interpretation) ----------
 
-ADVICE_VERSION = "1.0"
+# 1.1: timing needs three reliable cycles; limited evidence and tracking faults make a
+# suggestion tentative.
+ADVICE_VERSION = "1.1"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"

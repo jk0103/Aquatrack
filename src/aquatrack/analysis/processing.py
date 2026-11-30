@@ -133,6 +133,8 @@ def process(raw: RawPose) -> Processed:
         )
     )
 
+    clean.person_changes = tuple(s.start for s in segments[1:])
+
     flags = clean.flags.astype(np.uint16)
     has_xy = np.isfinite(clean.xy[..., 0])
     state = np.full(flags.shape, int(JointState.MISSING), dtype=np.uint8)

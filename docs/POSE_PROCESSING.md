@@ -77,6 +77,12 @@ faster swimmers will do worse at the same gap length.
 Percentages are over the 12 limb joints (shoulders, elbows, wrists, hips, knees, ankles).
 A frame has a **valid pose** when at least 3 of the 4 shoulder and hip points and at least 8
 of the 12 limb joints are usable (observed or interpolated).
+Since engine 0.2.0 (2026-11-30) a frame also needs the whole swimmer in the picture: where the
+swimmer's box ends within 1% of the picture's width from its left or right edge
+(`quality.out_of_picture`, `EDGE_TOLERANCE`), part of the body is outside it and the frame is
+not a valid pose, whatever scores the model gave the joints it drew there. Found on a real clip
+of a swimmer leaving the frame, graded "good, 100% valid" before; 22% to 66% of its frames are
+cut for any tolerance from 1 px to 2%. The share is stored as `tracking.cut_off_pct`.
 
 Grade, from the data only:
 
@@ -84,6 +90,10 @@ Grade, from the data only:
   Stroke numbers are then withheld.
 - **good** if all hold: at least 80% valid frames; shoulders and hips usable at least 80%;
   elbows and wrists at least 60%; at most 5% of frames followed someone else.
+  Since 0.2.0 also: the box did not move between people while more than one was in the
+  picture (`tracking.subject_uncertain`: more than one segment and two or more detected people
+  in some frame). Then the grade is at most limited and every metric is held at limited.
+  This says the subject is uncertain; it does not find the right swimmer.
 - **limited** otherwise. Numbers are shown with the reasons.
 
 Since analysis schema 1.1 the grade is about tracking only (the earlier "at least 4 reliable

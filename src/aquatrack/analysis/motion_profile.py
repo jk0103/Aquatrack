@@ -25,7 +25,7 @@ from aquatrack.analysis.metrics.cycles import StrokeAnalysis
 from aquatrack.analysis.pose.cleanup import DROPPED, CleanPose, Fix
 from aquatrack.contracts import AnalysisResult
 
-PROFILE_VERSION = "1.1"
+PROFILE_VERSION = "1.2"  # 1.2: the tracking section carries its reasons and what went wrong
 SAMPLES = 12  # per stroke cycle
 MAX_CYCLES = 6
 JOINTS = {
@@ -331,9 +331,16 @@ def build(pose: CleanPose, strokes: StrokeAnalysis, result: AnalysisResult) -> d
             "cycles": [c.model_dump(mode="json") for c in result.stroke.cycles],
         },
         "tracking_quality": {
-            k: quality[k]
-            for k in ("grade", "summary", "notes", "warnings", "reasons")
-            if k in quality
+            **{
+                k: quality[k]
+                for k in ("grade", "summary", "notes", "warnings", "reasons", "grade_reasons")
+                if k in quality
+            },
+            # What went wrong with the following itself, as measured (1.2). Before this only
+            # the grade reached the model: the reasons were stored under another name.
+            "swimmer_partly_outside_picture_pct": quality["tracking"].get("cut_off_pct"),
+            "box_moved_between_people": quality["tracking"].get("subject_uncertain"),
+            "other_person_followed_pct": quality["tracking"].get("other_swimmer_pct"),
         },
         "metrics": _metrics(result),
         "not_measurable": [u.model_dump(mode="json") for u in result.unavailable],

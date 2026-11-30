@@ -465,20 +465,26 @@ def measure(
     use: dict[str, ArmUse],
     view: ViewCheck,
     withhold: str = "",
+    cut: np.ndarray | None = None,
+    hold: list[str] | None = None,
 ) -> list[Metric]:
     """All metrics for one clip. `withhold` (a reason) makes every metric unavailable, for
     clips where the swimmer could not be followed well enough to stand behind any number.
 
     `use` says which arm frames are supported (only those are read for arm metrics) and
     `view` which cycles were filmed too far off side-on (left out of everything measured
-    as a position or an angle in the picture; timing is not affected by the view)."""
+    as a position or an angle in the picture; timing is not affected by the view).
+
+    `cut` marks frames where part of the swimmer is outside the picture: no position or
+    angle is read there (the model draws the missing part anyway). `hold` are reasons, from
+    the tracking, that keep every metric at "limited" (the box moved between people)."""
     if withhold:
         return [_unavailable(key, withhold) for key in DEFS]
 
     def seconds(i: int) -> float:
         return round(float(timestamps_s[int(i)]), 3)
 
-    caps = []  # reasons that hold every metric at "limited"
+    caps = list(hold or [])  # reasons that hold every metric at "limited"
     stroke, camera = session.stroke.lower(), session.camera.lower()
     if stroke and stroke != "freestyle":
         caps.append(f"Only checked on freestyle so far, not {stroke}.")
@@ -542,7 +548,20 @@ def measure(
             )
         )
     else:
-        count = _from_samples("cycle_count", timing, None, basis, caps, min_cycles=1)
+        # The count says how many whole cycles were seen, and that is all. With fewer than
+        # MIN_CYCLES it cannot stand for the swimmer's rhythm, and the check above for a pull
+        # missed at the clip's edges rests on the length of those one or two cycles alone.
+        few = (
+            [
+                f"Only {len(cycles)} whole cycle{'s' if len(cycles) != 1 else ''} "
+                f"{'were' if len(cycles) != 1 else 'was'} seen (at least {MIN_CYCLES} for a "
+                "reliable count): this is what the clip shows, not a measure of the "
+                "swimmer's usual rhythm."
+            ]
+            if len(cycles) < MIN_CYCLES
+            else []
+        )
+        count = _from_samples("cycle_count", timing, None, basis, [*caps, *few], min_cycles=1)
         count.value, count.low, count.high = float(len(cycles)), None, None
         count.samples = []  # the cycles themselves are listed under cycle_duration
         out.append(count)
@@ -583,6 +602,8 @@ def measure(
         )
         no_cycles = "Every reliable stroke cycle was filmed too far off side-on."
     unusable = unusable_points(pose, use)
+    if cut is not None:
+        unusable[cut] = True
     g = _Geometry(pose, horizon, unusable)
     xy = pose.xy
     shoulders, hips = pose.shoulder_center(), pose.hip_center()
@@ -629,11 +650,14 @@ def measure(
             f"{np.ptp(np.degrees(horizon)):.0f} degrees through the clip."
         )
     geometric_from = len(out)
-    _, line_cov = _per_cycle(np.zeros(len(pose)), ok_trunk & ok_ankle, cycles, seconds, "deg")
+    covered, line_cov = _per_cycle(np.zeros(len(pose)), ok_trunk & ok_ankle, cycles, seconds, "deg")
+    # Only cycles where the trunk and an ankle were usable often enough give a value, as
+    # for every other position (the report below does not know which frames are ruled out).
+    covered_starts = {s.start_s for s in covered}
     out.append(
         _from_samples(
             "body_line_angle",
-            from_report("body_line_angle", None),
+            [s for s in from_report("body_line_angle", None) if s.start_s in covered_starts],
             line_cov,
             f"{basis}; level taken from the {horizon_source}",
             line_caps,
@@ -678,6 +702,8 @@ def measure(
         # shoulder, elbow and wrist, believable segment lengths). Frames where the wrist is
         # pulled up against the elbow as the hand leaves the water lower it, as they should.
         supported = use[side.arm].followed
+        if cut is not None:
+            supported = supported & ~cut
         used = total = collapsed = 0
         for c in near:
             pull = np.arange(c.pull_start or c.reach, (c.pull_end or c.end) + 1)

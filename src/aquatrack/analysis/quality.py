@@ -53,6 +53,38 @@ INSUFFICIENT_MAX_VALID_PCT = 40.0
 INSUFFICIENT_MIN_VALID_S = 2.0
 
 
+# The detector's box is taken to be cut by the picture when it ends this close to the left or
+# right edge, as a share of the picture's width. A tolerance for where the detector draws the
+# edge of a body that runs out of the picture, not a quality threshold: on the clip where
+# this was found (2026-11-30, a swimmer leaving the frame while the model went on drawing her
+# limbs with high scores) 22% to 66% of frames are cut for any tolerance from 1 px to 2%,
+# against none at all on three of the four reference clips.
+EDGE_TOLERANCE = 0.01
+
+
+def out_of_picture(raw: RawPose) -> np.ndarray:
+    """(frames,) bool: the swimmer's box reaches the left or right edge of the picture.
+
+    A swimmer lies along the picture, so a box cut at the side means the head and arms or
+    the legs are partly outside it. The pose model still returns every joint there, often
+    with a high score: a score is not visibility. Top and bottom are left alone: an arm
+    recovering through the surface at the top of an underwater picture is normal."""
+    if not raw.has_boxes:
+        return np.zeros(len(raw), dtype=bool)
+    width = raw.meta.width
+    with np.errstate(invalid="ignore"):
+        cut = (raw.boxes[:, 0] <= EDGE_TOLERANCE * width) | (
+            raw.boxes[:, 2] >= (1 - EDGE_TOLERANCE) * width
+        )
+    return cut & np.isfinite(raw.boxes).all(axis=1)
+
+
+def subject_uncertain(raw: RawPose, pose: ProcessedPose) -> bool:
+    """Did the box move between people while more than one was in the picture? Then the
+    frames followed need not all show the same swimmer, whichever of them was kept."""
+    return len(pose.meta.segments) > 1 and bool((raw.candidates >= 2).any())
+
+
 def _pct(mask: np.ndarray) -> float:
     return round(100.0 * float(mask.mean()), 1) if mask.size else 0.0
 
@@ -88,6 +120,10 @@ def build_quality_report(
     valid = (usable[:, TRUNK].sum(axis=1) >= VALID_MIN_TRUNK) & (
         usable[:, LIMBS].sum(axis=1) >= VALID_MIN_LIMBS
     )
+    # A frame where part of the swimmer is outside the picture is not a whole pose, however
+    # confidently the missing part was drawn.
+    cut = out_of_picture(raw)
+    valid &= ~cut
     fps = pose.meta.fps
 
     longest, run = 0, 0
@@ -110,6 +146,8 @@ def build_quality_report(
         tracking.carried_pct = _pct(raw.box_source == BoxSource.CARRIED)
         tracking.no_box_pct = _pct(raw.box_source == BoxSource.NONE)
         tracking.multiple_people_pct = _pct(raw.candidates >= 2)
+        tracking.cut_off_pct = _pct(cut)
+        tracking.subject_uncertain = subject_uncertain(raw, pose)
 
     valid_pct = _pct(valid)
     parts = {name: _pct(usable[:, idx]) for name, idx in PARTS.items()}
@@ -140,12 +178,28 @@ def build_quality_report(
                 f"{tracking.other_swimmer_pct:.0f}% of frames followed someone else",
             ),
         ]
+        if tracking.subject_uncertain:
+            checks.append(
+                (
+                    False,
+                    f"the box moved between people {tracking.identity_breaks} "
+                    f"time{'s' if tracking.identity_breaks != 1 else ''} with more than one "
+                    "person in the picture, so it is not certain one swimmer was followed",
+                )
+            )
         failed = [text for ok, text in checks if not ok]
         grade = QualityGrade.LIMITED if failed else QualityGrade.GOOD
         reasons = (
             [f"Below the bar for a good clip: {text}." for text in failed]
             if failed
             else [f"Meets every criterion: {'; '.join(text for _, text in checks)}."]
+        )
+
+    if cut.any():
+        reasons.append(
+            f"In {_pct(cut):.0f}% of frames the swimmer reached the left or right edge of the "
+            "picture, so part of the body was outside it: those frames are not counted as a "
+            "usable pose and nothing is measured in them."
         )
 
     return QualityReport(

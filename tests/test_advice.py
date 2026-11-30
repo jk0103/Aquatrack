@@ -255,7 +255,7 @@ def test_a_checked_answer_becomes_advice_with_its_provenance(alternating):
         ({"evidence_refs": []}, "names no measurement"),
         ({"times_s": [999.0]}, "outside the clip"),
         ({"cycles_supporting": 1}, "fewer than two stroke cycles"),
-        ({"cycles_supporting": 400}, "more stroke cycles than were measured"),
+        ({"cycles_supporting": 400}, "more stroke cycles than were followed reliably"),
         ({"drill_note": "Do it while holding your breath."}, "breath-holding"),
         ({"try_this": "Your elbow should be at the ideal angle."}, "ideal angle"),
         ({"why_it_may_matter": "This will make you faster."}, "promises"),

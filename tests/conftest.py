@@ -53,12 +53,20 @@ def make_raw_pose(video_path: Path | None = None, xy: np.ndarray | None = None, 
     if xy is None:
         xy = synthetic.swimmer_xy(synthetic.times(SWIM_FRAMES))
     n = len(xy)
+    scale = (synthetic.W, synthetic.H)  # the synthetic picture, mapped onto the video's
     if video_path is not None:
         identity = video_identity(video_path)
         width, height = identity.width, identity.height
     else:
         identity, width, height = None, synthetic.W, synthetic.H
-    keypoints = np.concatenate([xy / (synthetic.W, synthetic.H), np.full((n, 133, 1), 6.0)], -1)
+        # The synthetic swimmer may travel further than the usual picture is wide. A real
+        # picture has edges and a swimmer past them is cut off (quality.out_of_picture);
+        # the fixture's picture is made wide enough to hold the whole swim instead.
+        reach = float(np.nanmax(xy[:, :17, 0])) + 5
+        if reach > 0.98 * width:
+            width = int(np.ceil(reach / 0.98)) + 1
+        scale = (width, height)
+    keypoints = np.concatenate([xy / scale, np.full((n, 133, 1), 6.0)], -1)
     body = keypoints[:, :17, :2] * (width, height)
     boxes = np.concatenate([body.min(axis=1) - 5, body.max(axis=1) + 5], axis=1)
     fields = {
