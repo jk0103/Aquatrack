@@ -112,6 +112,7 @@ export function ProblemFrameStage({
     <>
       <section
         aria-label="Your swim"
+        data-stage
         className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-sky-800 to-cyan-800 shadow-sm"
       >
         <PoolBackdrop />

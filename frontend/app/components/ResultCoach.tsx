@@ -1,16 +1,17 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { labelTone } from "@/app/components/ProblemFrameStage";
 import { Badge } from "@/app/components/ui";
 import { formatMeasure, type AdviceComparison } from "@/app/lib/advice";
+import { DOMAIN_LABEL } from "@/app/lib/domains";
+import { formatDifference } from "@/app/lib/measureFormat";
 import { formatClock, type ProblemFrame } from "@/app/lib/problemFrames";
 import {
   LABEL_HELP,
   LABEL_TEXT,
   coachCopy,
-  tabNames,
   type StageTopic,
 } from "@/app/lib/stageTopics";
 
@@ -18,14 +19,16 @@ import {
 //   ResultHeader  above it: which swim this is (stroke, distance, date, camera). It names
 //                 the session and never changes with the topic. With nothing to coach it
 //                 also says so, briefly.
-//   CoachCard     below it: the chosen topic. Its title, kind of evidence and what to do,
-//                 one observation, the drill, and Previous / Next to move between the
-//                 topics.
+//   FindingCards  below it: every finding of the result on a card of its own
+//                 (recommendations, then observations; no fixed number). The open card
+//                 is the one whose frames the stage shows. It gives its kind of evidence,
+//                 what was measured with the numbers, what it may mean, and, only for a
+//                 recommendation, what to try and the drill.
 //   CoachingPending  in the card's place while the coaching is still being written.
 //   PlayFromFrame the heading of the original video: the one button that plays the
 //                 swimmer's footage from the frame chosen on the stage.
-// The card reads the same topic as the stage, so the frames and the words always belong
-// together and nothing is said twice. Every sentence is the stored advice's or feedback's
+// The open card reads the same topic as the stage, so the frames and the words always
+// belong together and nothing is said twice. Every sentence is the stored advice's or feedback's
 // own (lib/stageTopics.ts, coachCopy); the kind of evidence stays on a label.
 
 export function ResultHeader({
@@ -70,99 +73,113 @@ export function ResultHeader({
   );
 }
 
-export function CoachCard({
-  topic,
-  main,
+// What kind of finding a card is, in the words on its first line.
+const KIND_TEXT: Record<StageTopic["kind"], string> = {
+  ai: "AI recommendation",
+  noted: "Movement observation",
+  measured: "Measured finding",
+};
+
+// Every finding of the result, each on a card of its own, in the order the analysis gives
+// them: recommendations, then observations. There is no fixed number. One card is open at a
+// time, and it is the one whose frames the stage shows: choosing a card chooses its frames.
+// A closed card still says what it is about and gives its numbers, so nothing has to be
+// opened to see what was found.
+export function FindingCards({
   topics,
-  onTopic,
+  selectedId,
+  onSelect,
   framesLoading = false,
   frame = 0,
   onFrame,
+  onShowFrames,
 }: {
-  topic: StageTopic;
-  // The frame chosen on the stage, and how to choose another: the card's numbers point at
-  // the frames that show them.
+  topics: StageTopic[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  framesLoading?: boolean; // frames are still being read: say nothing about them yet
+  // The frame chosen on the stage, and how to choose another: a card's numbers point at the
+  // frames that show them.
   frame?: number;
   onFrame?: (i: number) => void;
-  framesLoading?: boolean; // the topic's frames are still being read: say nothing about them yet
-  main: boolean; // the first topic: the main thing to work on
-  // Every topic of this result, in order: the card is where the swimmer moves between
-  // them, and the header and the stage follow.
-  topics: StageTopic[];
-  onTopic: (id: string) => void;
+  onShowFrames?: () => void; // bring the stage into view
+}) {
+  const recommendations = topics.filter((t) => t.kind !== "noted").length;
+  const observations = topics.length - recommendations;
+  const counts = [
+    recommendations && `${recommendations} recommendation${recommendations === 1 ? "" : "s"}`,
+    observations && `${observations} observation${observations === 1 ? "" : "s"}`,
+  ].filter(Boolean);
+  return (
+    <section aria-label="Findings">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="text-lg font-semibold tracking-tight text-slate-900">Findings</h2>
+        <p className="text-sm text-slate-500">{counts.join(" · ")}</p>
+      </div>
+      <ol className="space-y-3">
+        {topics.map((topic) => (
+          <li key={topic.id}>
+            <FindingCard
+              topic={topic}
+              open={topic.id === selectedId}
+              onOpen={() => onSelect(topic.id)}
+              framesLoading={framesLoading}
+              frame={frame}
+              onFrame={onFrame}
+              onShowFrames={onShowFrames}
+            />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function FindingCard({
+  topic,
+  open,
+  onOpen,
+  framesLoading,
+  frame,
+  onFrame,
+  onShowFrames,
+}: {
+  topic: StageTopic;
+  open: boolean;
+  onOpen: () => void;
+  framesLoading: boolean;
+  frame: number;
+  onFrame?: (i: number) => void;
+  onShowFrames?: () => void;
 }) {
   const copy = coachCopy(topic);
   const [help, setHelp] = useState(false);
-  const nav = useRef<HTMLElement>(null);
-  // Where the buttons were on screen when one was pressed. Another topic's words can be
-  // longer or shorter, above and inside this card; the page is moved by that difference
-  // so the buttons stay under the finger, and never anywhere else.
-  const pressedAt = useRef<number | null>(null);
-  useLayoutEffect(() => {
-    if (pressedAt.current === null || !nav.current) return;
-    const moved = nav.current.getBoundingClientRect().top - pressedAt.current;
-    pressedAt.current = null;
-    if (Math.abs(moved) > 1) window.scrollBy({ top: moved, behavior: "instant" });
-  }, [topic.id]);
-
-  const index = topics.findIndex((t) => t.id === topic.id);
-  const count = topics.length;
-  const several = count > 1 && index >= 0;
-  const names = tabNames(topics);
-  function go(step: -1 | 1) {
-    const to = topics[index + step];
-    if (!to) return;
-    pressedAt.current = nav.current?.getBoundingClientRect().top ?? null;
-    onTopic(to.id);
-  }
-
   // A suggestion and an observation open with what was seen; a measured priority with
   // what was found.
   const ai = Boolean(topic.suggestion) || topic.kind === "noted";
   const rows = Boolean(copy.saw || copy.drill || copy.means || copy.comparison);
-  const shownCycle = topic.frames[frame]?.cycleIndex ?? 0;
+  const shownCycle = open ? (topic.frames[frame]?.cycleIndex ?? 0) : 0;
   // The frame that pictures a cycle's value: the last one of that cycle.
   const frameOfCycle = (cycle: number) =>
     topic.frames.reduce((found, f, i) => (f.cycleIndex === cycle ? i : found), -1);
   const note = !framesLoading && topic.frames.length === 0 && Boolean(topic.note);
+  const c = copy.comparison;
+  const flagged =
+    c && c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null ? c : null;
+  const domain = topic.domain ? DOMAIN_LABEL[topic.domain] : "";
   return (
-    <section aria-label="About this focus" className="feedback-enter rounded-2xl glass p-4 sm:p-5">
-      {several && (
-        <nav
-          ref={nav}
-          aria-label="Focus points"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft") go(-1);
-            if (e.key === "ArrowRight") go(1);
-          }}
-          className="mb-4 flex items-center justify-between gap-3 border-b border-slate-200/70 pb-4"
-        >
-          <StepButton
-            dir={-1}
-            to={topics[index - 1]}
-            name={topics[index - 1] ? names[topics[index - 1].id] : ""}
-            onGo={go}
-          />
-          <p className="text-sm font-semibold text-slate-700 tabular-nums" aria-live="polite">
-            <span aria-hidden="true">{`${index + 1} / ${count}`}</span>
-            <span className="sr-only">{`Focus ${index + 1} of ${count}`}</span>
-          </p>
-          <StepButton
-            dir={1}
-            to={topics[index + 1]}
-            name={topics[index + 1] ? names[topics[index + 1].id] : ""}
-            onGo={go}
-          />
-        </nav>
-      )}
-      <div key={topic.id} className="feedback-enter">
+    <section
+      aria-label={open ? "About this focus" : `Finding: ${topic.title}`}
+      data-finding={topic.findingId ?? topic.id}
+      data-topic={topic.id}
+      className={`rounded-2xl glass transition-shadow ${
+        open ? "ring-2 ring-sky-500/70" : "hover:ring-1 hover:ring-sky-400/50"
+      }`}
+    >
+      <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold tracking-wide text-sky-700 uppercase">
-            {topic.kind === "noted"
-              ? "Movement observation"
-              : main
-                ? "Main focus"
-                : "Also worth trying"}
+            {KIND_TEXT[topic.kind]}
           </span>
           <button
             type="button"
@@ -173,77 +190,129 @@ export function CoachCard({
           >
             <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>
           </button>
+          {domain && <Badge tone="slate">{domain}</Badge>}
         </div>
         {help && (
           <p className="mt-1.5 text-xs text-slate-600" role="note">
             {LABEL_HELP[topic.label]}
           </p>
         )}
-        <h2 className="mt-2 text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">
-          {topic.title}
-        </h2>
-        {!ai && <p className="mt-1.5 text-base text-slate-800">{copy.lead}</p>}
-        {ai && copy.saw && <p className="mt-1.5 text-base text-slate-800">{copy.saw}</p>}
-        {(rows || note || copy.more.length > 0) && (
-          <div className="mt-4">
-          {copy.comparison && (
-            <Comparison
-              c={copy.comparison}
-              said={copy.saw}
-              shownCycle={shownCycle}
-              frameOfCycle={frameOfCycle}
-              onFrame={onFrame}
-            />
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-expanded={open}
+          data-open-finding
+          className="mt-2 block w-full text-left focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+        >
+          <h3 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
+            {topic.title}
+          </h3>
+          {!open && (
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+              {flagged && c && (
+                <span className="tabular-nums">
+                  {c.label}: typical {formatMeasure(c.typical, c.unit)}, cycle {flagged.flaggedCycle}{" "}
+                  <strong className="font-semibold text-slate-900">
+                    {formatMeasure(flagged.flaggedValue as number, c.unit)}
+                  </strong>
+                </span>
+              )}
+              {!flagged && copy.lead && <span className="line-clamp-1">{copy.lead}</span>}
+              <span className="text-slate-500">
+                {framesLoading
+                  ? ""
+                  : topic.frames.length
+                    ? `${topic.frames.length} frame${topic.frames.length === 1 ? "" : "s"}`
+                    : "no frames"}
+              </span>
+              <span className="font-medium text-sky-700">Open</span>
+            </span>
           )}
-          <dl className="space-y-3 text-sm">
-            {!ai && copy.saw && <Row label="What we saw">{copy.saw}</Row>}
-            {copy.means && <Row label="What it may mean">{copy.means}</Row>}
-            {copy.caveats.length > 0 && (
-              <Row label="Keep in mind">{copy.caveats.join(" ")}</Row>
-            )}
-            {ai && !framesLoading && topic.frames.length > 0 && topic.shows && (
-              <Row label="In the frames">{topic.shows}</Row>
-            )}
-            {copy.verdict && (
-              <div className="rounded-xl bg-slate-100 px-3.5 py-3 dark:bg-white/10">
-                <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase dark:text-[#cbd5e1]">
-                  Recommendation
-                </dt>
-                <dd className="mt-0.5 text-base text-slate-900">{copy.verdict}</dd>
-              </div>
-            )}
-            {ai && copy.lead && (
-              <div className="rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-400/10">
-                <dt className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-[#bae6fd]">
-                  What to try
-                </dt>
-                <dd className="mt-0.5 text-base text-slate-900">{copy.lead}</dd>
-              </div>
-            )}
-            {copy.drill && (
-              <Row label="Drill">
-                {copy.drill.name && (
-                  <span className="font-medium text-slate-900">{copy.drill.name}. </span>
+        </button>
+        {open && (
+          <div className="feedback-enter">
+            {!ai && <p className="mt-1.5 text-base text-slate-800">{copy.lead}</p>}
+            {ai && copy.saw && <p className="mt-1.5 text-base text-slate-800">{copy.saw}</p>}
+            {(rows || note || copy.more.length > 0) && (
+              <div className="mt-4">
+                {copy.comparison && (
+                  <Comparison
+                    c={copy.comparison}
+                    said={copy.saw}
+                    shownCycle={shownCycle}
+                    frameOfCycle={frameOfCycle}
+                    onFrame={onFrame}
+                  />
                 )}
-                {copy.drill.how}
-              </Row>
+                <dl className="space-y-3 text-sm">
+                  {!ai && copy.saw && <Row label="What we saw">{copy.saw}</Row>}
+                  {copy.means && <Row label="What it may mean">{copy.means}</Row>}
+                  {copy.caveats.length > 0 && (
+                    <Row label="Keep in mind">{copy.caveats.join(" ")}</Row>
+                  )}
+                  {ai && !framesLoading && topic.frames.length > 0 && topic.shows && (
+                    <Row label="In the frames">{topic.shows}</Row>
+                  )}
+                  {copy.verdict && (
+                    <div className="rounded-xl bg-slate-100 px-3.5 py-3 dark:bg-white/10">
+                      <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase dark:text-[#cbd5e1]">
+                        Recommendation
+                      </dt>
+                      <dd className="mt-0.5 text-base text-slate-900">{copy.verdict}</dd>
+                    </div>
+                  )}
+                  {ai && copy.lead && (
+                    <div className="rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-400/10">
+                      <dt className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-[#bae6fd]">
+                        What to try
+                      </dt>
+                      <dd className="mt-0.5 text-base text-slate-900">{copy.lead}</dd>
+                    </div>
+                  )}
+                  {copy.drill && (
+                    <Row label="Drill">
+                      {copy.drill.name && (
+                        <span className="font-medium text-slate-900">{copy.drill.name}. </span>
+                      )}
+                      {copy.drill.how}
+                    </Row>
+                  )}
+                </dl>
+                {note && (
+                  <p className={`text-sm text-slate-600 ${rows ? "mt-3" : ""}`}>{topic.note}.</p>
+                )}
+                {!framesLoading && topic.frames.length > 0 && onShowFrames && (
+                  <button
+                    type="button"
+                    onClick={onShowFrames}
+                    className="mt-3 text-sm font-medium text-sky-700 underline-offset-2 hover:text-sky-900 hover:underline focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none lg:hidden"
+                  >
+                    Show its {topic.frames.length} frame{topic.frames.length === 1 ? "" : "s"}
+                  </button>
+                )}
+                {copy.more.length > 0 && (
+                  <details
+                    className={`text-sm ${rows || note ? "mt-4 border-t border-slate-200/70 pt-3" : ""}`}
+                  >
+                    <summary className="cursor-pointer font-medium text-sky-700 hover:text-sky-900">
+                      Why this{" "}
+                      {topic.kind === "ai"
+                        ? "suggestion"
+                        : topic.kind === "noted"
+                          ? "observation"
+                          : "focus"}
+                    </summary>
+                    <dl className="mt-3 space-y-3">
+                      {copy.more.map((m) => (
+                        <Row key={m.label} label={m.label}>
+                          {m.text}
+                        </Row>
+                      ))}
+                    </dl>
+                  </details>
+                )}
+              </div>
             )}
-          </dl>
-          {note && <p className={`text-sm text-slate-600 ${rows ? "mt-3" : ""}`}>{topic.note}.</p>}
-          {copy.more.length > 0 && (
-            <details className={`text-sm ${rows || note ? "mt-4 border-t border-slate-200/70 pt-3" : ""}`}>
-              <summary className="cursor-pointer font-medium text-sky-700 hover:text-sky-900">
-                Why this {topic.kind === "ai" ? "suggestion" : topic.kind === "noted" ? "observation" : "focus"}
-              </summary>
-              <dl className="mt-3 space-y-3">
-                {copy.more.map((m) => (
-                  <Row key={m.label} label={m.label}>
-                    {m.text}
-                  </Row>
-                ))}
-              </dl>
-            </details>
-          )}
           </div>
         )}
       </div>
@@ -295,7 +364,7 @@ function Comparison({
           />
           <Figure
             label="Difference"
-            value={`${(c.difference as number) > 0 ? "+" : "−"}${formatMeasure(Math.abs(c.difference as number), c.unit)}`}
+            value={formatDifference(c.difference as number, c.unit)}
             strong
           />
         </dl>
@@ -414,52 +483,6 @@ export function PlayFromFrame({
 // Previous / Next. At either end the button stays in place and focusable (so the keyboard
 // focus is not thrown away when the last topic is reached) but is marked disabled and
 // does nothing.
-function StepButton({
-  dir,
-  to,
-  name,
-  onGo,
-}: {
-  dir: -1 | 1;
-  to: StageTopic | undefined;
-  name: string;
-  onGo: (step: -1 | 1) => void;
-}) {
-  const word = dir < 0 ? "Previous" : "Next";
-  const arrow = (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-4 w-4"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d={dir < 0 ? "m14 6-6 6 6 6" : "m10 6 6 6-6 6"} />
-    </svg>
-  );
-  return (
-    <button
-      type="button"
-      onClick={() => onGo(dir)}
-      aria-disabled={!to}
-      aria-label={to ? `${word} focus: ${name}` : `${word} focus`}
-      title={to ? name : undefined}
-      className={`tap-target inline-flex min-h-11 min-w-[6.5rem] items-center justify-center gap-1 rounded-full px-4 text-sm font-semibold ring-1 ring-inset transition focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none ${
-        to
-          ? "bg-sky-50 text-sky-800 ring-sky-600/25 hover:bg-sky-100"
-          : "cursor-not-allowed bg-transparent text-slate-400 ring-slate-300/60"
-      }`}
-    >
-      {dir < 0 && arrow}
-      {word}
-      {dir > 0 && arrow}
-    </button>
-  );
-}
-
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
