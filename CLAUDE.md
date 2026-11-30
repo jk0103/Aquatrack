@@ -143,7 +143,9 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   (`docs/PHASE_9O_SWIM_WINDOW.md`, image `cpu-9o`): tracking is graded on the swim window
   (`quality.swim_window`, from the detector's boxes) and a change of person holds metrics
   back only inside the cycles; run once online on a private pool clip of another swimmer
-  (24.1 /min against about 23.6 by hand). Not yet run: any GPU (9B), a cancelled
+  (24.1 /min against about 23.6 by hand). The coaching evidence of 9P is in image `cpu-9q`
+  and ran once online (`docs/PHASE_9Q_COACHING_VERIFICATION.md`): the model made no
+  suggestion, so the card with its comparison and frames has only been seen on a local replay. Not yet run: any GPU (9B), a cancelled
   execution's recovery online, and a pool side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to
