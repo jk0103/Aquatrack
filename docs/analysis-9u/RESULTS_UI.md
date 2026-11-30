@@ -128,9 +128,7 @@ No global CSS, design token, navigation or other page was changed.
   prompt (so several real recommendations on one swim have never been seen; the cards with
   recommendations were only seen with hand-written answers); the page on the deployed site.
 
-Older gated specs that describe the one-card layout (`e2e/stage_review.spec.ts`, and parts of
-`coach_shots.spec.ts`, `observation_shots.spec.ts`) were not rerun; `stage_review` expects
-the Previous / Next buttons, which no longer exist, and needs rewriting before its next use.
+Older gated specs: see `docs/analysis-9v/INTEGRATION.md`, section 5 (rewritten in 9V, not rerun).
 
 ## 8. Merging
 

@@ -267,3 +267,11 @@ through the 9T code. Not verified with real data online: no 9T document has come
 deployed worker, and no model has answered the 9T prompt, so several real recommendations
 on one swim have not been seen. Not deployed.
 
+## Phase 9V: 9T and 9U on one branch (2026-12-01)
+
+`docs/analysis-9v/INTEGRATION.md`. `feature/aquatrack-integration-9v` is
+`feature/aquatrack-production` plus the 9T backend and the 9U result page, merged without
+conflicts, with the example documents made consistent and missing frame pictures explained.
+Tested locally (backend with emulators, frontend checks, browser on seeded results). Not
+merged into the shared line, not deployed; the worker online is still `cpu-9q`.
+
