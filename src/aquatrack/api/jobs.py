@@ -1047,7 +1047,9 @@ def advice_frames_for(
     if not stored or not analysis or stored.get("uid") != video.uid:
         return None
     advice = Advice.model_validate(stored)
-    if advice.source != "ai" or not advice.suggestions or advice.analysis_id != analysis_id:
+    # Frames belong to what is shown: a suggestion, or a measured difference noted without
+    # one (which needs no model).
+    if not (advice.suggestions or advice.noted) or advice.analysis_id != analysis_id:
         return None
     frames_id = advice_frames_id(advice_id)
     existing = store.get_problem_frames(video_id, frames_id)

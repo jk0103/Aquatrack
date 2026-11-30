@@ -643,6 +643,8 @@ def deterministic(result, analysis_id, profile, goals, level, reason: str) -> Ad
         **_base(result, analysis_id, profile, goals, level),
         source="deterministic",
         fallback_reason=reason,
+        # What was measured does not depend on a model having been asked.
+        noted=advice_evidence.noted(profile),
     )
 
 
@@ -707,6 +709,10 @@ def build_advice(
         observations=kept["observations"],
         consistent=kept["consistent"],
         suggestions=kept["suggestions"],
+        # A difference a suggestion already shows is not shown twice.
+        noted=advice_evidence.noted(
+            profile, {s.comparison.feature for s in kept["suggestions"] if s.comparison}
+        ),
         rejected=kept["rejected"],
         limitations=LIMITATIONS,
     )

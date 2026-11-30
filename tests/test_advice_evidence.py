@@ -8,7 +8,7 @@ difference between cycles is a real feature of anyone's stroke.
 
 import copy
 
-from test_advice import analysed, answer, suggestion, swimmer
+from test_advice import FakeInterpreter, analysed, answer, suggestion, swimmer
 from test_advice_frames import idea
 from test_advice_frames import swim as swim  # noqa: F401  (a fixture)
 
@@ -227,3 +227,117 @@ def test_a_comparison_of_another_value_does_not_relabel_the_frames(swim):  # noq
         idea(comparison=comparison), swim["view"], swim["cycles"], swim["side"]
     )
     assert out.frames and not any(f.stands_out for f in out.frames)
+
+
+# ---------- observations: shown whether or not anything is suggested ----------
+
+
+def test_a_clear_difference_becomes_one_observation_that_recommends_nothing():
+    found = advice_evidence.noted(profile(*POOL))
+    assert len(found) == 1
+    n = found[0]
+    assert n.id == "n1"
+    assert n.title == "One left-arm reach-to-catch time was measured longer than the others"
+    assert n.comparison.flagged_cycle == 3 and n.comparison.difference == 0.45
+    # a possibility, the doubt, and no instruction of any kind
+    assert n.could_mean.startswith("It could mean the arm stayed extended longer")
+    assert "not confirmed that you moved differently" in n.could_mean
+    assert n.conclusion == advice_evidence.NO_CHANGE
+    text = " ".join([n.title, n.could_mean, n.conclusion, n.comparison.summary]).lower()
+    for word in ("incorrect", "fault", "pause", "propulsion", "must", "should", "problem"):
+        assert word not in text, word
+
+
+def test_without_a_reason_to_doubt_it_one_cycle_is_still_only_one_cycle():
+    n = advice_evidence.noted(profile([0.33, 0.38, 0.83, 0.47, 0.4, 0.36]))[0]
+    assert n.comparison.caveats == [advice_evidence.FRONT_CAVEAT]
+    assert "not confirmed" in n.could_mean  # the glide in front is never verified
+    steady = dict(profile([2.4, 2.5, 3.6, 2.45]))
+    steady["motion"]["cycle_to_cycle"] = {
+        "cycle_duration_s": steady["motion"]["cycle_to_cycle"]["front_phase_s"]
+    }
+    n = advice_evidence.noted(steady)[0]
+    assert n.title == "One stroke cycle time was measured longer than the others"  # no arm
+    assert n.comparison.caveats == [] and "One cycle does not show a habit." in n.could_mean
+
+
+def test_nothing_is_noted_for_a_small_difference_or_a_steady_swimmer():
+    # flagged by the comparison, but only one and a half times the others' own spread
+    weak = profile([0.30, 0.40, 0.50, 0.70])
+    assert advice_evidence.compare("front_phase_s", weak).flagged_cycle == 4
+    assert advice_evidence.noted(weak) == []
+    assert advice_evidence.noted(profile([0.31, 0.38, 0.45, 0.52])) == []
+    assert advice_evidence.noted(profile([0.3, 0.8], [True, False])) == []  # too little measured
+    _, built = analysed(swimmer("steady"))
+    assert advice_evidence.noted(built) == []  # a synthetic steady swimmer: nothing to show
+
+
+def test_a_difference_a_suggestion_already_shows_is_not_noted_again():
+    assert advice_evidence.noted(profile(*POOL), {"front_phase_s"}) == []
+
+
+def pool_like(built):
+    """A real profile with the reach-to-catch times of the pool clip put in."""
+    out = copy.deepcopy(built)
+    rows = out["motion"]["cycles"]
+    values = [0.33, 0.38, 0.83, 0.65, 0.3, 0.47][: len(rows)]
+    trust = [True, True, True, False, False, True][: len(rows)]
+    for row, ok in zip(rows, trust, strict=True):
+        row["trusted"] = ok
+    out["motion"]["cycle_to_cycle"]["front_phase_s"] = {"per_cycle": values}
+    return out
+
+
+def test_the_observation_is_stored_when_the_model_suggests_nothing_and_with_no_model():
+    result, built = analysed(swimmer("alternating"))
+    doubted = pool_like(built)
+    none = advice.build_advice(result, "a1", doubted, FakeInterpreter(answer(suggestions=[])))
+    assert none.source == "ai" and none.suggestions == []
+    assert [n.id for n in none.noted] == ["n1"]
+    assert none.noted[0].comparison.feature == "front_phase_s"
+    off = advice.build_advice(result, "a1", doubted, None)
+    assert off.source == "deterministic" and [n.id for n in off.noted] == ["n1"]
+    # a suggestion about the same value shows it itself
+    same = advice.build_advice(
+        result,
+        "a1",
+        doubted,
+        FakeInterpreter(
+            answer(
+                suggestions=[
+                    suggestion(
+                        title="One left catch began later",
+                        category="arm_path",
+                        evidence_refs=["motion.cycle_to_cycle.front_phase_s"],
+                    )
+                ]
+            )
+        ),
+    )
+    assert same.suggestions and same.suggestions[0].comparison.feature == "front_phase_s"
+    assert all(n.comparison.feature != "front_phase_s" for n in same.noted)
+
+
+def test_an_observation_gets_frames_of_its_own_without_any_suggestion(swim):  # noqa: F811
+    numbers = sorted(
+        c.number for c in swim["cycles"] if c.trusted and c.values.get("front_phase_s") is not None
+    )
+    comparison, values = compared(swim, numbers[1], numbers[-1])
+    from aquatrack.contracts import Advice, AdviceNoted
+
+    doc = Advice(
+        video_id="vid1",
+        analysis_id="a1",
+        source="ai",
+        noted=[AdviceNoted(id="n1", title="One reach-to-catch time", comparison=comparison)],
+    )
+    chosen = advice_frames.select(
+        doc, swim["result"], swim["view"], swim["strokes"], swim["motion"]
+    )
+    assert [g.suggestion_id for g in chosen.suggestions] == ["n1"]
+    group = chosen.suggestions[0]
+    assert group.frames and all(f.item_id == "n1" for f in group.frames)
+    flagged = [f for f in group.frames if f.cycle_index == numbers[1]]
+    assert [f.role for f in flagged] == ["start", "end"] and flagged[1].stands_out
+    assert flagged[1].measure == f"{values[numbers[1]]:.2f} s after reach"
+    assert "the one that stands out" in group.shows

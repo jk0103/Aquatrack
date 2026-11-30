@@ -1204,7 +1204,8 @@ class ProblemFrames(BaseModel):
 # stroke events and the per-cycle values the suggestion cites, never by the model. Stored at
 # videos/{id}/frames/advice-{adviceId}, images beside the problem frames.
 
-ADVICE_FRAMES_VERSION = "1.1"  # 1.1: frames say which measured value they stand for
+# 1.1: frames say which measured value they stand for. 1.2: observations have frames too.
+ADVICE_FRAMES_VERSION = "1.2"
 
 
 class SuggestionFrames(BaseModel):
@@ -1243,7 +1244,9 @@ class AdviceFrames(BaseModel):
 # that reason (profile 1.3).
 # 1.3: a suggestion carries its measured comparison, computed by code; a value that stands
 # out next to a mis-tracked cycle makes the suggestion tentative.
-ADVICE_VERSION = "1.3"
+# 1.4: a measured difference is stored as an observation of its own (`noted`), with frames,
+# whether or not there is a suggestion.
+ADVICE_VERSION = "1.4"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1288,6 +1291,20 @@ class AdviceComparison(BaseModel):
     difference: float | None = None  # flagged value minus typical
     caveats: list[str] = []
     summary: str = ""
+
+
+class AdviceNoted(BaseModel):
+    """A measured difference between the swimmer's own stroke cycles that is worth looking
+    at, found by code (analysis/advice_evidence.py), whether or not any coaching was
+    suggested. It is an observation: what was measured, what it could mean, why it is not
+    confirmed. It is never a fault and never a recommendation, and it can have frames of
+    its own. Every sentence is written by code from the comparison."""
+
+    id: str  # "n1": also the id of its frames
+    title: str  # "One left-arm reach-to-catch time was measured longer than the others"
+    comparison: AdviceComparison
+    could_mean: str = ""  # a possibility, worded as one
+    conclusion: str = ""  # that no technique change is recommended from this alone
 
 
 class AdviceSuggestion(BaseModel):
@@ -1371,6 +1388,9 @@ class Advice(BaseModel):
     observations: list[AdviceObservation] = []
     consistent: list[AdviceObservation] = []  # what looks consistent: never a problem
     suggestions: list[AdviceSuggestion] = []  # at most three
+    # Advice 1.4: measured differences shown as observations, independent of the
+    # suggestions (and of whether a model was used at all). At most one.
+    noted: list[AdviceNoted] = []
     general_practice: list[AdvicePractice] = []
     rejected: list[AdviceRejected] = []
     limitations: list[str] = []

@@ -12,7 +12,7 @@ Everything is computed from the trusted cycles of the followed arm only.
 
 from statistics import median
 
-from aquatrack.contracts import AdviceComparison, AdviceComparisonValue
+from aquatrack.contracts import AdviceComparison, AdviceComparisonValue, AdviceNoted
 
 # feature: (label, unit, kind, the two pull events it runs between, what it measures)
 FEATURES: dict[str, tuple[str, str, str, tuple[str, str] | None, str]] = {
@@ -238,4 +238,99 @@ def all_comparisons(profile: dict) -> dict:
             "difference_from_typical": c.difference,
             "reasons_to_doubt_it": c.caveats,
         }
+    return out
+
+
+# ---------- observations: a measured difference shown without a recommendation ----------
+
+# How a feature is named in an observation's title, and whether the title names the arm.
+NOUNS: dict[str, tuple[str, bool]] = {
+    "front_phase_s": ("reach-to-catch time", True),
+    "catch_to_mid_pull_s": ("catch-to-mid-pull time", True),
+    "mid_pull_to_exit_s": ("time from mid-pull to the end of the followed pull", True),
+    "cycle_duration_s": ("stroke cycle time", False),
+    "elbow_angle_at_mid_pull_deg": ("elbow angle at mid-pull", True),
+    "min_elbow_angle_in_cycle_deg": ("smallest elbow angle in the pull", True),
+    "wrist_deepest_below_shoulder": ("hand depth in the pull", True),
+    "wrist_furthest_ahead_of_shoulder": ("reach ahead of the shoulder", True),
+    "head_ahead_of_shoulder": ("head position against the trunk line", False),
+    "hip_below_shoulder_line": ("hip position against the shoulder line", False),
+}
+# What a difference in one direction could mean for the movement. Only where the meaning
+# follows from the definition of the value; a possibility, never a finding.
+COULD_MEAN: dict[tuple[str, bool], str] = {
+    ("front_phase_s", True): "the arm stayed extended longer before it began to pull",
+    ("front_phase_s", False): "the arm began to pull sooner after reaching forward",
+    ("cycle_duration_s", True): "that stroke cycle was slower than the others",
+    ("cycle_duration_s", False): "that stroke cycle was quicker than the others",
+}
+# An observation is shown only when one cycle differs from the others at least this many
+# times as much as the others differ among themselves (or than the measurement's own
+# uncertainty, whichever is larger). A choice about what is worth a swimmer's attention,
+# made here and nowhere else: it is not a threshold for a fault, and nothing is diagnosed
+# from it. Smaller differences stay in the measurements.
+NOTED_MIN_RATIO = 2.0
+MAX_NOTED = 1
+NO_CHANGE = "No technique change is recommended from this measurement alone."
+
+
+def _strength(c: AdviceComparison, profile: dict) -> float:
+    """How far the flagged value is from the others, in units of how much they vary."""
+    rest = [v.value for v in c.values if not v.flagged]
+    noise = (profile.get("motion") or {}).get("uncertainty") or {}
+    angles = noise.get("angle_noise_deg_typical_and_90th_percentile") or [0.0, 0.0]
+    floor = {
+        "elapsed": MIN_FRAMES * float(noise.get("timing_resolution_s") or 0.0),
+        "angle": float(angles[-1]),
+        "distance": 2 * float(noise.get("point_noise_trunk_lengths") or 0.0),
+    }[c.kind]
+    scale = max(max(rest) - min(rest), floor, 1e-9)
+    return abs(c.difference or 0.0) / scale
+
+
+def noted(profile: dict, exclude: set[str] | frozenset[str] = frozenset()) -> list[AdviceNoted]:
+    """The measured differences to show as observations: the cycle values that stand out
+    most clearly, strongest first, at most `MAX_NOTED`. `exclude` are the features a kept
+    suggestion already shows. Empty when no cycle stands out clearly enough, which is the
+    usual case for a steady swimmer: nothing is made up to fill the page."""
+    found = []
+    for feature in FEATURES:
+        if feature in exclude or feature not in NOUNS:
+            continue
+        c = compare(feature, profile)
+        if c is None or c.flagged_cycle is None:
+            continue
+        strength = _strength(c, profile)
+        if strength >= NOTED_MIN_RATIO:
+            found.append((strength, feature, c))
+    found.sort(key=lambda item: (-item[0], item[1]))
+    out = []
+    for n, (_, feature, c) in enumerate(found[:MAX_NOTED], 1):
+        noun, with_arm = NOUNS[feature]
+        more = (c.difference or 0.0) > 0
+        word = (
+            ("longer" if more else "shorter")
+            if c.kind == "elapsed"
+            else ("larger" if more else "smaller")
+        )
+        who = f"{c.arm}-arm " if (with_arm and c.arm) else ""
+        possibility = COULD_MEAN.get((feature, more), "")
+        could = (
+            f"It could mean {possibility} in cycle {c.flagged_cycle}."
+            if possibility
+            else "It is a difference between your own stroke cycles, in one cycle."
+        )
+        if c.caveats:
+            could += " Tracking uncertainty means it is not confirmed that you moved differently."
+        else:
+            could += " One cycle does not show a habit."
+        out.append(
+            AdviceNoted(
+                id=f"n{n}",
+                title=f"One {who}{noun} was measured {word} than the others",
+                comparison=c,
+                could_mean=could,
+                conclusion=NO_CHANGE,
+            )
+        )
     return out

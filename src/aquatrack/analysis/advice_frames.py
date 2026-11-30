@@ -513,7 +513,30 @@ def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, moti
             )
             continue
         out.suggestions.append(frames_for(suggestion, view, cycles, side))
+    # A measured difference has frames of its own, with or without a suggestion: the same
+    # rules, the same cycles the comparison names, filed under the observation's id.
+    for note in advice.noted:
+        if side not in ("left", "right"):
+            out.suggestions.append(
+                SuggestionFrames(suggestion_id=note.id, empty_reason="no_cycles")
+            )
+            continue
+        out.suggestions.append(frames_for(_as_cited(note), view, cycles, side))
     return out
+
+
+def _as_cited(note) -> AdviceSuggestion:
+    """An observation in the shape the frame rules read: what it cites and its comparison."""
+    return AdviceSuggestion(
+        id=note.id,
+        title=note.title,
+        category="other",
+        noticed=note.comparison.summary,
+        why_it_may_matter="",
+        try_this="",
+        evidence_refs=[f"motion.cycle_to_cycle.{note.comparison.feature}"],
+        comparison=note.comparison,
+    )
 
 
 def extract(
