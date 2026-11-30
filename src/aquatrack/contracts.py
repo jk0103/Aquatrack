@@ -1179,6 +1179,10 @@ class ProblemFrame(BaseModel):
     skeleton: FrameSkeleton | None = None
     caption: str = ""  # one plain sentence on what this frame shows
     role: str = ""  # "start" / "end" of an interval, or "" for a single moment
+    # Frames 1.1: the measured value this frame stands for, in words that say what kind of
+    # number it is ("0.83 s after reach"). Never a video time: that is `t_s`.
+    measure: str = ""
+    stands_out: bool = False  # this frame's cycle is the one the comparison flags
 
 
 class ProblemFrames(BaseModel):
@@ -1200,7 +1204,7 @@ class ProblemFrames(BaseModel):
 # stroke events and the per-cycle values the suggestion cites, never by the model. Stored at
 # videos/{id}/frames/advice-{adviceId}, images beside the problem frames.
 
-ADVICE_FRAMES_VERSION = "1.0"
+ADVICE_FRAMES_VERSION = "1.1"  # 1.1: frames say which measured value they stand for
 
 
 class SuggestionFrames(BaseModel):
@@ -1237,7 +1241,9 @@ class AdviceFrames(BaseModel):
 # suggestion tentative.
 # 1.2: only a change of person inside the measured cycles makes a suggestion tentative for
 # that reason (profile 1.3).
-ADVICE_VERSION = "1.2"
+# 1.3: a suggestion carries its measured comparison, computed by code; a value that stands
+# out next to a mis-tracked cycle makes the suggestion tentative.
+ADVICE_VERSION = "1.3"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1250,6 +1256,38 @@ class AdviceObservation(BaseModel):
     statement: str
     evidence_refs: list[str] = []  # metric keys or motion-profile fields
     times_s: list[float] = []
+
+
+class AdviceComparisonValue(BaseModel):
+    cycle: int  # as the motion profile and the frames number them
+    value: float
+    # For a time between two moments of the stroke: the video times of those moments. For
+    # anything else: the cycle's own start and end. Video times, never to be read as the value.
+    start_s: float | None = None
+    end_s: float | None = None
+    flagged: bool = False  # the one cycle that differs from the others
+
+
+class AdviceComparison(BaseModel):
+    """The measured values behind a suggestion, computed by code from the motion profile
+    (analysis/advice_evidence.py), over the trusted cycles of the followed arm. `kind` says
+    what the numbers are: "elapsed" (time between two moments of the stroke, never a video
+    time), "angle" or "distance". A flagged cycle differs from the others by more than they
+    differ among themselves: a difference, not a fault. `caveats` are reasons from the
+    tracking to doubt it. `summary` is the whole comparison as one stored sentence."""
+
+    feature: str
+    label: str
+    unit: str
+    kind: Literal["elapsed", "angle", "distance"]
+    arm: str = ""
+    values: list[AdviceComparisonValue] = []
+    typical: float  # the median: of the other cycles when one is flagged, else of all
+    flagged_cycle: int | None = None
+    flagged_value: float | None = None
+    difference: float | None = None  # flagged value minus typical
+    caveats: list[str] = []
+    summary: str = ""
 
 
 class AdviceSuggestion(BaseModel):
@@ -1279,6 +1317,9 @@ class AdviceSuggestion(BaseModel):
     # joint positions that are not a verified measurement (the legs and the kick); always
     # tentative, shown as a question to look at.
     evidence_basis: Literal["measured", "exploratory"] = "measured"
+    # Advice 1.3: the measured comparison this suggestion rests on, set by the checks.
+    # None on earlier records and when what it cites has no per-cycle series.
+    comparison: AdviceComparison | None = None
 
 
 class AdvicePractice(BaseModel):

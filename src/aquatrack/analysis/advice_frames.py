@@ -63,6 +63,9 @@ class Spec:
     trail_of: str = ""
     extremes: str = "value"  # cycles are compared by their "value" or, for legs, "none"
     plain: tuple[str, ...] = ()  # the labels when the number they would state is missing
+    # What the cycle's value is, in words that say what kind of number it is ("0.83 s after
+    # reach"): shown beside the frame's video time so the two cannot be confused.
+    measure: str = ""
 
 
 ARM_PATH = "wrist"
@@ -70,21 +73,23 @@ SPECS: dict[str, Spec] = {
     "front_phase_s": Spec(
         "arm",
         ("reach", "catch"),
-        ("Full reach", "Catch begins {v:.2f} s after reach"),
+        ("Reach: the interval starts here", "Catch {v:.2f} s after reach"),
         "The moment of full reach and the moment the catch begins, in the cycles where the "
         "time between them differed most.",
         trail_of=ARM_PATH,
         plain=("Full reach", "Catch begins"),
+        measure="{v:.2f} s after reach",
     ),
     "catch_to_mid_pull_s": Spec(
         "arm",
         ("catch", "mid"),
-        ("Catch begins", "Hand under shoulder {v:.2f} s later"),
+        ("Catch: the interval starts here", "Under the shoulder {v:.2f} s later"),
         "From the start of the catch to the hand passing under the shoulder, in the cycles "
         "where that took the most and the least time.",
         angle_at="elbow",
         trail_of=ARM_PATH,
         plain=("Catch begins", "Hand under the shoulder"),
+        measure="{v:.2f} s after the catch began",
     ),
     "mid_pull_to_exit_s": Spec(
         "arm",
@@ -135,6 +140,7 @@ SPECS: dict[str, Spec] = {
         "shortest time.",
         trail_of=ARM_PATH,
         plain=("Start of cycle {n}",),
+        measure="{v:.2f} s for this cycle",
     ),
     "hip_below_shoulder_line": Spec(
         "body",
@@ -371,6 +377,10 @@ def frames_for(
         return out
     spec = SPECS[feature]
     out.shows = spec.shows
+    comparison = suggestion.comparison
+    if comparison is not None and comparison.feature != feature:
+        comparison = None  # the frames picture another value than the one compared
+    flagged = comparison.flagged_cycle if comparison else None
     usable = [c for c in cycles if c.trusted]
     if not usable:
         out.empty_reason = "no_cycles"
@@ -396,11 +406,22 @@ def frames_for(
         pool = named if len(named) >= 2 else usable
         valued = [c for c in pool if c.values.get(feature) is not None]
         ranked = sorted(valued or pool, key=lambda c: (c.values.get(feature) or 0.0, c.number))
-        # The cycle with the largest value in full, then the smallest for comparison; a
-        # third (the middle one) only for single moments, where there is room for it.
-        order = [ranked[-1], ranked[0]] if len(ranked) > 1 else ranked[:1]
-        if len(spec.events) == 1 and len(ranked) > 2:
-            order.append(ranked[len(ranked) // 2])
+        if flagged is not None and any(c.number == flagged for c in usable):
+            # The comparison the card states: the cycle that stands out in full, then the
+            # cycle closest to the typical value, so the frames show the same two numbers.
+            out_cycle = next(c for c in usable if c.number == flagged)
+            others = [
+                c for c in usable if c.number != flagged and c.values.get(feature) is not None
+            ]
+            others.sort(key=lambda c: (abs(c.values[feature] - comparison.typical), c.number))
+            order = [out_cycle, *others[:1]]
+            ranked = [*reversed(others), out_cycle]
+        else:
+            # The cycle with the largest value in full, then the smallest for comparison; a
+            # third (the middle one) only for single moments, where there is room for it.
+            order = [ranked[-1], ranked[0]] if len(ranked) > 1 else ranked[:1]
+            if len(spec.events) == 1 and len(ranked) > 2:
+                order.append(ranked[len(ranked) // 2])
         tried: set[int] = set()
         for n, cycle in enumerate(order + [c for c in reversed(ranked) if c not in order]):
             if cycle.number in tried or len(frames) >= MAX_FRAMES_PER_SUGGESTION:
@@ -417,11 +438,67 @@ def frames_for(
     if not out.frames:
         out.empty_reason = "no_trusted_frame"
         return out
+    _say_what_is_measured(out, spec, feature, cycles, comparison)
     if spec.part == "leg" or suggestion.evidence_basis == "exploratory":
         out.evidence = "exploratory"
     elif not all(j.verified for f in out.frames if f.skeleton for j in f.skeleton.joints):
         out.evidence = "estimated"
     return out
+
+
+def _say_what_is_measured(out, spec: Spec, feature: str, cycles, comparison) -> None:
+    """Tie each frame to the cycle's own value and, when the suggestion carries a
+    comparison of this value, to the typical one: the same numbers the coaching card states.
+    Only the frame that pictures the value (the last of an interval) says it."""
+    by_number = {c.number: c for c in cycles}
+
+    def said(f) -> str:  # the frame's own label, which names the moment as well as the value
+        label = f.arrows[0].label if f.arrows else f.measure
+        return label[:1].lower() + label[1:]
+
+    for f in out.frames:
+        if f.role == "start":
+            continue
+        value = by_number[f.cycle_index].values.get(feature) if f.cycle_index else None
+        if value is None or not spec.measure:
+            continue
+        f.measure = spec.measure.format(v=value)
+        if comparison is None:
+            continue
+        typical = f"{comparison.typical:.2f} {comparison.unit}"
+        if comparison.flagged_cycle == f.cycle_index:
+            f.stands_out = True
+            more = "longer" if (comparison.difference or 0) > 0 else "shorter"
+            f.caption = (
+                f"Cycle {f.cycle_index}: {said(f)}, "
+                f"{abs(comparison.difference or 0):.2f} {comparison.unit} {more} than the "
+                f"typical {typical}"
+            )
+        else:
+            f.caption = f"Cycle {f.cycle_index}: {said(f)} (typical {typical})"
+    if comparison is None or comparison.flagged_cycle is None:
+        return
+    shown = sorted({f.cycle_index for f in out.frames if f.cycle_index})
+    others = [n for n in shown if n != comparison.flagged_cycle]
+    if comparison.flagged_cycle not in shown:
+        return
+    if len(spec.events) == 2:
+        out.shows = (
+            f"Cycle {comparison.flagged_cycle}, the one that stands out: the start and the "
+            "end of the measured interval."
+            + (
+                f" Cycle {others[0]}, close to the typical value: the end of its interval, "
+                "for comparison."
+                if others
+                else ""
+            )
+        )
+    else:
+        out.shows = (
+            f"Cycle {comparison.flagged_cycle} is the one that stands out"
+            + (f"; cycle {others[0]} is close to the typical value" if others else "")
+            + ". The same moment of each cycle is shown."
+        )
 
 
 def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, motion: dict):

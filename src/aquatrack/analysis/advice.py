@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from aquatrack import __version__
-from aquatrack.analysis import motion_profile
+from aquatrack.analysis import advice_evidence, motion_profile
 from aquatrack.contracts import (
     Advice,
     AdviceObservation,
@@ -41,7 +41,7 @@ from aquatrack.training import library
 
 log = logging.getLogger("aquatrack.advice")
 
-PROMPT_VERSION = "2026.11-3"
+PROMPT_VERSION = "2026.11-4"  # -4: a suggestion names the movement and states its numbers
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
@@ -105,6 +105,28 @@ may matter (as a possibility, not an established cause), something concrete to t
 water, a drill, and what to look for in the next video. Choose drill_id from the drill list \
 when one fits this pattern, otherwise leave it empty; drill_note says how to do that drill \
 for this swimmer.
+- Be specific. A swimmer must be able to tell from each suggestion which movement it is \
+about and why you raise it:
+  - title: name the arm or body part, the phase of the stroke and what differs ("One left \
+catch began later than the others"). Not an instruction and not a topic: no "Check your \
+timing", "Improve your catch", "Work on consistency".
+  - noticed: what was measured, in which stroke cycles, with the values. Take them from \
+motion.comparisons_over_trusted_cycles: the values by cycle, the typical value, the cycle \
+that stands out, its value and its difference from typical are given there so that you do \
+not compute anything. Say which part of the stroke stayed the same, if one did. When \
+reasons_to_doubt_it is not empty, say in "noticed" that the value may come from the tracking \
+and not from the swimmer.
+  - why_it_may_matter: what that difference could mean for the movement itself (for a \
+longer time before the catch: the arm may have stayed extended longer before it began to \
+pull), as a possibility. Never state that the swimmer paused, dropped the elbow or lost \
+propulsion: those were not measured.
+  - try_this: one cue for that movement, saying what to keep unchanged and what not to \
+overcorrect. Not a general instruction that would fit any swimmer.
+  - drill_note: how to use the drill for this difference: what to pay attention to and what \
+to compare from stroke to stroke.
+  - check_next_time: the same measurement, named, and what would show a change.
+  One value that stands out in one cycle is one observation. Word it as that ("one cycle"), \
+not as a habit, and leave the suggestion out when its reasons_to_doubt_it leave too little.
 - Small samples. Count the trusted stroke cycles of the followed arm. With fewer than four, \
 a pattern is a first indication, not an established habit: say so in "noticed" and word the \
 suggestion as something to check on a longer clip. Stroke events are placed to the nearest \
@@ -393,6 +415,13 @@ class Checker:
         cited = {part for ref in item["evidence_refs"] for part in ref.replace("[", ".").split(".")}
         return item["category"] == "legs" or bool(names & cited)
 
+    def comparison(self, item: dict):
+        """The measured comparison behind a suggestion: the first value it cites that has a
+        per-cycle series. Computed from the profile, never taken from the model's text."""
+        return advice_evidence.compare(
+            advice_evidence.feature_of(item["evidence_refs"]), self.profile
+        )
+
     def tentative(self, item: dict) -> list[str]:
         """Why a suggestion that passed the checks is still only a first indication. These
         are facts about the sample, decided here; the model's confidence plays no part."""
@@ -434,6 +463,12 @@ class Checker:
             reasons.append(
                 "The swimmer could not be followed cleanly through this clip, so this is a "
                 "first indication only."
+            )
+        comparison = self.comparison(item)
+        if comparison is not None and comparison.flagged_cycle is not None and comparison.caveats:
+            reasons.append(
+                f"The value that stands out (cycle {comparison.flagged_cycle}) is uncertain. "
+                + " ".join(comparison.caveats)
             )
         timing = [
             ref.split(".")[-1]
@@ -555,6 +590,7 @@ def check(answer: dict, profile: dict) -> dict:
                 tentative=bool(checker.tentative(item)),
                 tentative_reasons=checker.tentative(item),
                 evidence_basis="exploratory" if checker.exploratory(item) else "measured",
+                comparison=checker.comparison(item),
             )
         )
     # Measured evidence first: an exploratory suggestion never leads the list.

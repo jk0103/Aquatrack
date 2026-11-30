@@ -26,9 +26,10 @@ from aquatrack.analysis.pose.cleanup import DROPPED, CleanPose, Fix
 from aquatrack.contracts import AnalysisResult
 
 # 1.2: the tracking section carries its reasons and what went wrong.
+# 1.4: comparisons over the trusted cycles, computed for the interpreter.
 # 1.3: tracking is described for the swim itself, and changes of the person followed are
 # given by where they happened (whole clip, near the swim, inside the measured cycles).
-PROFILE_VERSION = "1.3"
+PROFILE_VERSION = "1.4"
 SAMPLES = 12  # per stroke cycle
 MAX_CYCLES = 6
 JOINTS = {
@@ -320,6 +321,16 @@ def build(pose: CleanPose, strokes: StrokeAnalysis, result: AnalysisResult) -> d
     quality = result.quality.model_dump(mode="json")
     tr = quality["tracking"]
     inside = tr.get("person_changes_in_cycles")
+    profile = _build(pose, strokes, result, quality, tr, inside)
+    # What differs between the trusted cycles, worked out here so that the interpreter can
+    # state it without computing a number (and the card shows the same values).
+    from aquatrack.analysis import advice_evidence
+
+    profile["motion"]["comparisons_over_trusted_cycles"] = advice_evidence.all_comparisons(profile)
+    return profile
+
+
+def _build(pose, strokes, result, quality, tr, inside) -> dict:
     return {
         "profile_version": PROFILE_VERSION,
         "session": {
