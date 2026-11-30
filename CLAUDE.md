@@ -138,7 +138,8 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   found. Its fix and the 9M safeguards (engine 0.2.0: `quality.out_of_picture`,
   `tracking.subject_uncertain`, a limited count under three cycles, advice checks 1.1;
   `docs/PHASE_9M_RELIABILITY.md`) are tested on synthetic swimmers and recalculated on saved
-  poses, and are in the worker image `cpu-9m`; no cloud analysis has run with them yet. Not yet run: any GPU (9B), a cancelled
+  poses, and are in the worker image `cpu-9m`, which ran once online on that clip
+  (`docs/PHASE_9N_ACCEPTANCE.md`: 25.9 /min limited, as in the local replay). Not yet run: any GPU (9B), a cancelled
   execution's recovery online, and a pool side-view clip of a different swimmer. Say which of
   these a claim rests on.
 - School demonstration (prepared 2026-11-16, not deployed): the real app restricted to

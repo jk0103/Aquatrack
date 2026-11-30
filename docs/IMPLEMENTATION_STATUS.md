@@ -194,6 +194,12 @@ Not solved: limb swaps on low-contrast clothing, choosing among several swimmers
 motion. Accuracy in the supported setting is still not validated.
 `docs/PHASE_9M_RELIABILITY.md`.
 
+9N (2026-11-30): the 9M image ran once online (execution `sz7dv`, engine 0.2.0) on the clip
+with the wrong stroke rate: 25.9 /min limited (33.5 before, about 26 by hand), tracking
+limited with 22.2 % of frames partly outside the picture, no AI suggestion. Verified with
+real cloud inference for this one clip only; limb swaps are still in the pose.
+`docs/PHASE_9N_ACCEPTANCE.md`.
+
 ## Result page redesign (2026-11-29)
 
 The result page now leads with the chosen topic (title, one instruction), then the stage,

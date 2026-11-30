@@ -142,7 +142,7 @@ Rollback: `gcloud run jobs update aquatrack-worker-cpu --region us-central1 --pr
 aquatrack-9b-test-516210 --image
 us-central1-docker.pkg.dev/aquatrack-9b-test-516210/aquatrack-test/worker@sha256:5e86adcda33161fae9ed81947ba903e5dd628c77895c218a4af8718d01515d9d`.
 
-**The new image has not run.** No execution was started with it (none was authorised), so
+(It ran once afterwards: `docs/PHASE_9N_ACCEPTANCE.md`.) At the time of this phase: **The new image has not run.** No execution was started with it (none was authorised), so
 that it starts, loads the models and completes an analysis is expected from an unchanged
 Dockerfile and dependency set, not observed. The first analysis after this is its first
 run; if it fails, roll back with the command above.
