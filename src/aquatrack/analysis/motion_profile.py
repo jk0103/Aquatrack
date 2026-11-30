@@ -25,7 +25,10 @@ from aquatrack.analysis.metrics.cycles import StrokeAnalysis
 from aquatrack.analysis.pose.cleanup import DROPPED, CleanPose, Fix
 from aquatrack.contracts import AnalysisResult
 
-PROFILE_VERSION = "1.2"  # 1.2: the tracking section carries its reasons and what went wrong
+# 1.2: the tracking section carries its reasons and what went wrong.
+# 1.3: tracking is described for the swim itself, and changes of the person followed are
+# given by where they happened (whole clip, near the swim, inside the measured cycles).
+PROFILE_VERSION = "1.3"
 SAMPLES = 12  # per stroke cycle
 MAX_CYCLES = 6
 JOINTS = {
@@ -105,6 +108,10 @@ def _metrics(result: AnalysisResult) -> list[dict]:
         }
         for m in result.metrics
     ]
+
+
+def _first(*values):
+    return next((v for v in values if v is not None), None)
 
 
 def followed_arm(result: AnalysisResult, strokes: StrokeAnalysis) -> str:
@@ -311,6 +318,8 @@ def build(pose: CleanPose, strokes: StrokeAnalysis, result: AnalysisResult) -> d
     """The profile of one analysed clip. `pose` and `strokes` must come from the same raw
     pose as `result` (cleaning and cycle detection are deterministic)."""
     quality = result.quality.model_dump(mode="json")
+    tr = quality["tracking"]
+    inside = tr.get("person_changes_in_cycles")
     return {
         "profile_version": PROFILE_VERSION,
         "session": {
@@ -338,9 +347,28 @@ def build(pose: CleanPose, strokes: StrokeAnalysis, result: AnalysisResult) -> d
             },
             # What went wrong with the following itself, as measured (1.2). Before this only
             # the grade reached the model: the reasons were stored under another name.
-            "swimmer_partly_outside_picture_pct": quality["tracking"].get("cut_off_pct"),
-            "box_moved_between_people": quality["tracking"].get("subject_uncertain"),
-            "other_person_followed_pct": quality["tracking"].get("other_swimmer_pct"),
+            # Measured on the swim window (clip.swim_start_s to swim_end_s), which is what
+            # the grade is judged on. Frames before the swimmer comes into the picture or
+            # after they leave it are not part of it.
+            "usable_pose_pct_of_swim": tr.get("swim_valid_pose_pct"),
+            "usable_pose_pct_of_whole_clip": quality.get("valid_pose_pct"),
+            "swimmer_partly_outside_picture_pct": _first(
+                tr.get("swim_cut_off_pct"), tr.get("cut_off_pct")
+            ),
+            "other_person_followed_pct": _first(
+                tr.get("swim_other_swimmer_pct"), tr.get("other_swimmer_pct")
+            ),
+            # Where the box moved from one person to another. Only changes inside the
+            # measured cycles can put someone else's strokes into a measurement; the
+            # others happened while the swimmer was not being measured.
+            "changes_of_person_followed": {
+                "inside_measured_cycles": inside,
+                "during_or_right_next_to_the_swim": tr.get("person_changes_near_swim"),
+                "in_whole_clip": tr.get("identity_breaks"),
+            },
+            "box_moved_between_people": bool(inside)
+            if inside is not None
+            else tr.get("subject_uncertain"),
         },
         "metrics": _metrics(result),
         "not_measurable": [u.model_dump(mode="json") for u in result.unavailable],

@@ -397,6 +397,19 @@ class TrackingQuality(BaseModel):
     # The box moved between people while the detector saw more than one: it is not certain
     # that everything followed was the same swimmer. None before engine 0.2.0.
     subject_uncertain: bool | None = None
+    # Engine 0.3.0. The same facts for the part of the clip that is analysed: the swim
+    # window (the longest stretch in which the detector has the target swimmer in the
+    # picture, `quality.swim_window`) and the frames from the first to the last cycle found.
+    # A person change far from the swim (a camera starting above water, people on the deck)
+    # says nothing about the cycles that were measured.
+    swim_valid_pose_pct: float | None = None  # valid pose, of the swim window's frames
+    swim_cut_off_pct: float | None = None
+    swim_other_swimmer_pct: float | None = None
+    # Places where the box moved to another run of frames: in the whole clip
+    # (`identity_breaks`), inside the swim window or within one bridged gap of its ends,
+    # and inside the stroke cycles. Only the last one holds the measurements back.
+    person_changes_near_swim: int | None = None
+    person_changes_in_cycles: int | None = None
 
 
 class QualityReport(BaseModel):
@@ -411,6 +424,8 @@ class QualityReport(BaseModel):
     frames_with_swimmer: int
     valid_pose_frames: int
     valid_pose_pct: float
+    # 0.3.0: the same over the swim window only; what the tracking grade is judged on.
+    swim_valid_pose_pct: float | None = None
     observed_pct: float
     interpolated_pct: float
     rejected_pct: float
@@ -1220,7 +1235,9 @@ class AdviceFrames(BaseModel):
 
 # 1.1: timing needs three reliable cycles; limited evidence and tracking faults make a
 # suggestion tentative.
-ADVICE_VERSION = "1.1"
+# 1.2: only a change of person inside the measured cycles makes a suggestion tentative for
+# that reason (profile 1.3).
+ADVICE_VERSION = "1.2"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"

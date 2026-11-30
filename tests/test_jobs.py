@@ -55,6 +55,7 @@ def test_request_queues_then_run_reaches_ready_with_real_results(store, source):
         "schemaVersion": "1.2",
         "grade": "good",
         "validPosePct": 100.0,
+        "swimValidPosePct": 100.0,
         "strokeMeasurable": True,
         "cyclesPerMin": 50.0,
         "strokeCount": None,  # the two-arm total of schema 1.0 is no longer produced

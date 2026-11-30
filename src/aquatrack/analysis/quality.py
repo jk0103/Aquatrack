@@ -10,6 +10,7 @@ trusted; those are separate levels in `AnalysisCoverage` (see `pipeline`).
 
 import numpy as np
 
+from aquatrack.analysis.metrics.cycles import SECTION_MAX_GAP_S
 from aquatrack.analysis.pose.wholebody import LEFT_FOOT, LEFT_HAND, RIGHT_FOOT, RIGHT_HAND
 from aquatrack.contracts import (
     BoxSource,
@@ -107,14 +108,62 @@ def filming_limitations(session: SessionInfo) -> list[str]:
     return notes
 
 
+def swim_window(raw: RawPose, pose: ProcessedPose) -> tuple[int, int] | None:
+    """First and last analysed frame of the longest stretch in which the detector has the
+    target swimmer in the picture, bridging gaps up to `SECTION_MAX_GAP_S`.
+
+    Deliberately taken from the detector's boxes and not from where the pose came out
+    usable: a frame in which the swimmer was found but the pose failed is inside the window
+    and counts against the tracking, so the window cannot be made to look good by leaving
+    out its own failures. What it leaves out is the part of a clip with nobody to follow
+    (a camera starting above the water, the pool before the swimmer arrives) and frames of
+    other people. A swimmer the detector misses for longer than the gap splits the window:
+    that part is then not judged, which the whole-clip figures still show."""
+    from aquatrack.analysis.processing import frame_boxes
+
+    seen = np.isfinite(frame_boxes(raw)).all(axis=1)
+    for s in pose.meta.segments:
+        if not s.accepted:
+            seen[s.start : s.end + 1] = False
+    frames = np.nonzero(seen)[0]
+    if len(frames) == 0:
+        return None
+    fps = pose.meta.fps
+    max_gap = max(1, round(SECTION_MAX_GAP_S * fps)) if fps else 1
+    breaks = np.nonzero(np.diff(frames) > max_gap)[0]
+    starts = np.concatenate([[0], breaks + 1])
+    ends = np.concatenate([breaks, [len(frames) - 1]])
+    longest = int(np.argmax(frames[ends] - frames[starts]))
+    return int(frames[starts[longest]]), int(frames[ends[longest]])
+
+
+def changes_between(pose: ProcessedPose, first: int, last: int) -> int:
+    """Places where the box moved from one run of frames to another with both runs touching
+    the frames `first` to `last`: the run left ends at or after `first` and the run entered
+    starts at or before `last`. A run that begins long after the previous one ended (the
+    swimmer coming into an empty picture) is not a change near those frames."""
+    runs = pose.meta.segments
+    return sum(
+        before.end >= first and after.start <= last
+        for before, after in zip(runs[:-1], runs[1:], strict=True)
+    )
+
+
 def build_quality_report(
     raw: RawPose,
     pose: ProcessedPose,
     reliable_cycles: int,
     session: SessionInfo,
     total_frames: int,
+    cycles: tuple[int, int] | None = None,
 ) -> QualityReport:
+    """`cycles` is the frames from the first to the last stroke cycle found. The grade is
+    judged on the swim window (`swim_window`): frames before the swimmer comes into the
+    picture or after they leave it are not tracking failures, and what happens in them
+    cannot touch a measurement. Everything inside the window counts as before. With nobody
+    detected the whole clip is judged."""
     n = len(pose)
+    window = swim_window(raw, pose)
     usable = np.isin(pose.state, (JointState.OBSERVED, JointState.INTERPOLATED))
     limb_state = pose.state[:, LIMBS]
     valid = (usable[:, TRUNK].sum(axis=1) >= VALID_MIN_TRUNK) & (
@@ -151,12 +200,32 @@ def build_quality_report(
 
     valid_pct = _pct(valid)
     parts = {name: _pct(usable[:, idx]) for name, idx in PARTS.items()}
-    valid_seconds = float(valid.sum()) / fps if fps else 0.0
+
+    # What the grade is judged on: the swim window when there is one.
+    lo, hi = window if window else (0, n - 1)
+    swim = slice(lo, hi + 1)
+    judged_valid = _pct(valid[swim])
+    judged_parts = {name: _pct(usable[swim][:, idx]) for name, idx in PARTS.items()}
+    judged_other = _pct(other[swim])
+    valid_seconds = float(valid[swim].sum()) / fps if fps else 0.0
+    several = recorded and bool((raw.candidates >= 2).any())
+    # A change of person inside the window, or within one bridged gap of its ends (the
+    # window itself bridges gaps of that length, so the swim may reach that far).
+    reach = max(1, round(SECTION_MAX_GAP_S * fps)) if fps else 1
+    near = changes_between(pose, lo - reach, hi + reach) if several else 0
+    inside = changes_between(pose, cycles[0], cycles[1]) if (several and cycles) else 0
+    if window:
+        tracking.swim_valid_pose_pct = judged_valid
+        tracking.swim_cut_off_pct = _pct(cut[swim])
+        tracking.swim_other_swimmer_pct = judged_other
+        tracking.person_changes_near_swim = near
+        tracking.person_changes_in_cycles = inside
+    where = "of the swim's frames" if window and (lo > 0 or hi < n - 1) else "of frames"
 
     reasons: list[str] = []
-    if valid_pct < INSUFFICIENT_MAX_VALID_PCT:
+    if judged_valid < INSUFFICIENT_MAX_VALID_PCT:
         reasons.append(
-            f"Only {valid_pct:.0f}% of frames have a usable pose "
+            f"Only {judged_valid:.0f}% {where} have a usable pose "
             f"(under {INSUFFICIENT_MAX_VALID_PCT:.0f}%)."
         )
     if valid_seconds < INSUFFICIENT_MIN_VALID_S:
@@ -167,24 +236,35 @@ def build_quality_report(
         grade = QualityGrade.INSUFFICIENT
     else:
         checks = [
-            (valid_pct >= GOOD_MIN_VALID_PCT, f"{valid_pct:.0f}% of frames have a usable pose"),
             (
-                parts["trunk"] >= GOOD_MIN_TRUNK_PCT,
-                f"shoulders and hips placed {parts['trunk']:.0f}%",
+                judged_valid >= GOOD_MIN_VALID_PCT,
+                f"{judged_valid:.0f}% {where} have a usable pose",
             ),
-            (parts["arms"] >= GOOD_MIN_ARMS_PCT, f"elbows and wrists placed {parts['arms']:.0f}%"),
             (
-                tracking.other_swimmer_pct <= GOOD_MAX_OTHER_SWIMMER_PCT,
-                f"{tracking.other_swimmer_pct:.0f}% of frames followed someone else",
+                judged_parts["trunk"] >= GOOD_MIN_TRUNK_PCT,
+                f"shoulders and hips placed {judged_parts['trunk']:.0f}%",
+            ),
+            (
+                judged_parts["arms"] >= GOOD_MIN_ARMS_PCT,
+                f"elbows and wrists placed {judged_parts['arms']:.0f}%",
+            ),
+            (
+                judged_other <= GOOD_MAX_OTHER_SWIMMER_PCT,
+                f"{judged_other:.0f}% {where} followed someone else",
             ),
         ]
-        if tracking.subject_uncertain:
+        if near:
             checks.append(
                 (
                     False,
-                    f"the box moved between people {tracking.identity_breaks} "
-                    f"time{'s' if tracking.identity_breaks != 1 else ''} with more than one "
-                    "person in the picture, so it is not certain one swimmer was followed",
+                    f"the box moved between people {near} time{'s' if near != 1 else ''} "
+                    "during the swim or right at its ends with more than one person in the "
+                    "picture, so it is not certain one swimmer was followed throughout"
+                    + (
+                        ""
+                        if inside or not cycles
+                        else " (none of them inside the stroke cycles that were measured)"
+                    ),
                 )
             )
         failed = [text for ok, text in checks if not ok]
@@ -195,9 +275,16 @@ def build_quality_report(
             else [f"Meets every criterion: {'; '.join(text for _, text in checks)}."]
         )
 
-    if cut.any():
+    away = tracking.identity_breaks - near
+    if several and away > 0:
         reasons.append(
-            f"In {_pct(cut):.0f}% of frames the swimmer reached the left or right edge of the "
+            f"The box also moved between people {away} time{'s' if away != 1 else ''} away "
+            "from the swim (before the swimmer came into the picture or after they left "
+            "it): that does not touch the measurements."
+        )
+    if cut[swim].any():
+        reasons.append(
+            f"In {_pct(cut[swim]):.0f}% {where} the swimmer reached the left or right edge of the "
             "picture, so part of the body was outside it: those frames are not counted as a "
             "usable pose and nothing is measured in them."
         )
@@ -208,6 +295,7 @@ def build_quality_report(
         frames_with_swimmer=int(np.isfinite(raw.keypoints[:, 0, 0]).sum()),
         valid_pose_frames=int(valid.sum()),
         valid_pose_pct=valid_pct,
+        swim_valid_pose_pct=tracking.swim_valid_pose_pct,
         observed_pct=_pct(limb_state == JointState.OBSERVED),
         interpolated_pct=_pct(limb_state == JointState.INTERPOLATED),
         rejected_pct=_pct(limb_state == JointState.REJECTED),

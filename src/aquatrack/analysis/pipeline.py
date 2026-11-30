@@ -169,7 +169,13 @@ def analyze(
         return round(float(raw.timestamps_s[i]), 3)
 
     reliable = sum(c.trusted for c in strokes.cycles)
-    quality = build_quality_report(raw, processed.pose, reliable, session, video.frame_count)
+    stretch = main_stretch(clean)
+    span = (
+        (min(c.start for c in strokes.cycles), max(c.end for c in strokes.cycles))
+        if strokes.cycles
+        else None
+    )
+    quality = build_quality_report(raw, processed.pose, reliable, session, video.frame_count, span)
 
     # Reasons to stand behind no number at all.
     withhold = ""
@@ -183,7 +189,6 @@ def analyze(
 
     side = camera_side(clean, raw.keypoints, strokes, session)
     use = arm_use(clean, strokes)
-    stretch = main_stretch(clean)
     frames = np.arange(stretch[0], stretch[1] + 1) if stretch else np.arange(0)
     if len(frames):
         horizon, horizon_source = horizontal(clean, frames, video_path)
@@ -191,6 +196,9 @@ def analyze(
         horizon, horizon_source = np.zeros(len(clean)), "frame horizontal"
     timed = biomechanics.timing_arm(strokes, side)
     view = view_check(clean, [c for c in strokes.cycles if c.trusted and c.arm == timed])
+    # Only a change of person inside the cycles can put someone else's strokes into a
+    # number; one before the swimmer appears or after they leave cannot.
+    changes = quality.tracking.person_changes_in_cycles or 0
     metrics = biomechanics.measure(
         clean,
         strokes,
@@ -204,12 +212,11 @@ def analyze(
         withhold,
         cut=out_of_picture(raw),
         hold=[
-            f"The box moved between people {quality.tracking.identity_breaks} "
-            f"time{'s' if quality.tracking.identity_breaks != 1 else ''} in this clip while "
-            "more than one person was in the picture, so it is not certain that every "
-            "number belongs to the same swimmer."
+            f"The box moved between people {changes} time{'s' if changes != 1 else ''} "
+            "between the first and the last stroke cycle while more than one person was in "
+            "the picture, so it is not certain that every number belongs to the same swimmer."
         ]
-        if quality.tracking.subject_uncertain
+        if changes
         else [],
     )
     arm = None if withhold else biomechanics.timing_arm(strokes, side)

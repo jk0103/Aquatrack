@@ -426,8 +426,9 @@ class Checker:
         q = self.tracking_quality
         if q.get("box_moved_between_people"):
             reasons.append(
-                "More than one person was in the picture and the box moved between them: it "
-                "is not certain all of this is the same swimmer."
+                "More than one person was in the picture and the box moved between them "
+                "during the strokes that were measured: it is not certain all of this is the "
+                "same swimmer."
             )
         elif q.get("grade") not in (None, "good"):
             reasons.append(

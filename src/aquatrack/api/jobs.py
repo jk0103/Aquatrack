@@ -684,6 +684,8 @@ def process(
                         "schemaVersion": result.schema_version,
                         "grade": result.quality.grade.value,
                         "validPosePct": result.quality.valid_pose_pct,
+                        # the share within the swim window (engine 0.3.0); lists show this
+                        "swimValidPosePct": result.quality.swim_valid_pose_pct,
                         "strokeMeasurable": result.stroke.measurable,
                         "cyclesPerMin": rate,  # the same number the result page shows
                         "strokeCount": result.stroke.stroke_count,

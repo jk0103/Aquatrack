@@ -60,6 +60,14 @@ described, faithfully, a timing difference between two "cycles" of which one was
 The profile (1.2) now also carries why the tracking was graded as it was. These checks act on
 the answer; they cannot detect a wrong measurement that is labelled reliable.
 
+Since profile 1.3 / checks 1.2 (2026-11-30) the tracking section describes the swim itself
+(usable pose of the swim window, beside the whole clip) and gives changes of the person followed
+by where they happened: inside the measured cycles, during or right next to the swim, in the
+whole clip. A suggestion is made tentative for "the box moved between people" only when a change
+lies inside the measured cycles. Before, 39 changes among people on the deck at the start and
+end of a clip were passed on as one number and the model warned that the strokes might be
+another swimmer's.
+
 Short clips are common, and a model will find a pattern in three cycles. Such a suggestion
 is kept, because it is still useful as something to look at, but it is marked `tentative`
 by the checks (not by the model, and not as a confidence score) with the reason shown to the

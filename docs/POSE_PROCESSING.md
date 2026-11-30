@@ -84,6 +84,25 @@ not a valid pose, whatever scores the model gave the joints it drew there. Found
 of a swimmer leaving the frame, graded "good, 100% valid" before; 22% to 66% of its frames are
 cut for any tolerance from 1 px to 2%. The share is stored as `tracking.cut_off_pct`.
 
+Since engine 0.3.0 (2026-11-30) the grade is judged on the **swim window**, not on the whole
+clip: the longest stretch in which the detector has the target swimmer in the picture, bridging
+gaps of up to 1 s (`quality.swim_window`). A camera that starts above the water, an empty pool
+before the swimmer arrives and frames of other people are outside it. The window is taken from
+the detector's boxes and not from where the pose came out usable, so a frame in which the swimmer
+was found and the pose failed is inside it and counts against the tracking. The whole-clip
+figures are still stored (`valid_pose_pct`, `tracking.*`); the window's are
+`swim_valid_pose_pct`, `tracking.swim_*`. On the reference clips the window is the whole clip
+and nothing changes. Limit: a swimmer the detector misses for more than 1 s splits the window,
+and the part outside it is not judged.
+
+A change of the person followed is counted by where it happened: in the whole clip
+(`identity_breaks`), during the swim or within 1 s of its ends (`person_changes_near_swim`:
+the grade is then at most limited), and between the first and the last stroke cycle
+(`person_changes_in_cycles`: only this holds every metric at limited; a cycle that runs across
+a change is not counted at all). Found on a real clip filmed with a camera that starts and ends
+above the water: 39 changes in the clip, all among people on the deck, none in the 15 s of
+cycles, yet under 0.2.0 every measurement was held at limited.
+
 Grade, from the data only:
 
 - **insufficient** if under 40% of frames have a valid pose, or under 2 s of valid pose in total.

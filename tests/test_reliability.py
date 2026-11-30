@@ -8,6 +8,7 @@ see docs/PHASE_9M_RELIABILITY.md.
 
 import copy
 
+import numpy as np
 import synthetic
 from conftest import make_raw_pose
 from test_advice import FakeInterpreter, analysed, answer, suggestion, swimmer
@@ -241,3 +242,155 @@ def test_no_model_call_is_made_when_no_cycle_is_trusted():
     fake = FakeInterpreter(answer())
     made = advice.build_advice(result, "a1", with_trusted(profile, 0), fake)
     assert fake.calls == 0 and made.source == "deterministic"
+
+
+# ---------- where a change of person happens (engine 0.3.0) ----------
+
+
+def with_runs(monkeypatch, raw, runs, people=True):
+    """Analyse `raw` as if the tracker had split it into these runs of frames
+    [(start, end, accepted)]. Frames between runs have no box and no pose; frames of a
+    rejected run are someone else (the pipeline drops their pose itself)."""
+    from aquatrack.analysis import pipeline
+
+    n = len(raw)
+    covered = np.zeros(n, dtype=bool)
+    for start, end, _ in runs:
+        covered[start : end + 1] = True
+    raw.boxes[~covered] = np.nan
+    raw.keypoints[~covered] = np.nan
+    raw.box_source[~covered] = 0
+    if people:
+        for start, end, accepted in runs:
+            if not accepted:
+                raw.candidates[start : end + 1] = 2
+    real = pipeline.process
+    segments = [Segment(start=s, end=e, accepted=a) for s, e, a in runs]
+
+    def patched(r):
+        from aquatrack.analysis import processing
+
+        monkeypatch.setattr(processing, "find_segments", lambda _: segments)
+        return real(r)
+
+    monkeypatch.setattr(pipeline, "process", patched)
+    return analysed_raw(raw)
+
+
+def measured_span(result, fps):
+    cycles = result.stroke.cycles
+    return round(min(c.start_s for c in cycles) * fps), round(max(c.end_s for c in cycles) * fps)
+
+
+def baseline():
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    result, metrics = analysed_raw(raw)
+    return result, metrics, len(raw), raw.meta.fps
+
+
+def test_people_followed_before_the_swimmer_arrives_do_not_touch_the_measurements(monkeypatch):
+    # Case A: someone on the deck, an empty picture for 2 s, then the swimmer.
+    plain, before, n, fps = baseline()
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    result, m = with_runs(monkeypatch, raw, [(0, 9, False), (12, 20, False), (71, n - 1, True)])
+    tr = result.quality.tracking
+    assert tr.subject_uncertain  # the clip as a whole still records it
+    assert tr.identity_breaks == 2 and tr.person_changes_in_cycles == 0
+    assert tr.person_changes_near_swim == 0
+    assert result.quality.grade is QualityGrade.GOOD
+    assert tr.swim_valid_pose_pct > 95 and result.quality.valid_pose_pct < 80
+    assert "away from the swim" in " ".join(result.quality.grade_reasons)
+    assert m["stroke_rate"].status is MetricStatus.RELIABLE
+    assert not any("same swimmer" in x.reason for x in result.metrics)
+
+
+def test_people_followed_after_the_swimmer_leaves_do_not_touch_the_measurements(monkeypatch):
+    plain, _, n, fps = baseline()
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    end = n - 70
+    result, m = with_runs(monkeypatch, raw, [(0, end, True), (n - 12, n - 1, False)])
+    tr = result.quality.tracking
+    assert tr.person_changes_in_cycles == 0 and tr.person_changes_near_swim == 0
+    assert result.quality.grade is QualityGrade.GOOD
+    assert m["stroke_rate"].status is MetricStatus.RELIABLE
+
+
+def test_a_change_of_person_right_at_the_end_of_the_swim_limits_the_grade_only(monkeypatch):
+    # The swimmer's run ends and another person's begins at once, after the last cycle:
+    # tracking cannot be called good, but no measured cycle is touched.
+    plain, _, n, fps = baseline()
+    ends = sorted(round(c.end_s * fps) for c in plain.stroke.cycles)
+    last = ends[len(ends) // 2]  # the swim is cut short here, a few frames after a cycle ends
+    assert last + 30 < n
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    result, m = with_runs(monkeypatch, raw, [(0, last + 2, True), (last + 3, last + 30, False)])
+    tr = result.quality.tracking
+    assert tr.person_changes_near_swim == 1 and tr.person_changes_in_cycles == 0
+    assert result.quality.grade is QualityGrade.LIMITED
+    assert "none of them inside the stroke cycles" in " ".join(result.quality.grade_reasons)
+    assert m["stroke_rate"].status is MetricStatus.RELIABLE
+    assert not any("same swimmer" in x.reason for x in result.metrics)
+
+
+def test_a_change_of_person_inside_a_cycle_cannot_be_ignored(monkeypatch):
+    # Case B: the box goes to someone else in the middle of the swim and comes back.
+    plain, _, n, fps = baseline()
+    first, last = measured_span(plain, fps)
+    mid = (first + last) // 2
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    result, m = with_runs(
+        monkeypatch, raw, [(0, mid, True), (mid + 1, mid + 4, False), (mid + 5, n - 1, True)]
+    )
+    tr = result.quality.tracking
+    assert tr.person_changes_in_cycles == 2
+    assert result.quality.grade is QualityGrade.LIMITED
+    measured = [x for x in result.metrics if x.value is not None]
+    assert measured and all(x.status is MetricStatus.LIMITED for x in measured)
+    assert all("same swimmer" in x.reason for x in measured)
+    across = [c for c in result.stroke.cycles if c.start_s * fps < mid + 1 <= c.end_s * fps]
+    assert not any(c.trusted for c in across)
+
+
+def test_two_accepted_runs_between_cycles_still_leave_the_subject_uncertain(monkeypatch):
+    # Case C: both runs were kept as the swimmer, but nothing shows they are one person.
+    plain, _, n, fps = baseline()
+    first, last = measured_span(plain, fps)
+    mid = (first + last) // 2
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    raw.candidates[:] = 2
+    result, _ = with_runs(monkeypatch, raw, [(0, mid, True), (mid + 1, n - 1, True)])
+    assert result.quality.tracking.person_changes_in_cycles == 1
+    measured = [x for x in result.metrics if x.value is not None]
+    assert measured and all(x.status is MetricStatus.LIMITED for x in measured)
+
+
+def test_pose_failures_while_the_swimmer_is_detected_count_against_the_swim_window():
+    # The window comes from the detector's boxes, so it cannot leave out its own failures.
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    n = len(raw)
+    raw.keypoints[n // 4 :] = np.nan  # found by the detector, no pose
+    result, _ = analysed_raw(raw)
+    assert result.quality.tracking.swim_valid_pose_pct < 40
+    assert result.quality.grade is QualityGrade.INSUFFICIENT
+
+
+def test_the_advice_profile_says_where_the_changes_of_person_were(monkeypatch):
+    from aquatrack.analysis import motion_profile
+    from aquatrack.analysis.metrics.cycles import analyze_strokes
+    from aquatrack.analysis.processing import process
+
+    plain, _, n, fps = baseline()
+    raw = make_raw_pose(xy=side_view(travel=1.0))
+    result, _ = with_runs(monkeypatch, raw, [(0, 9, False), (12, 20, False), (71, n - 1, True)])
+    clean = process(raw).clean
+    profile = motion_profile.build(clean, analyze_strokes(clean), result)
+    q = profile["tracking_quality"]
+    assert q["changes_of_person_followed"] == {
+        "inside_measured_cycles": 0,
+        "during_or_right_next_to_the_swim": 0,
+        "in_whole_clip": 2,
+    }
+    assert q["box_moved_between_people"] is False
+    assert q["usable_pose_pct_of_swim"] > q["usable_pose_pct_of_whole_clip"]
+    kept = advice.check(answer(suggestions=[]), profile)
+    assert kept["rejected"] == []
