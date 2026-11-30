@@ -3,7 +3,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { categoryLabel, emptyHeadline, evidenceLabel, parseAdvice } from "../app/lib/advice.ts";
+import {
+  categoryLabel,
+  emptyEvidence,
+  emptyHeadline,
+  evidenceLabel,
+  parseAdvice,
+} from "../app/lib/advice.ts";
 
 const suggestion = (n: number, extra: Record<string, unknown> = {}) => ({
   id: `s${n}`,
@@ -119,6 +125,17 @@ test("with nothing to work on the top of the result says which kind of nothing i
   const thinOff = emptyHeadline(off, true, "", true);
   assert.match(thinOff.lead, /too little to say there is no issue/);
   assert.match(thinOff.note, /AI coaching wasn't run/);
+  // Three or more clear cycles but the swimmer not followed cleanly: the timing stands, a
+  // technique recommendation does not. Not "too little swimming".
+  assert.equal(emptyEvidence("limited", 2), "thin");
+  assert.equal(emptyEvidence("good", 2), "thin");
+  assert.equal(emptyEvidence("limited", 5), "partial");
+  assert.equal(emptyEvidence("good", 5), "clear");
+  const partial = emptyHeadline(none, true, "", "partial");
+  assert.equal(partial.title, "Stroke timing measured, no technique change supported");
+  assert.equal(partial.lead, "A steady rhythm.");
+  assert.match(emptyHeadline(off, true, "", "partial").lead, /could be timed/);
+  assert.equal(emptyHeadline(none, true, "", "clear").title, "No clear technique issue in this clip");
 });
 
 test("an exploratory suggestion is marked as such; older documents count as measured", () => {

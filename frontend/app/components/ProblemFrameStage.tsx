@@ -609,7 +609,10 @@ function ResultStatsCard({
       ? Math.max(0, analysis.swimEnd - analysis.swimStart)
       : null;
   const pct = followed !== null ? Math.min(100, Math.round((followed / clip) * 100)) : 0;
-  const tracked = Math.round(analysis.quality.validPosePct);
+  // Of the swim itself where the analysis says so (engine 0.3.0); of the whole clip before.
+  const tracked = Math.round(
+    analysis.quality.swimValidPosePct ?? analysis.quality.validPosePct,
+  );
   return (
     <div className="flex h-full flex-col gap-3 rounded-2xl bg-surface p-4 shadow-xl ring-1 ring-sky-900/5">
       <div className="flex items-start gap-3">

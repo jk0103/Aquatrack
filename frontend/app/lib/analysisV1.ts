@@ -118,6 +118,8 @@ export type QualityReport = {
   totalFrames: number;
   analyzedFrames: number;
   validPosePct: number;
+  // Engine 0.3.0: the same over the swim window only (what the tracking grade is judged on).
+  swimValidPosePct: number | null;
   observedPct: number;
   interpolatedPct: number;
   rejectedPct: number;
@@ -388,6 +390,7 @@ export function parseAnalysisV1(raw: unknown): AnalysisV1 | null {
       totalFrames: num(q.total_frames) ?? 0,
       analyzedFrames: num(q.analyzed_frames) ?? 0,
       validPosePct: num(q.valid_pose_pct) ?? 0,
+      swimValidPosePct: num(q.swim_valid_pose_pct),
       observedPct: num(q.observed_pct) ?? 0,
       interpolatedPct: num(q.interpolated_pct) ?? 0,
       rejectedPct: num(q.rejected_pct) ?? 0,

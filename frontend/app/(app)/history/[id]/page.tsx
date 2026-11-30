@@ -26,7 +26,7 @@ import { Badge, ButtonLink, Card, LoadingState } from "@/app/components/ui";
 import { VideoPlayer } from "@/app/components/VideoPlayer";
 import { loadAnalysis } from "@/app/lib/analysisLoad";
 import type { AnalysisV1 } from "@/app/lib/analysisV1";
-import { emptyHeadline, type Advice } from "@/app/lib/advice";
+import { emptyEvidence, emptyHeadline, type Advice } from "@/app/lib/advice";
 import { loadAdvice } from "@/app/lib/adviceLoad";
 import {
   arrivalDeadline,
@@ -391,9 +391,12 @@ export default function UploadPage() {
                   advice,
                   analysis.stroke.measurable,
                   feedback?.recordingTips[0] ?? "",
-                  !!analysis.coverage &&
-                    (analysis.coverage.trackingGrade !== "good" ||
-                      analysis.coverage.cycles.reliable < 3),
+                  analysis.coverage
+                    ? emptyEvidence(
+                        analysis.coverage.trackingGrade,
+                        analysis.coverage.cycles.reliable,
+                      )
+                    : "clear",
                 )
           }
         />

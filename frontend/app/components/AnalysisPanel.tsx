@@ -610,6 +610,9 @@ function QualityCard({ quality }: { quality: QualityReport }) {
         <span className="text-sm text-slate-600">
           Usable pose in {pct(quality.validPosePct)} of {quality.analyzedFrames}{" "}
           frames
+          {quality.swimValidPosePct !== null &&
+            quality.swimValidPosePct !== quality.validPosePct &&
+            ` (${pct(quality.swimValidPosePct)} of the swim itself)`}
         </span>
       </div>
       <ul className="mb-4 space-y-1 text-sm text-slate-600">

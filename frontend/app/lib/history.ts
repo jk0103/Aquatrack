@@ -432,7 +432,8 @@ export function parseVideoFacts(id: string, raw: unknown): VideoFacts {
     fileName: str(v.fileName),
     analysisId: str(v.latestAnalysisId) || null,
     grade: grade ?? null,
-    validPosePct: num(s.validPosePct),
+    // of the swim itself where the analysis recorded it (engine 0.3.0), else of the clip
+    validPosePct: num(s.swimValidPosePct) ?? num(s.validPosePct),
     metricsReliable: reliable,
     metricsLimited: limited,
     metricsTotal:

@@ -160,13 +160,41 @@ export function evidenceLabel(ref: string): string {
 //   the clip could not be measured  -> say so, with the filming tip the feedback carries
 //   the AI read it and suggests nothing -> its own short summary
 //   no AI answer                      -> the measurements found nothing; say AI was not run
+// How much the result rests on when there is nothing to work on:
+//   "thin"    fewer than three clear stroke cycles: too little to judge anything;
+//   "partial" the stroke could be timed over three or more cycles, but the swimmer was not
+//             followed cleanly enough to stand behind a technique recommendation;
+//   "clear"   followed well, measured, and nothing stands out.
+export type EmptyEvidence = "thin" | "partial" | "clear";
+
+export function emptyEvidence(trackingGrade: string, reliableCycles: number): EmptyEvidence {
+  if (reliableCycles < 3) return "thin";
+  return trackingGrade === "good" ? "clear" : "partial";
+}
+
+const EMPTY_COPY: Record<EmptyEvidence, { title: string; nothing: string }> = {
+  thin: {
+    title: "Too little clear swimming to judge technique",
+    nothing:
+      "Nothing stands out in the few strokes that could be followed. That is too little to say there is no issue.",
+  },
+  partial: {
+    title: "Stroke timing measured, no technique change supported",
+    nothing:
+      "The stroke could be timed, but the swimmer was not followed cleanly enough to recommend a change.",
+  },
+  clear: {
+    title: "No clear technique issue in this clip",
+    nothing: "Nothing measured in this clip stands out as something to fix.",
+  },
+};
+
 export function emptyHeadline(
   advice: Advice | null,
   measurable: boolean,
   filmingTip: string,
-  // Little was followed (tracking below "good", or fewer than three clear stroke cycles):
-  // finding no issue in that little is not the same as there being none.
-  thin = false,
+  // `true` is the earlier name for "thin".
+  evidence: EmptyEvidence | boolean = "clear",
 ): { title: string; lead: string; note: string } {
   if (!measurable)
     return {
@@ -174,16 +202,14 @@ export function emptyHeadline(
       lead: "This clip didn't show enough clear strokes to measure.",
       note: filmingTip,
     };
-  const title = thin
-    ? "Too little clear swimming to judge technique"
-    : "No clear technique issue in this clip";
-  const nothing = thin
-    ? "Nothing stands out in the few strokes that could be followed. That is too little to say there is no issue."
-    : "Nothing measured in this clip stands out as something to fix.";
+  const kind: EmptyEvidence = evidence === true ? "thin" : evidence === false ? "clear" : evidence;
+  const { title, nothing } = EMPTY_COPY[kind];
   if (advice?.source === "ai")
     return {
       title,
-      lead: advice.summary || (thin ? nothing : "Nothing in this clip stands out as something to fix."),
+      lead:
+        advice.summary ||
+        (kind === "clear" ? "Nothing in this clip stands out as something to fix." : nothing),
       note: "",
     };
   return {

@@ -175,7 +175,8 @@ function toSummary(raw: unknown): AnalysisSummary | null {
   return {
     grade:
       s.grade === "good" || s.grade === "limited" || s.grade === "insufficient" ? s.grade : null,
-    validPosePct: num(s.validPosePct),
+    // of the swim itself where the analysis recorded it (engine 0.3.0), else of the clip
+    validPosePct: num(s.swimValidPosePct) ?? num(s.validPosePct),
     strokeMeasurable: s.strokeMeasurable === true,
     cyclesPerMin: num(s.cyclesPerMin),
     strokeCount: num(s.strokeCount),
