@@ -42,6 +42,13 @@ export type StageTopic = {
   suggestion: AdviceSuggestion | null;
   priority: FeedbackItem | null;
   noted?: AdviceNoted | null;
+  // The finding's id in the advice document ("s1", "n1"): also the id of its frame group.
+  // Absent for a measured priority.
+  findingId?: string;
+  // The technique domain (lib/domains.ts) and the measurements it is about: "" / [] when the
+  // record does not say (advice before 1.5, or a finding that belongs to no domain).
+  domain?: string;
+  metricKeys?: string[];
 };
 
 export const topicIdForSuggestion = (id: string): string => `s:${id}`;
@@ -56,6 +63,14 @@ const NO_FRAME_NOTE = {
   no_frame_rule: "This suggestion is about something a single frame can't show",
   no_cycles: "No stroke cycle was measured to take a frame from",
   no_trusted_frame: "Not enough clear frames to show this suggestion",
+  images_missing: "The frames saved for this suggestion could not be loaded",
+} as const;
+
+const NO_FRAME_NOTE_OBSERVATION = {
+  no_frame_rule: "This observation is about something a single frame can't show",
+  no_cycles: "No stroke cycle was measured to take a frame from",
+  no_trusted_frame: "Not enough clear frames to show this observation",
+  images_missing: "The frames saved for this observation could not be loaded",
 } as const;
 
 export function suggestionLabel(s: AdviceSuggestion): TopicLabel {
@@ -84,11 +99,15 @@ export function buildTopics(
       priority: p,
     };
   });
+  // The findings of the advice document, in the order it gives them (`advice.findings`:
+  // recommendations, then observations). Each is tied to its own frame group by its id,
+  // never by its place in a list.
+  const findings = new Map<string, StageTopic>();
   for (const s of advice?.suggestions ?? []) {
     const group = adviceFrames?.suggestions.find((g) => g.suggestionId === s.id);
     const frames = group?.frames ?? [];
     const label = suggestionLabel(s);
-    topics.push({
+    findings.set(s.id, {
       id: topicIdForSuggestion(s.id),
       kind: "ai",
       label,
@@ -104,12 +123,15 @@ export function buildTopics(
           : "No frames were saved for this suggestion",
       suggestion: s,
       priority: null,
+      findingId: s.id,
+      domain: s.domain,
+      metricKeys: s.metricKeys,
     });
   }
   for (const n of advice?.noted ?? []) {
     const group = adviceFrames?.suggestions.find((g) => g.suggestionId === n.id);
     const frames = group?.frames ?? [];
-    topics.push({
+    findings.set(n.id, {
       id: topicIdForNoted(n.id),
       kind: "noted",
       label: "noted",
@@ -117,12 +139,25 @@ export function buildTopics(
       frames,
       evidence: group?.evidence ?? "tracked",
       shows: frames.length ? (group?.shows ?? "") : "",
-      note: frames.length ? "" : "No frames were saved for this observation",
+      note: frames.length
+        ? ""
+        : group
+          ? NO_FRAME_NOTE_OBSERVATION[group.emptyReason || "no_trusted_frame"]
+          : "No frames were saved for this observation",
       suggestion: null,
       priority: null,
       noted: n,
+      findingId: n.id,
+      domain: n.domain,
+      metricKeys: n.metricKey ? [n.metricKey] : [],
     });
   }
+  for (const f of advice?.findings ?? []) {
+    const topic = findings.get(f.id);
+    if (topic) topics.push(topic);
+    findings.delete(f.id);
+  }
+  topics.push(...findings.values()); // nothing is dropped for not being listed
   return topics;
 }
 

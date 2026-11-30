@@ -58,6 +58,9 @@ export type MetricV1 = {
   samples: MetricSample[];
   basis: string;
   reason: string;
+  // 1.3: the technique domain it is reported under; "" on earlier results (lib/domains.ts
+  // then gives the same grouping).
+  domain: string;
   limitations: string[];
 };
 
@@ -165,6 +168,20 @@ export type AnalysisV1 = {
   quality: QualityReport;
   metrics: MetricV1[]; // empty for 1.0 results
   coverage: Coverage | null; // null for 1.0 results
+  // 1.3: the four technique domains as the result stores them; [] on earlier results
+  // (lib/domains.ts then groups the measurements by the same fixed mapping).
+  domains: StoredDomain[];
+};
+
+export type StoredDomain = {
+  id: string;
+  label: string;
+  metricKeys: string[];
+  reliable: number;
+  limited: number;
+  unavailable: number;
+  status: "measured" | "limited" | "unavailable";
+  note: string;
 };
 
 type Obj = Record<string, unknown>;
@@ -179,6 +196,24 @@ const statuses: MetricStatus[] = ["reliable", "limited", "unavailable"];
 const groups: MetricGroup[] = ["timing", "body", "arm", "consistency"];
 const arm = (v: unknown): "left" | "right" | null =>
   v === "left" || v === "right" ? v : null;
+
+function parseDomain(raw: unknown): StoredDomain[] {
+  const o = obj(raw);
+  const status = (["measured", "limited", "unavailable"] as const).find((s) => s === o?.status);
+  if (!o || !status || !str(o.id)) return [];
+  return [
+    {
+      id: str(o.id),
+      label: str(o.label),
+      metricKeys: list(o.metric_keys).filter((k): k is string => typeof k === "string"),
+      reliable: num(o.reliable) ?? 0,
+      limited: num(o.limited) ?? 0,
+      unavailable: num(o.unavailable) ?? 0,
+      status,
+      note: str(o.note),
+    },
+  ];
+}
 
 function parseMetric(raw: unknown): MetricV1[] {
   const o = obj(raw);
@@ -204,6 +239,7 @@ function parseMetric(raw: unknown): MetricV1[] {
       excludedCycles: num(o.excluded_cycles) ?? 0,
       coveragePct: num(o.coverage_pct),
       side: str(o.side) || null,
+      domain: str(o.domain),
       samples: list(o.samples).flatMap((x): MetricSample[] => {
         const sample = obj(x);
         const t = num(sample?.t_s);
@@ -412,6 +448,7 @@ export function parseAnalysisV1(raw: unknown): AnalysisV1 | null {
     },
     metrics: list(a.metrics).flatMap(parseMetric),
     coverage: parseCoverage(a.coverage),
+    domains: list(a.domains).flatMap(parseDomain),
   };
 }
 

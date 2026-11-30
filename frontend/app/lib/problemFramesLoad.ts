@@ -53,7 +53,11 @@ export async function loadAdviceFrames(
     return {
       ...group,
       frames: kept,
-      emptyReason: kept.length ? ("" as const) : group.emptyReason || ("no_trusted_frame" as const),
+      emptyReason: kept.length
+        ? ("" as const)
+        : group.frames.length
+          ? ("images_missing" as const) // frames were stored; their pictures cannot be loaded
+          : group.emptyReason || ("no_trusted_frame" as const),
     };
   });
   return { ...parsed, suggestions, urls };

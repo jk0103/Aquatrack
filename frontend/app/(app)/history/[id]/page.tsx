@@ -7,6 +7,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AdviceEvidence, hasAdviceEvidence } from "@/app/components/AdvicePanel";
 import { AnalysisPanel } from "@/app/components/AnalysisPanel";
 import { SavedPoseNotice } from "@/app/components/DemoNotice";
+import { DomainBreakdown } from "@/app/components/result/DomainBreakdown";
+import { ResultOverview } from "@/app/components/result/ResultOverview";
 import { FeedbackPanel } from "@/app/components/FeedbackPanel";
 import { InterpretationPanel } from "@/app/components/InterpretationPanel";
 import {
@@ -14,7 +16,7 @@ import {
   ResultPills,
 } from "@/app/components/ProblemFrameStage";
 import {
-  CoachCard,
+  FindingCards,
   CoachingPending,
   PlayFromFrame,
   ResultHeader,
@@ -294,6 +296,23 @@ export default function UploadPage() {
       player.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  // A finding chosen from elsewhere on the page (a measurement, a technique area): it
+  // becomes the open card and the stage's topic, and the card is brought into view.
+  function showFinding(topicId: string) {
+    setChosenTopic(topicId);
+    requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-topic="${CSS.escape(topicId)}"]`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" }),
+    );
+  }
+
+  function showStage() {
+    document
+      .querySelector("[data-stage]")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   function playFrom(seconds: number) {
     seek(seconds);
     // A play() cut short by a pause or another seek rejects; that is not an error here.
@@ -428,6 +447,12 @@ export default function UploadPage() {
                 )
           }
         />
+        <ResultOverview
+          analysis={analysis}
+          advice={advice}
+          topics={topics}
+          pendingCoaching={pendingCoaching || adviceLoading}
+        />
         <ProblemFrameStage
           video={video}
           analysis={analysis}
@@ -452,14 +477,14 @@ export default function UploadPage() {
           <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
             {topic && (
               <div className={`min-w-0 ${hasFrames ? "lg:col-span-2" : "lg:col-span-5"}`}>
-                <CoachCard
-                  topic={topic}
-                  main={topic.id === topics[0]?.id}
+                <FindingCards
                   topics={topics}
-                  onTopic={setChosenTopic}
+                  selectedId={topic.id}
+                  onSelect={setChosenTopic}
                   framesLoading={framesLoading}
                   frame={frameIndex}
                   onFrame={(i) => setPick({ topic: topic.id, i })}
+                  onShowFrames={showStage}
                 />
               </div>
             )}
@@ -488,6 +513,7 @@ export default function UploadPage() {
             <SavedPoseNotice />
           </div>
         )}
+        <DomainBreakdown analysis={analysis} topics={topics} onFinding={showFinding} />
         <div className="mt-6">
           <SuggestedPlanCard videoId={video.id} />
         </div>

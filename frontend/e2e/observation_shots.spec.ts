@@ -32,7 +32,7 @@ test("no suggestion: the measured difference is still shown, as an observation",
   const header = page.locator("main header").first();
   const card = page.locator('section[aria-label="About this focus"]');
   const stage = page.locator('section[aria-label="Your swim"]');
-  await expect(card.getByRole("heading", { level: 2 })).toBeVisible({ timeout: 30_000 });
+  await expect(card.getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
 
   // 1. The conclusion stays in the header: nothing is recommended.
   await expect(header.getByRole("heading", { level: 2 })).toHaveText(
@@ -44,7 +44,7 @@ test("no suggestion: the measured difference is still shown, as an observation",
   await expect(card).not.toContainText("Main focus");
   await expect(card).not.toContainText("What to try");
   await expect(card).not.toContainText("Drill");
-  await expect(card.getByRole("heading", { level: 2 })).toContainText("was measured longer");
+  await expect(card.getByRole("heading").first()).toContainText("was measured longer");
   // 3. Its numbers, 4. its frames, 5. what it may mean and why it is uncertain, 6. no change.
   const measured = card.locator('[aria-label="What was measured"]');
   await expect(measured).toContainText("Typical");

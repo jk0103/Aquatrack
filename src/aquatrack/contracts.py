@@ -22,7 +22,7 @@ SCHEMA_VERSION = "1.0"  # pose files (RawPose, ProcessedPose)
 # Analysis results. 1.1 adds `metrics` and `coverage` and more detail on stroke cycles; it
 # only adds fields, so 1.0 results stay readable and are never rewritten. 1.2 adds the five
 # exclusive arm classes (`ArmObservation.*_pct`), `coverage.view` and `Metric.excluded_cycles`.
-ANALYSIS_SCHEMA_VERSION = "1.2"
+ANALYSIS_SCHEMA_VERSION = "1.3"
 NUM_KEYPOINTS = 133
 # RawPose files written by the student's CLI before this schema existed.
 LEGACY_SCHEMA_VERSION = "0"
@@ -569,6 +569,25 @@ class Metric(BaseModel):
     basis: str = ""
     reason: str = ""  # why it is limited or unavailable
     limitations: list[str] = []
+    # 1.3: the technique domain it is reported under (analysis/domains.py). "" on results
+    # stored before 1.3: `domains.METRIC_DOMAIN[key]` gives the same answer for those.
+    domain: str = ""
+
+
+class DomainSummary(BaseModel):
+    """One of the four technique domains of a result (schema 1.3). All four are always
+    present, in a fixed order, also when nothing in a domain could be measured."""
+
+    id: Literal["body_position", "arm_technique", "kick_leg_position", "stroke_rhythm"]
+    label: str
+    metric_keys: list[str]  # the measurements of this domain, in display order
+    reliable: int = 0
+    limited: int = 0
+    unavailable: int = 0
+    # "measured": at least one reliable measurement; "limited": values, none reliable;
+    # "unavailable": nothing in this domain could be measured.
+    status: Literal["measured", "limited", "unavailable"] = "unavailable"
+    note: str = ""
 
 
 class CameraSide(BaseModel):
@@ -673,6 +692,7 @@ class AnalysisResult(BaseModel):
     unavailable: list[Unavailable] = []
     metrics: list[Metric] = []  # 1.1
     coverage: AnalysisCoverage | None = None  # 1.1
+    domains: list[DomainSummary] = []  # 1.3: the four technique domains; [] before 1.3
     artifacts: list[ArtifactRef] = []
     created_at: str = Field(default_factory=_now)
 
@@ -1183,6 +1203,9 @@ class ProblemFrame(BaseModel):
     # number it is ("0.83 s after reach"). Never a video time: that is `t_s`.
     measure: str = ""
     stands_out: bool = False  # this frame's cycle is the one the comparison flags
+    # Frames 1.3: unique within the document: "<finding id>-<video frame number>". The same
+    # video frame may serve two findings; its image is stored once.
+    frame_id: str = ""
 
 
 class ProblemFrames(BaseModel):
@@ -1205,11 +1228,20 @@ class ProblemFrames(BaseModel):
 # videos/{id}/frames/advice-{adviceId}, images beside the problem frames.
 
 # 1.1: frames say which measured value they stand for. 1.2: observations have frames too.
-ADVICE_FRAMES_VERSION = "1.2"
+# 1.3: every finding (any number) has its group, with kind, domain and frame ids.
+ADVICE_FRAMES_VERSION = "1.3"
 
 
 class SuggestionFrames(BaseModel):
+    """The frames of one finding. `suggestion_id` is the finding's id: a suggestion's ("s1")
+    or an observation's ("n1"), the same id as in `Advice.findings`."""
+
     suggestion_id: str
+    # Frames 1.3: what kind of finding the frames belong to, its technique domain and the
+    # measurement it is about ("" when it is not one of the twelve, or on earlier records).
+    kind: Literal["recommendation", "observation", ""] = ""
+    domain: str = ""
+    metric_key: str = ""
     feature: str = ""  # the cited value the frames were chosen from
     shows: str = ""  # what the frames show, in one plain sentence
     # How far the frames can be relied on: "tracked" (every drawn joint is one the analysis
@@ -1246,7 +1278,9 @@ class AdviceFrames(BaseModel):
 # out next to a mis-tracked cycle makes the suggestion tentative.
 # 1.4: a measured difference is stored as an observation of its own (`noted`), with frames,
 # whether or not there is a suggestion.
-ADVICE_VERSION = "1.4"
+# 1.5: any number of suggestions and observations, one per underlying measurement, each
+# with its technique domain; `findings` lists them in order.
+ADVICE_VERSION = "1.5"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1291,6 +1325,13 @@ class AdviceComparison(BaseModel):
     difference: float | None = None  # flagged value minus typical
     caveats: list[str] = []
     summary: str = ""
+    # Advice 1.5. `metric_key`: the one of the twelve measurements compared ("" when the
+    # comparison is of a per-cycle feature of the motion profile that is not one of them).
+    # `status`: that measurement's reliability in this clip ("reliable" / "limited"), "" for
+    # a per-cycle feature. `domain`: the technique domain (analysis/domains.py).
+    metric_key: str = ""
+    status: str = ""
+    domain: str = ""
 
 
 class AdviceNoted(BaseModel):
@@ -1305,6 +1346,8 @@ class AdviceNoted(BaseModel):
     comparison: AdviceComparison
     could_mean: str = ""  # a possibility, worded as one
     conclusion: str = ""  # that no technique change is recommended from this alone
+    domain: str = ""  # 1.5: the technique domain
+    metric_key: str = ""  # 1.5: the measurement it is about, when it is one of the twelve
 
 
 class AdviceSuggestion(BaseModel):
@@ -1337,6 +1380,26 @@ class AdviceSuggestion(BaseModel):
     # Advice 1.3: the measured comparison this suggestion rests on, set by the checks.
     # None on earlier records and when what it cites has no per-cycle series.
     comparison: AdviceComparison | None = None
+    # Advice 1.5, set by the checks. `domain`: the technique domain (the model's own when it
+    # named a valid one, else derived from what it cites). `metric_keys`: which of the
+    # twelve measurements it cites, with `metric_status` their reliability in this clip.
+    domain: str = ""
+    metric_keys: list[str] = []
+    metric_status: dict[str, str] = {}
+
+
+class AdviceFinding(BaseModel):
+    """One entry of `Advice.findings`: a recommendation (an AI suggestion that passed the
+    checks) or an observation (a measured difference, `Advice.noted`). `id` is the id of
+    that suggestion or observation and of its group in the frames document
+    (`SuggestionFrames.suggestion_id`)."""
+
+    id: str
+    kind: Literal["recommendation", "observation"]
+    domain: str = ""  # "" when it belongs to none of the four
+    title: str = ""
+    metric_keys: list[str] = []
+    order: int = 0  # 1-based position in the document
 
 
 class AdvicePractice(BaseModel):
@@ -1389,8 +1452,12 @@ class Advice(BaseModel):
     consistent: list[AdviceObservation] = []  # what looks consistent: never a problem
     suggestions: list[AdviceSuggestion] = []  # at most three
     # Advice 1.4: measured differences shown as observations, independent of the
-    # suggestions (and of whether a model was used at all). At most one.
+    # suggestions (and of whether a model was used at all). 1.5: as many as the evidence
+    # supports, one per underlying measurement, strongest first.
     noted: list[AdviceNoted] = []
+    # Advice 1.5: every finding of this document in display order, recommendations first:
+    # the one list a page needs to lay out findings by domain and find their frames.
+    findings: list[AdviceFinding] = []
     general_practice: list[AdvicePractice] = []
     rejected: list[AdviceRejected] = []
     limitations: list[str] = []

@@ -7,4 +7,6 @@
 # 0.3.0 (2026-11-30): tracking is graded on the swim window, not on the whole clip, and a
 # change of the person followed holds the measurements back only when it lies inside the
 # stroke cycles (docs/PHASE_9O_SWIM_WINDOW.md). 0.2.0 judged both over the whole clip.
-__version__ = "0.3.0"
+# 0.4.0 (2026-11-30): results are reported in four technique domains (schema 1.3), and an
+# analysis may carry any number of observations and recommendations (advice 1.5).
+__version__ = "0.4.0"

@@ -1121,10 +1121,23 @@ def advise_video(
                 "model": existing.get("model") or "",
                 "analysisId": analysis_id,
                 "suggestions": len(existing.get("suggestions") or []),
+                # advice 1.5: observations, and how many findings each domain has
+                "observations": len(existing.get("noted") or []),
+                "findingsByDomain": _by_domain(existing.get("findings") or []),
             },
         },
     )
     return {"id": aid, **existing}
+
+
+def _by_domain(findings: list[dict]) -> dict[str, int]:
+    """How many findings each technique domain has, for lists that show a result without
+    opening it. Domains without one are left out; a finding of no domain is not counted."""
+    out: dict[str, int] = {}
+    for f in findings:
+        if f.get("domain"):
+            out[f["domain"]] = out.get(f["domain"], 0) + 1
+    return out
 
 
 def regenerate_advice(store: Store, video_id: str, uid: str) -> dict[str, Any]:

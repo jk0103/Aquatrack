@@ -112,6 +112,7 @@ export function ProblemFrameStage({
     <>
       <section
         aria-label="Your swim"
+        data-stage
         className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-sky-800 to-cyan-800 shadow-sm"
       >
         <PoolBackdrop />
@@ -303,6 +304,10 @@ function AnnotatedFrame({
   const box = (closeUp && focusBox(frame)) || { x: 0, y: 0, w, h };
   const k = box.w / 400; // the example's callout is drawn on a 400-unit-wide frame
   const said = frame.arrows.map((a) => a.label).join("; ");
+  // A picture that cannot be loaded (no link for it, or the link fails) is said to be
+  // missing; the joints and the measured value of that frame are still drawn in its place.
+  const [failed, setFailed] = useState(false);
+  const missing = !url || failed;
   return (
     <svg
       viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
@@ -335,7 +340,28 @@ function AnnotatedFrame({
           <path d="M0 0 L10 5 L0 10 z" fill="#7dd3fc" />
         </marker>
       </defs>
-      <image href={url} width={w} height={h} preserveAspectRatio="xMidYMid meet" />
+      {missing ? (
+        <g data-frame-missing>
+          <rect width={w} height={h} fill="#0c4a6e" opacity="0.55" />
+          <text
+            x={box.x + box.w / 2}
+            y={box.y + 22 * k}
+            textAnchor="middle"
+            fontSize={11 * k}
+            fill="#e0f2fe"
+          >
+            This frame&rsquo;s picture could not be loaded. Its joints and value are still shown.
+          </text>
+        </g>
+      ) : (
+        <image
+          href={url}
+          width={w}
+          height={h}
+          preserveAspectRatio="xMidYMid meet"
+          onError={() => setFailed(true)}
+        />
+      )}
       {overlay && frame.skeleton && (
         <SkeletonOverlay
           skeleton={frame.skeleton}
@@ -595,17 +621,35 @@ function Filmstrip({
               i === selected ? "ring-amber-400" : "ring-white/20 hover:ring-white/60"
             }`}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage link */}
-            <img
-              src={urls[f.image]}
-              alt=""
-              className="h-12 w-20 object-cover sm:h-16 sm:w-28"
-              loading="lazy"
-            />
+            <Thumb url={urls[f.image] ?? ""} time={formatClock(f.t)} />
           </button>
         </li>
       ))}
     </ol>
+  );
+}
+
+// A frame's small picture, or its time when the picture cannot be loaded.
+function Thumb({ url, time }: { url: string; time: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!url || failed)
+    return (
+      <span
+        data-frame-missing
+        className="flex h-12 w-20 items-center justify-center bg-sky-950/60 text-[11px] font-medium text-sky-100 tabular-nums sm:h-16 sm:w-28"
+      >
+        {time}
+      </span>
+    );
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- signed Storage link
+    <img
+      src={url}
+      alt=""
+      className="h-12 w-20 object-cover sm:h-16 sm:w-28"
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
   );
 }
 

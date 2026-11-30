@@ -349,3 +349,26 @@ test("topics get short names, numbered when two share one", () => {
     "Legs and kick",
   ]);
 });
+
+test("frames that were stored but cannot be loaded are not called unclear frames", () => {
+  const advice = parseAdvice({
+    advice_version: "1.5",
+    source: "ai",
+    suggestions: [
+      { id: "s1", title: "A", category: "timing", noticed: "n", why_it_may_matter: "w", try_this: "t" },
+    ],
+  });
+  const frames = parseAdviceFrames({
+    frames_version: "1.3",
+    kind: "advice",
+    suggestions: [{ suggestion_id: "s1", frames: [], empty_reason: "" }],
+  })!;
+  const lost = {
+    ...frames,
+    suggestions: frames.suggestions.map((g) => ({ ...g, emptyReason: "images_missing" as const })),
+    urls: {},
+  };
+  const [topic] = buildTopics([], null, advice, lost);
+  assert.equal(topic.frames.length, 0);
+  assert.equal(topic.note, "The frames saved for this suggestion could not be loaded");
+});

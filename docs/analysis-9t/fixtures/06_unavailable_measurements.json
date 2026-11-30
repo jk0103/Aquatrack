@@ -1,0 +1,419 @@
+{
+ "_case": "Insufficient tracking: all twelve measurements unavailable.",
+ "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
+ "advice": {
+  "advice_version": "1.5",
+  "analysis_id": "EXAMPLE_ANALYSIS",
+  "analysis_schema_version": "1.3",
+  "consistent": [],
+  "created_at": "2026-11-30T00:00:00+00:00",
+  "data_quality": [],
+  "engine_version": "0.4.0",
+  "fallback_reason": "AI advice is not enabled",
+  "findings": [],
+  "general_practice": [
+   {
+    "activity_id": "tech.count_strokes",
+    "instructions": [
+     "Swim one length of easy freestyle and count every hand entry.",
+     "Rest, then swim the next length at the same easy effort and count again.",
+     "Just notice whether the count stays the same. There is no number to aim for."
+    ],
+    "name": "Count your strokes",
+    "purpose": "Notice your own stroke rhythm from one length to the next.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   },
+   {
+    "activity_id": "tech.even_pace",
+    "instructions": [
+     "Swim each repeat of freestyle at the same comfortable effort, not fast.",
+     "Try to make the last repeat feel the same as the first.",
+     "If the effort starts to climb, rest longer before the next one."
+    ],
+    "name": "Even-effort repeats",
+    "purpose": "Practise swimming repeats at one steady, comfortable effort.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   },
+   {
+    "activity_id": "tech.head_still",
+    "instructions": [
+     "Swim easy freestyle looking down and slightly forward.",
+     "Keep your head still between breaths and turn it only to breathe.",
+     "Keep the kick small and steady."
+    ],
+    "name": "Still head, eyes down",
+    "purpose": "Practise a steady head position while swimming easy freestyle.",
+    "reason": "General freestyle practice. It is not based on a problem found in this video."
+   }
+  ],
+  "library_version": "2026.11-1",
+  "limitations": [],
+  "model": "",
+  "noted": [],
+  "observations": [],
+  "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "profile_version": "1.5",
+  "prompt_version": "",
+  "reasoning_effort": "",
+  "rejected": [],
+  "source": "deterministic",
+  "suggestions": [],
+  "summary": "",
+  "trusted_cycles": 0,
+  "usage": {},
+  "video_id": "vid1"
+ },
+ "analysis": {
+  "coverage": {
+   "metrics_limited": 0,
+   "metrics_reliable": 0,
+   "metrics_unavailable": 12,
+   "summary": "0 of 12 measurements could be made from this clip: 0 met their reliability criteria, 0 are limited.",
+   "tracking_grade": "insufficient"
+  },
+  "domains": [
+   {
+    "id": "body_position",
+    "label": "Body Position",
+    "limited": 0,
+    "metric_keys": [
+     "body_line_angle",
+     "head_height"
+    ],
+    "note": "None of these measurements could be made from this clip.",
+    "reliable": 0,
+    "status": "unavailable",
+    "unavailable": 2
+   },
+   {
+    "id": "arm_technique",
+    "label": "Arm Technique",
+    "limited": 0,
+    "metric_keys": [
+     "pull_depth",
+     "elbow_angle_min",
+     "catch_forearm_angle",
+     "pull_path_variation"
+    ],
+    "note": "None of these measurements could be made from this clip.",
+    "reliable": 0,
+    "status": "unavailable",
+    "unavailable": 4
+   },
+   {
+    "id": "kick_leg_position",
+    "label": "Kick & Leg Position",
+    "limited": 0,
+    "metric_keys": [
+     "leg_line_angle"
+    ],
+    "note": "None of these measurements could be made from this clip.",
+    "reliable": 0,
+    "status": "unavailable",
+    "unavailable": 1
+   },
+   {
+    "id": "stroke_rhythm",
+    "label": "Stroke Rhythm & Consistency",
+    "limited": 0,
+    "metric_keys": [
+     "stroke_rate",
+     "cycle_duration",
+     "cycle_count",
+     "rhythm_variation",
+     "cycle_time_change"
+    ],
+    "note": "None of these measurements could be made from this clip.",
+    "reliable": 0,
+    "status": "unavailable",
+    "unavailable": 5
+   }
+  ],
+  "engine_version": "0.4.0",
+  "metrics": [
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Full arm cycles per minute. One cycle is one full turn of one arm, so both arms together make two strokes per cycle.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "timing",
+    "high": null,
+    "key": "stroke_rate",
+    "kind": "temporal",
+    "label": "Stroke rate",
+    "limitations": [
+     "From the cycles that could be followed; a short clip covers only a few."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "cycles/min",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Median time from one mid-pull of an arm to its next.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "timing",
+    "high": null,
+    "key": "cycle_duration",
+    "kind": "temporal",
+    "label": "Time per stroke cycle",
+    "limitations": [
+     "Timed to the nearest video frame."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "s",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Whole cycles of one arm between its first and last mid-pull in the clip. Each cycle is two arm strokes (one per arm).",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "timing",
+    "high": null,
+    "key": "cycle_count",
+    "kind": "temporal",
+    "label": "Stroke cycles counted",
+    "limitations": [
+     "Not the number of strokes in a length: the clip's first and last part-cycles are left out."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "cycles",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "How much the cycle time changes from cycle to cycle (standard deviation as a share of the mean). Lower means a steadier rhythm.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "consistency",
+    "high": null,
+    "key": "rhythm_variation",
+    "kind": "temporal",
+    "label": "Rhythm variation",
+    "limitations": [
+     "With few cycles one odd cycle moves this a lot.",
+     "It does not say why the rhythm changed (a breath, a turn, the camera)."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "%",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Angle of the shoulder-hip-ankle line against the direction of travel. 0 is level; positive means the feet are lower than the shoulders.",
+    "domain": "body_position",
+    "excluded_cycles": 0,
+    "group": "body",
+    "high": null,
+    "key": "body_line_angle",
+    "kind": "geometric",
+    "label": "Body line angle",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "Depends on knowing which way is level in the picture.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "deg",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Angle of the hip-to-ankle line against the trunk line carried on past the hips. 0 is one straight line; positive means the legs sit below it.",
+    "domain": "kick_leg_position",
+    "excluded_cycles": 0,
+    "group": "body",
+    "high": null,
+    "key": "leg_line_angle",
+    "kind": "geometric",
+    "label": "Legs against the trunk line",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "The kick moves the ankles; the median over each cycle is used.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "deg",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "How far the middle of the face sits above (positive) or below the trunk line carried forward past the shoulders. 0 is in line with the trunk.",
+    "domain": "body_position",
+    "excluded_cycles": 0,
+    "group": "body",
+    "high": null,
+    "key": "head_height",
+    "kind": "geometric",
+    "label": "Head against the trunk line",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "The face points stand in for the head; the trunk line shifts a little as the shoulders roll.",
+     "Includes the moments of breathing.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "trunk lengths",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Deepest point of the wrist below the shoulder during the underwater pull, for the arm nearer the camera.",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "arm",
+    "high": null,
+    "key": "pull_depth",
+    "kind": "geometric",
+    "label": "Pull depth",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "Only the arm nearer the camera; the other arm is not measured.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "trunk lengths",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Smallest elbow angle seen in the picture while the arm passes under the shoulder, for the arm nearer the camera (180 is a straight arm).",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "arm",
+    "high": null,
+    "key": "elbow_angle_min",
+    "kind": "proxy",
+    "label": "Elbow bend in the pull (2D)",
+    "limitations": [
+     "A picture angle, not the true joint angle: an arm bent toward or away from the camera looks straighter or more bent than it is.",
+     "Only the arm nearer the camera, and not the end of the push: near the hip and the surface the wrist is often placed wrongly.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "deg",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "How far the forearm still points forward, away from straight down, at the moment the upper arm has dropped 45 degrees below the direction of travel, for the arm nearer the camera. 0 is a forearm pointing straight down.",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "arm",
+    "high": null,
+    "key": "catch_forearm_angle",
+    "kind": "proxy",
+    "label": "Forearm angle at the catch (2D)",
+    "limitations": [
+     "A picture angle: a forearm turned toward or away from the camera looks more or less vertical than it is.",
+     "Only the arm nearer the camera, and only pulls whose start was followed.",
+     "Checked against human labels on SWIM-360 (370 frames, 9 freestyle swims): forearm direction within 2.4 degrees typically, 6.7 degrees in 9 of 10 frames, for a visible arm. Not checked as a whole metric on full clips."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "deg",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "How far each pull's wrist path (relative to the shoulder) is from the average path of the same arm. Lower means the pulls repeat more closely.",
+    "domain": "arm_technique",
+    "excluded_cycles": 0,
+    "group": "consistency",
+    "high": null,
+    "key": "pull_path_variation",
+    "kind": "geometric",
+    "label": "Pull path variation",
+    "limitations": [
+     "Measured in the picture, from one side camera: movement toward or away from the camera is not seen.",
+     "Pose noise adds to it, so it never reaches 0.",
+     "Only the arm nearer the camera.",
+     "Checked on two real clips of one swimmer; not scientifically validated."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "trunk lengths",
+    "value": null
+   },
+   {
+    "basis": "",
+    "coverage_pct": null,
+    "description": "Median cycle time in the last third of the swim minus the first third.",
+    "domain": "stroke_rhythm",
+    "excluded_cycles": 0,
+    "group": "consistency",
+    "high": null,
+    "key": "cycle_time_change",
+    "kind": "temporal",
+    "label": "Cycle time, start to end",
+    "limitations": [
+     "A change in a short clip is not evidence of fatigue."
+    ],
+    "low": null,
+    "n_cycles": 0,
+    "reason": "The swimmer could not be followed reliably enough in this clip.",
+    "side": null,
+    "status": "unavailable",
+    "unit": "s",
+    "value": null
+   }
+  ],
+  "schema_version": "1.3"
+ },
+ "frames": null
+}

@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from aquatrack import __version__
-from aquatrack.analysis import biomechanics
+from aquatrack.analysis import biomechanics, domains
 from aquatrack.analysis.horizon import horizontal
 from aquatrack.analysis.metrics.cycles import StrokeAnalysis, analyze_strokes, main_stretch
 from aquatrack.analysis.processing import Processed, process
@@ -262,6 +262,8 @@ def analyze(
         ],
         median_cycle_s=by_key["cycle_duration"].value,
     )
+    for m in metrics:
+        m.domain = domains.METRIC_DOMAIN.get(m.key, "")
     result = AnalysisResult(
         engine_version=__version__,
         video_id=video_id,
@@ -278,5 +280,6 @@ def analyze(
         unavailable=unavailable,
         metrics=metrics,
         coverage=coverage,
+        domains=domains.summarise(metrics),
     )
     return result, processed.pose
