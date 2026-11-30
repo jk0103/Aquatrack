@@ -247,3 +247,30 @@ test("an earlier stored result still loads; dark mode and reduced motion", async
   }
   expect(errors).toEqual([]);
 });
+
+test("a picture whose link fails in the browser is marked, and the page keeps working", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  // The links are given out, but the pictures themselves do not arrive.
+  await page.route(/\/o\/analysis%2F.*\.jpg.*alt=media/, (route) => route.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page, { email: account.email, password: account.password, name: "" });
+  await open(page, "multi-across-domains");
+  const thumbs = stage(page).getByRole("button", { name: /^Frame at / });
+  await expect(thumbs).toHaveCount(3);
+  await expect(thumbs.locator("[data-frame-missing]")).toHaveCount(3);
+  await expect(stage(page)).toContainText("picture could not be loaded");
+  // the frame's own joints and value are still there, and the frames can be stepped through
+  await thumbs.nth(1).click();
+  await expect(thumbs.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(stage(page)).toContainText("picture could not be loaded");
+  await findings(page).locator("[data-finding]").nth(1).locator("[data-open-finding]").click();
+  await expect(page.locator('section[aria-label="About this focus"]')).toHaveAttribute(
+    "data-finding",
+    "s2",
+  );
+  await page.screenshot({ path: shot("multi-across-domains", "pictures-fail-1440"), animations: "disabled" });
+  expect(errors).toEqual([]);
+});
