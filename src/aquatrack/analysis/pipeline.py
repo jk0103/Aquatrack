@@ -281,5 +281,66 @@ def analyze(
         metrics=metrics,
         coverage=coverage,
         domains=domains.summarise(metrics),
+        surface_reference=_surface_reference(
+            clean, frames, video_path, strokes, timed, raw.timestamps_s, horizon_source
+        ),
     )
     return result, processed.pose
+
+
+SURFACE_NOTE = (
+    "Experimental. Level is taken at the swimmer's own position from the pool's lines along "
+    "the lane, allowing for the camera turning to follow the swimmer. The water surface "
+    "itself is not detected, and this value has not been checked against an independent "
+    "measurement. It is shown beside the body line angle, not instead of it."
+)
+
+
+def _surface_reference(clean, frames, video_path, strokes, timed, timestamps_s, source):
+    """The experimental body line against level at the swimmer (schema 1.4); None when
+    there is no video to read the pool's lines from. Never raises: it is an extra."""
+    from aquatrack.analysis import surface_reference as sr
+    from aquatrack.contracts import MetricSample, SurfaceReference
+
+    if video_path is None or not len(frames):
+        return None
+    try:
+        ref = sr.reference(clean, frames, video_path)
+        cycles = [c for c in strokes.cycles if c.trusted and c.arm == timed]
+        have = ~np.isnan(ref.angles[frames])
+        out = SurfaceReference(
+            frames_sampled=ref.sampled,
+            frames_with_reference=ref.found,
+            coverage_pct=round(100 * float(have.mean()), 1),
+            cycles_of_swim=len(cycles),
+            compared_with=source,
+            note=SURFACE_NOTE,
+        )
+        if ref.why_not:
+            out.reason = ref.why_not[:1].upper() + ref.why_not[1:] + "."
+            return out
+        measured = sr.body_line(clean, ref, cycles)
+        if len(measured) < sr.MIN_CYCLES:
+            out.reason = (
+                f"The pool's lines gave a level reference in {len(measured)} of the "
+                f"{len(cycles)} reliable stroke cycles (at least {sr.MIN_CYCLES} needed)."
+            )
+            return out
+        values = np.array([v for _, v, _ in measured])
+        out.status = "experimental"
+        out.value = round(float(np.median(values)), 1)
+        out.low = round(float(np.percentile(values, 25)), 1)
+        out.high = round(float(np.percentile(values, 75)), 1)
+        out.n_cycles = len(measured)
+        out.samples = [
+            MetricSample(
+                t_s=round(float(timestamps_s[k]), 3),
+                value=round(v, 1),
+                start_s=round(float(timestamps_s[c.start]), 3),
+                end_s=round(float(timestamps_s[min(c.end, len(timestamps_s) - 1)]), 3),
+            )
+            for c, v, k in measured
+        ]
+        return out
+    except Exception:  # an experimental extra never costs the swimmer the analysis
+        return None

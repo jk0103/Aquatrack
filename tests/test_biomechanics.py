@@ -325,7 +325,7 @@ def test_tracking_grade_and_analysis_coverage_are_separate():
 
 def test_schema_adds_fields_and_older_documents_still_load():
     result, _ = run(side_view())
-    assert result.schema_version == ANALYSIS_SCHEMA_VERSION == "1.3"
+    assert result.schema_version == ANALYSIS_SCHEMA_VERSION == "1.4"
     doc = result.to_firestore()
     assert doc["metrics"] and doc["coverage"]["cycles"]["arm"] == "right"
     # A Phase 1 document: no metrics, no coverage, no cycle kinds.
