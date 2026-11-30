@@ -43,7 +43,9 @@ export type ProblemFrame = {
   // The measured value this frame stands for, in words that say what kind of number it is
   // ("0.83 s after reach"): never a video time, which is `t`. "" on earlier records.
   measure: string;
-  standsOut: boolean; // its cycle is the one the suggestion's comparison flags
+  standsOut: boolean;
+  // Frames 1.3: "<finding id>-<video frame number>", unique in the document. "" before.
+  frameId: string; // its cycle is the one the suggestion's comparison flags
 };
 
 export type EmptyReason = "" | "no_issue" | "no_frame_rule" | "no_trusted_frame";
@@ -153,6 +155,7 @@ function parseFrame(raw: unknown): ProblemFrame[] {
       role: o.role === "start" || o.role === "end" ? o.role : "",
       measure: str(o.measure),
       standsOut: o.stands_out === true,
+      frameId: str(o.frame_id),
     },
   ];
 }
@@ -166,7 +169,12 @@ export type FrameEvidence = "tracked" | "estimated" | "exploratory";
 export type SuggestionEmptyReason = "" | "no_frame_rule" | "no_cycles" | "no_trusted_frame";
 
 export type SuggestionFrames = {
+  // The finding's id ("s1" a recommendation, "n1" an observation): the name is historical.
   suggestionId: string;
+  // Frames 1.3; "" on earlier records.
+  kind: "recommendation" | "observation" | "";
+  domain: string;
+  metricKey: string;
   feature: string;
   shows: string;
   evidence: FrameEvidence;
@@ -203,6 +211,9 @@ export function parseAdviceFrames(raw: unknown): AdviceFrames | null {
     return [
       {
         suggestionId,
+        kind: go.kind === "recommendation" || go.kind === "observation" ? go.kind : "",
+        domain: str(go.domain),
+        metricKey: str(go.metric_key),
         feature: str(go.feature),
         shows: str(go.shows),
         // Frames whose joints are not all verified can never be shown as tracked.

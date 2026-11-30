@@ -8,6 +8,8 @@
 // feedback and only the general practice from here.
 // Pure parsing: no Firebase.
 
+import { formatValue } from "./measureFormat.ts";
+
 export type AdviceStatement = { statement: string; evidenceRefs: string[]; timesS: number[] };
 
 export type AdviceSuggestion = {
@@ -34,6 +36,10 @@ export type AdviceSuggestion = {
   // The measured values the suggestion rests on, computed by the backend from the stroke
   // cycles (advice 1.3). null on earlier records: nothing is worked out for them here.
   comparison: AdviceComparison | null;
+  // Advice 1.5, set by the backend's checks; "" / empty on earlier records.
+  domain: string; // the technique domain (lib/domains.ts)
+  metricKeys: string[]; // which of the twelve measurements it cites
+  metricStatus: Record<string, string>; // their reliability in this clip
 };
 
 export type AdviceNoted = {
@@ -42,6 +48,19 @@ export type AdviceNoted = {
   comparison: AdviceComparison;
   couldMean: string; // a possibility, worded as one
   conclusion: string; // that no technique change is recommended from this alone
+  domain: string; // 1.5
+  metricKey: string; // 1.5: the measurement it is about, "" for a timing between pull events
+};
+
+// One entry of the document's findings, in display order (advice 1.5). Its id is the id of
+// the suggestion or observation and of its group in the frames document.
+export type AdviceFinding = {
+  id: string;
+  kind: "recommendation" | "observation";
+  domain: string;
+  title: string;
+  metricKeys: string[];
+  order: number;
 };
 
 export type AdviceComparison = {
@@ -57,11 +76,16 @@ export type AdviceComparison = {
   difference: number | null;
   caveats: string[];
   summary: string;
+  // Advice 1.5: the measurement compared ("" for a timing between pull events), that
+  // measurement's reliability in this clip, and the technique domain.
+  metricKey: string;
+  status: string;
+  domain: string;
 };
 
-export function formatMeasure(value: number, unit: string): string {
-  return unit === "°" ? `${Math.round(value)}°` : `${value.toFixed(2)} ${unit}`;
-}
+// The shared rule for writing a measured value (lib/measureFormat.ts): the figures on a card
+// then agree with the backend's own sentences and frame captions.
+export const formatMeasure = formatValue;
 
 function parseComparison(raw: unknown): AdviceComparison | null {
   if (!raw || typeof raw !== "object") return null;
@@ -87,6 +111,9 @@ function parseComparison(raw: unknown): AdviceComparison | null {
     difference: n(c.difference),
     caveats: strings(c.caveats),
     summary: str(c.summary),
+    metricKey: str(c.metric_key),
+    status: str(c.status),
+    domain: str(c.domain),
   };
 }
 
@@ -113,6 +140,9 @@ export type Advice = {
   // (advice 1.4). Written by the backend's code from the measurements; empty on earlier
   // records, and nothing is worked out for those here.
   noted: AdviceNoted[];
+  // Every finding in display order: the stored list (advice 1.5), or for an earlier record
+  // the suggestions and then the observations, as it holds them.
+  findings: AdviceFinding[];
   generalPractice: AdvicePractice[];
   limitations: string[];
   createdAt: string;
@@ -123,6 +153,14 @@ const strings = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 const numbers = (v: unknown): number[] =>
   Array.isArray(v) ? v.filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : [];
+const stringMap = (v: unknown): Record<string, string> =>
+  v && typeof v === "object" && !Array.isArray(v)
+    ? Object.fromEntries(
+        Object.entries(v as Record<string, unknown>).filter(
+          (e): e is [string, string] => typeof e[1] === "string",
+        ),
+      )
+    : {};
 const records = (v: unknown): Record<string, unknown>[] =>
   Array.isArray(v)
     ? v.filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
@@ -168,9 +206,30 @@ export function parseAdvice(raw: unknown): Advice | null {
       evidenceBasis: (s.evidence_basis === "exploratory" ? "exploratory" : "measured") as AdviceSuggestion["evidenceBasis"],
       tentativeReasons: strings(s.tentative_reasons),
       comparison: parseComparison(s.comparison),
+      domain: str(s.domain),
+      metricKeys: strings(s.metric_keys),
+      metricStatus: stringMap(s.metric_status),
     }))
-    .filter((s) => s.title && s.noticed)
-    .slice(0, 3);
+    // Every suggestion that passed the backend's checks: there is no fixed number.
+    .filter((s) => s.title && s.noticed);
+  // An AI suggestion is only ever shown from a document the checks marked as AI advice.
+  const shown = source === "ai" ? suggestions : [];
+  const noted = records(d.noted).flatMap((n) => {
+      const comparison = parseComparison(n.comparison);
+      return comparison && str(n.id) && str(n.title)
+        ? [
+            {
+              id: str(n.id),
+              title: str(n.title),
+              comparison,
+              couldMean: str(n.could_mean),
+              conclusion: str(n.conclusion),
+              domain: str(n.domain) || comparison.domain,
+              metricKey: str(n.metric_key) || comparison.metricKey,
+            },
+          ]
+        : [];
+    });
   return {
     version,
     source,
@@ -181,22 +240,9 @@ export function parseAdvice(raw: unknown): Advice | null {
     dataQuality: strings(d.data_quality),
     observations: statements(d.observations),
     consistent: statements(d.consistent),
-    // An AI suggestion is only ever shown from a document the checks marked as AI advice.
-    suggestions: source === "ai" ? suggestions : [],
-    noted: records(d.noted).flatMap((n) => {
-      const comparison = parseComparison(n.comparison);
-      return comparison && str(n.id) && str(n.title)
-        ? [
-            {
-              id: str(n.id),
-              title: str(n.title),
-              comparison,
-              couldMean: str(n.could_mean),
-              conclusion: str(n.conclusion),
-            },
-          ]
-        : [];
-    }),
+    suggestions: shown,
+    noted,
+    findings: parseFindings(d.findings, shown, noted),
     generalPractice: records(d.general_practice)
       .map((p) => ({
         activityId: str(p.activity_id),
@@ -300,4 +346,44 @@ function aiOffReason(reason: string): string {
   if (reason.includes("no stroke cycle")) return " (no stroke cycle could be measured)";
   if (reason) return " (the AI step did not produce a usable answer)";
   return "";
+}
+
+// The findings in display order. The stored list is used when it names exactly the findings
+// the document holds; otherwise (an earlier record, or a list that does not match) it is the
+// suggestions and then the observations, in their own order. An entry is never made up: one
+// that names a finding the document does not hold is left out.
+function parseFindings(
+  raw: unknown,
+  suggestions: AdviceSuggestion[],
+  noted: AdviceNoted[],
+): AdviceFinding[] {
+  const known = new Map<string, AdviceFinding>();
+  suggestions.forEach((s) =>
+    known.set(s.id, {
+      id: s.id,
+      kind: "recommendation",
+      domain: s.domain,
+      title: s.title,
+      metricKeys: s.metricKeys,
+      order: 0,
+    }),
+  );
+  noted.forEach((n) =>
+    known.set(n.id, {
+      id: n.id,
+      kind: "observation",
+      domain: n.domain,
+      title: n.title,
+      metricKeys: n.metricKey ? [n.metricKey] : [],
+      order: 0,
+    }),
+  );
+  const listed = records(raw)
+    .map((f) => ({ id: str(f.id), order: typeof f.order === "number" ? f.order : 0 }))
+    .filter((f) => known.has(f.id))
+    .sort((a, b) => a.order - b.order)
+    .map((f) => f.id);
+  const ids = [...new Set(listed)];
+  for (const id of known.keys()) if (!ids.includes(id)) ids.push(id);
+  return ids.map((id, i) => ({ ...(known.get(id) as AdviceFinding), order: i + 1 }));
 }
