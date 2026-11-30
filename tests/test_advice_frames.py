@@ -153,7 +153,9 @@ def test_times_the_suggestion_names_choose_among_cycles_but_never_place_a_frame(
     times = [float(view.timestamps_s[c.events["start"]]) for c in named]
     refs = ["motion.cycle_to_cycle.cycle_duration_s"]
     out = chosen(swim, evidence_refs=refs, times_s=times)
-    assert {f.cycle_index for f in out.frames} <= {c.number for c in named}
+    # a cycle is pictured by both of its ends (frames 1.4), and the end of one cycle is the
+    # start of the next: the cycle before the first named one is named by the same moment
+    assert {f.cycle_index for f in out.frames} <= {c.number for c in cycles[0:3]}
     # a time that is at no event of any cycle changes nothing and is never used as a frame
     off = float(view.timestamps_s[cycles[0].events["start"]]) + 0.4
     plain = chosen(swim, evidence_refs=refs)

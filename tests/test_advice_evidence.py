@@ -222,7 +222,9 @@ def test_without_a_comparison_frames_are_chosen_as_before_and_still_name_their_v
 
 def test_a_comparison_of_another_value_does_not_relabel_the_frames(swim):  # noqa: F811
     comparison, _ = compared(swim, 2, 3)
-    comparison.feature = "cycle_duration_s"
+    # a value no frame rule pictures: the frames then show what the suggestion cites, and
+    # must not carry this comparison's numbers (a value that can be pictured is: frames 1.4)
+    comparison.feature = "a_value_without_a_picture"
     out = advice_frames.frames_for(
         idea(comparison=comparison), swim["view"], swim["cycles"], swim["side"]
     )

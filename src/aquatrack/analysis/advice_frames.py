@@ -132,15 +132,18 @@ SPECS: dict[str, Spec] = {
         ("Full reach",),
         "The hand at its furthest forward before the pull, in different cycles.",
     ),
+    # A whole stroke cycle runs from one mid-pull to the next: its two ends are shown, so
+    # that the frames picture the cycle time and not some part of the stroke within it.
     "cycle_duration_s": Spec(
         "arm",
-        ("start",),
-        ("Cycle {n}: {v:.2f} s",),
-        "The mid-pull that starts each cycle, for the cycles that took the longest and the "
-        "shortest time.",
+        ("start", "end"),
+        ("Mid-pull: the cycle starts here", "Next mid-pull {v:.2f} s later"),
+        "One whole stroke cycle, from one mid-pull to the next, in the cycles that took the "
+        "longest and the shortest time. This is the time of the whole cycle, not of one "
+        "part of the stroke.",
         trail_of=ARM_PATH,
-        plain=("Start of cycle {n}",),
-        measure="{v:.2f} s for this cycle",
+        plain=("Mid-pull: start of cycle {n}", "Next mid-pull: end of cycle {n}"),
+        measure="{v:.2f} s for the whole cycle",
     ),
     "hip_below_shoulder_line": Spec(
         "body",
@@ -211,7 +214,16 @@ LAST_RESORT = ("cycle_duration_s",)
 
 
 def feature_of(suggestion: AdviceSuggestion) -> str:
-    """The first cited value that can be shown in a frame, or "" when none can."""
+    """The value that is shown in the frames: the one the finding's own numbers are of
+    (its comparison), else the first cited value that can be shown; "" when none can.
+
+    Before frames 1.4 a rhythm citation was a last resort, so a finding about whole-cycle
+    times was pictured by another value it happened to cite second (seen 2026-12-01: cycle
+    times of cycles 2 and 7 stated, catch-to-mid-pull frames of cycles 1 and 6 shown)."""
+    if suggestion.comparison is not None:
+        own = ALIASES.get(suggestion.comparison.feature, suggestion.comparison.feature)
+        if own in SPECS:
+            return own
     found = []
     for ref in suggestion.evidence_refs:
         key = ref.rsplit(".", 1)[-1]
@@ -246,7 +258,7 @@ def cycles_of(strokes, motion: dict, arm: str) -> list[Cycle]:
     # that stands out may be a later one than the profile's motion paths cover.
     listed = [c for c in strokes.cycles if c.arm == arm]
     for n, c in enumerate(listed):
-        events = {"start": int(c.start)}
+        events = {"start": int(c.start), "end": int(c.end)}
         if c.reach in by_reach:
             k = by_reach[c.reach]
             closing = pulls[k]
@@ -535,6 +547,12 @@ def _say_what_is_measured(out, spec: Spec, feature: str, cycles, comparison) -> 
     shown = sorted({f.cycle_index for f in out.frames if f.cycle_index})
     others = [n for n in shown if n != comparison.flagged_cycle]
     if comparison.flagged_cycle not in shown:
+        # Never let other cycles stand in silently for the one the numbers are about.
+        out.shows = (
+            f"Cycle {comparison.flagged_cycle}, the one that stands out, could not be "
+            "pictured: its joints were not followed clearly at the moments that matter. "
+            f"Shown instead: {', '.join(f'cycle {n}' for n in shown)}, for comparison only."
+        )
         return
     if len(spec.events) == 2:
         out.shows = (
@@ -566,8 +584,13 @@ def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, moti
     # A measured difference has frames of its own, with or without a suggestion: the same
     # rules, the same cycles the comparison names.
     findings += [(_as_cited(n), "observation", n) for n in advice.noted]
+    sent = {f.id: f for f in (advice.visual.frames if advice.visual else [])}
     for cited, kind, finding in findings:
-        if side in ("left", "right"):
+        if getattr(finding, "evidence_source", "measured") != "measured" and finding.visual_frames:
+            # Seen by the model: the frames it cited, as filmed. Nothing is drawn on them
+            # (no joint was verified for what it describes) and no value is put on them.
+            group = _seen_frames(finding, sent, view)
+        elif side in ("left", "right"):
             group = frames_for(cited, view, cycles, side)
         else:
             group = SuggestionFrames(suggestion_id=cited.id, empty_reason="no_cycles")
@@ -579,6 +602,39 @@ def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, moti
         for f in group.frames:
             f.frame_id = f"{group.suggestion_id}-{f.frame_index}"
         out.suggestions.append(group)
+    return out
+
+
+MAX_SEEN_FRAMES = 6  # of the frames a finding cites; the first, the last and those between
+
+
+def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
+    out = SuggestionFrames(
+        suggestion_id=finding.id,
+        feature="",
+        evidence="visual",
+        shows="Frames of your video in which this was seen. Nothing is drawn on them.",
+    )
+    cited = [sent[i] for i in finding.visual_frames if i in sent]
+    cited.sort(key=lambda f: f.t_s)
+    if len(cited) > MAX_SEEN_FRAMES:
+        step = (len(cited) - 1) / (MAX_SEEN_FRAMES - 1)
+        cited = [cited[round(k * step)] for k in range(MAX_SEEN_FRAMES)]
+    for f in cited:
+        where = f"stroke cycle {f.cycle}" if f.cycle is not None else ""
+        out.frames.append(
+            ProblemFrame(
+                item_id=finding.id,
+                t_s=f.t_s,
+                frame_index=f.frame_index,
+                cycle_index=f.cycle or 0,
+                caption=", ".join(x for x in (where, f.phase) if x),
+                plain=True,
+                focus=list(f.crop),
+            )
+        )
+    if not out.frames:
+        out.empty_reason = "no_trusted_frame"
     return out
 
 
