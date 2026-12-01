@@ -73,6 +73,20 @@ def test_a_logged_swim_is_checked(body):
         perf.clean_log(body, today=date(2026, 12, 2))
 
 
+def test_the_swimmers_local_day_may_be_one_ahead_of_the_servers():
+    # 04:30 on Dec 3 in Seoul is still Dec 2 in UTC
+    assert (
+        perf.clean_log(
+            {"distance_m": 50, "time": "48.20", "date": "2026-12-03"}, today=date(2026, 12, 2)
+        )["date"]
+        == "2026-12-03"
+    )
+    with pytest.raises(perf.PerformanceError):
+        perf.clean_log(
+            {"distance_m": 50, "time": "48.20", "date": "2026-12-04"}, today=date(2026, 12, 2)
+        )
+
+
 def test_optional_details_are_left_out_when_not_given():
     out = perf.clean_log({"distance_m": "50", "time": "48.20"}, today=date(2026, 12, 2))
     assert out == {

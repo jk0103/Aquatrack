@@ -16,7 +16,7 @@ measurements keep their own comparison (`analysis/comparison.py`).
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from aquatrack.api.store import VideoRecord, swim_type
@@ -157,7 +157,9 @@ def _date(value: Any, today: date) -> str:
         d = date.fromisoformat(str(value))
     except ValueError:
         raise PerformanceError(422, "Enter the date as YYYY-MM-DD.") from None
-    if d > today:
+    # The date is the swimmer's local calendar day, which can be a day ahead of the server's
+    # UTC day (Korea is UTC+9): only a day beyond that is in the future everywhere.
+    if d > today + timedelta(days=1):
         raise PerformanceError(422, "The swim date can't be in the future.")
     return d.isoformat()
 

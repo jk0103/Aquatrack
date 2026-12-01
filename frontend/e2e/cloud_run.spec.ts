@@ -3,7 +3,8 @@
 // model call): it runs only when asked for, uploads exactly one file, and is never retried.
 //
 //   DEPLOYED=https://… CLOUD_FILE=/path/clip.mp4 CLOUD_NAME=A_openwater \
-//   CLOUD_EMAIL=… CLOUD_PASSWORD=… [CLOUD_SIGNUP=1] npx playwright test e2e/cloud_run.spec.ts
+//   CLOUD_EMAIL=… CLOUD_PASSWORD=… CLOUD_SWIM_TIME=48.20 [CLOUD_SWIM_DISTANCE=50] \
+//   [CLOUD_SWIM_NOTE=…] [CLOUD_SIGNUP=1] npx playwright test e2e/cloud_run.spec.ts
 //
 // The account is a QA account's own (its credentials come from the environment). Output:
 // docs/private/validation/<CLOUD_NAME>/ (ignored by git): the timeline the open page went
@@ -25,10 +26,14 @@ const SIGNUP = process.env.CLOUD_SIGNUP === "1";
 // Set to read back a video that was already analysed: nothing is uploaded or started.
 const EXISTING = process.env.CLOUD_VIDEO_ID ?? "";
 const OUT = path.join(REPO, "docs/private/validation", NAME);
+const SWIM_DISTANCE = process.env.CLOUD_SWIM_DISTANCE ?? "50";
+const SWIM_TIME = process.env.CLOUD_SWIM_TIME ?? "";
+const SWIM_NOTE = process.env.CLOUD_SWIM_NOTE ?? "";
 const PROJECT = "aquaproject-ac6ab";
 const BUCKET = "aquaproject-ac6ab.firebasestorage.app";
 
 test.skip(!BASE || !(FILE || EXISTING) || !EMAIL, "no cloud run asked for");
+test.skip(!!FILE && !EXISTING && !SWIM_TIME, "an upload needs CLOUD_SWIM_TIME (Phase 10G)");
 test.describe.configure({ retries: 0 });
 test.setTimeout(30 * 60_000);
 
@@ -95,8 +100,20 @@ test("one real cloud analysis, recorded", async ({ page }) => {
     await page.goto(`${BASE}/analyze`);
     await page.locator('input[type="file"]').setInputFiles(FILE);
     await page.locator("#stroke").selectOption("Freestyle");
-    note(`file chosen: ${path.basename(FILE)}`);
-    await page.getByRole("button", { name: /Upload|Analyze/ }).last().click();
+    // Phase 10G: the completed swim's distance and time are required on every upload. When
+    // the real values are not known, the run says so in the notes: they are form input for
+    // the test, not the swimmer's result.
+    if (SWIM_DISTANCE && SWIM_DISTANCE !== "50") {
+      await page.getByRole("radio", { name: "Other" }).click();
+      await page.getByLabel("Swim distance in meters").fill(SWIM_DISTANCE);
+    }
+    await page.locator("#swim_time").fill(SWIM_TIME);
+    if (SWIM_NOTE) {
+      await page.locator("[data-more-details] > summary").click();
+      await page.locator("#comments").fill(SWIM_NOTE);
+    }
+    note(`file chosen: ${path.basename(FILE)}; swim ${SWIM_DISTANCE} m in ${SWIM_TIME}${SWIM_NOTE ? " (marked as form test)" : ""}`);
+    await page.getByRole("button", { name: "Upload and analyze" }).click();
     note("upload started");
     const open = page.getByRole("link", { name: /See the analysis|Open your video/ }).first();
     await expect(open).toBeVisible({ timeout: 5 * 60_000 });
