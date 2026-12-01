@@ -641,7 +641,7 @@ def test_documents_serialise_for_firestore_and_read_back(swim):
 
     no_nested_lists(doc)
     no_nested_lists(frames)
-    assert AdviceFrames.model_validate(json.loads(json.dumps(frames))).frames_version == "1.6"
+    assert AdviceFrames.model_validate(json.loads(json.dumps(frames))).frames_version == "1.7"
     result_doc = json.loads(swim["result"].model_dump_json())
     assert AnalysisResult.model_validate(result_doc).domains == swim["result"].domains
 

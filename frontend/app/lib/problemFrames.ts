@@ -58,9 +58,61 @@ export type FrameSkeleton = {
   trailOf: string;
   trail: [number, number][]; // the path that joint took up to this frame
   // Frames 1.5: "" on earlier records (the pose model's points, drawn as before).
-  source: "" | "pose_estimator" | "gpt_generated" | "hybrid";
+  source: "" | "pose_estimator" | "gpt_generated" | "hybrid" | "region_only";
   regions: FrameRegion[];
 };
+
+// What a frame actually draws, and who placed it (frames 1.7). Decided here from the points,
+// lines and areas the page draws, whatever label the stored record carries (an earlier record
+// may name the candidates that were considered): "pose_estimator" / "gpt_generated" points
+// only, "hybrid" when both models' marks are drawn (a point or an outline), "region_only" when
+// only the coaching model's line or area is drawn, "outline" when only the code's fallback
+// outline of the swimmer is drawn, "tracked" for the pose drawing of a measured finding, ""
+// when nothing is drawn.
+export type DrawnMarks =
+  | ""
+  | "pose_estimator"
+  | "gpt_generated"
+  | "hybrid"
+  | "region_only"
+  | "outline"
+  | "tracked";
+
+export function drawnMarks(frame: Pick<ProblemFrame, "skeleton" | "highlight">): DrawnMarks {
+  const sk = frame.skeleton;
+  if (sk && !sk.source) return sk.joints.length >= 2 ? "tracked" : frame.highlight ? "outline" : "";
+  const pose = !!sk && sk.joints.some((j) => j.source === "pose_estimator");
+  const gptPoints = !!sk && sk.joints.some((j) => j.source === "gpt_generated");
+  const outline = !!sk && sk.regions.length > 0;
+  if (pose && (gptPoints || outline)) return "hybrid";
+  if (pose) return "pose_estimator";
+  if (gptPoints) return "gpt_generated";
+  if (outline) return "region_only";
+  return frame.highlight ? "outline" : "";
+}
+
+// One line under the stage on who placed what is drawn on this frame.
+export function marksNote(frame: Pick<ProblemFrame, "skeleton" | "highlight">): string {
+  const sk = frame.skeleton;
+  const outline = !!sk && sk.regions.length > 0;
+  switch (drawnMarks(frame)) {
+    case "pose_estimator":
+      return "Body points from the pose model";
+    case "gpt_generated":
+      return outline ? "Body points and outline placed by the AI coach" : "Body points placed by the AI coach";
+    case "hybrid":
+      return sk!.joints.some((j) => j.source === "gpt_generated")
+        ? "Body points from the pose model and the AI coach"
+        : "Body points from the pose model; the outline from the AI coach";
+    case "region_only":
+      return "The AI coach's outline; no body point could be placed";
+    case "outline":
+      return "No body point could be placed reliably: the part of the swimmer is outlined";
+    default:
+      // a measured finding's pose drawing: the topic's own note says how far it holds
+      return "";
+  }
+}
 
 export type ProblemFrame = {
   itemId: string;
@@ -159,7 +211,10 @@ export function parseSkeleton(raw: unknown): FrameSkeleton | null {
       : [];
   });
   const source =
-    o.source === "pose_estimator" || o.source === "gpt_generated" || o.source === "hybrid"
+    o.source === "pose_estimator" ||
+    o.source === "gpt_generated" ||
+    o.source === "hybrid" ||
+    o.source === "region_only"
       ? o.source
       : "";
   // A drawing needs two points, or (frames 1.5) a line or area the coaching model marked.

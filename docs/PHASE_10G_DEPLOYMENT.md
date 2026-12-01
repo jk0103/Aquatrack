@@ -89,15 +89,19 @@ The answer: three suggestions kept, none refused, one measured observation.
 Marks: the model gave seven annotations; every generated point passed the joint checks
 (usable); no conflict between the two sources occurred, so no outlined area and no callout
 pointing nowhere appeared on this real answer (those paths remain checked only on synthetic and
-hand-placed data). One frame of s2 is labelled "hybrid" while every point drawn on it is the pose
-model's: the label follows the decision, not what is drawn (to look at).
+hand-placed data). One frame of s2 is labelled "hybrid": its points are all the pose model's,
+and the coaching model's dashed outline ("Outline through the waist") is drawn with them, so the
+label was right. This record first called it a mislabel, which was a misreading (it counted
+only points). The page now names what each frame draws, line by line (frames 1.7,
+`docs/POST_10G_FIXES.md`).
 
 ## 6. Not verified, and issues
 
 - A real completed-swim distance and time with a video: the run used form-test values.
 - Region and callout fallbacks on a real model answer (none was needed).
-- Two swims on the same day both read "Dec 2" under the pace chart.
-- Several filmstrip pictures of a finding load slowly the first time.
+- Two swims on the same day both read "Dec 2" under the pace chart (fixed after the release,
+  not deployed: `docs/POST_10G_FIXES.md`).
+- Several filmstrip pictures of a finding load slowly the first time (same).
 - The QA account keeps three logged test swims and the test video (labelled).
 - Build cache: section 2.
 

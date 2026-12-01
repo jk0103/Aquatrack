@@ -315,3 +315,26 @@ def test_deleting_an_account_deletes_its_logged_swims(client, store):
     client.post("/swims", json={"distance_m": 50, "time": "48.20"}, headers=ME)
     account.delete_account(store, UID, account.CONFIRM_PHRASE, lambda uid: None)
     assert store.docs["swim_logs"] == {}
+
+
+def test_swims_of_the_same_day_keep_the_order_they_were_added_in():
+    a = perf.from_log(
+        {
+            "id": "zzz",
+            "date": "2026-12-02",
+            "distance_m": 50,
+            "time_s": 48.2,
+            "created_at": "2026-12-02T08:00:00+00:00",
+        }
+    )
+    b = perf.from_log(
+        {
+            "id": "aaa",
+            "date": "2026-12-02",
+            "distance_m": 50,
+            "time_s": 47.6,
+            "created_at": "2026-12-02T09:00:00+00:00",
+        }
+    )
+    recs = perf.build([b, a])["groups"][0]["records"]
+    assert [r["id"] for r in recs] == ["zzz", "aaa"]  # both kept, in the order added

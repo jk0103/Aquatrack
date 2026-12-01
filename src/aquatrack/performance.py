@@ -263,6 +263,7 @@ class Record:
     rhythm: float | None = None  # a video's rhythm variation, only when it passed its checks
     rhythm_series: str = ""  # the technique series it belongs to (camera, clip, effort)
     label: str = ""  # file name of a video, "" for a logged swim
+    saved_at: str = ""  # when it was added: orders swims of the same day
     extra: dict[str, Any] = field(default_factory=dict)
 
     def base(self) -> str:
@@ -289,6 +290,7 @@ def from_log(doc: dict) -> Record | None:
         pool_length=str(doc.get("pool_length", "")),
         stroke_count=count,
         distance_per_stroke=distance_per_stroke(d, count),
+        saved_at=str(doc.get("created_at", "")),
     )
 
 
@@ -314,6 +316,7 @@ def from_video(v: VideoRecord) -> Record | None:
         stroke_count=count,
         distance_per_stroke=distance_per_stroke(d, count),
         label=v.file_name,
+        saved_at=v.created_at,
     )
 
 
@@ -343,7 +346,7 @@ def build(records: list[Record]) -> dict:
     share a line; nothing is converted between distances or purposes. Within a group the rhythm
     line keeps to one technique series (the existing camera, clip and effort checks)."""
     by_swim: dict[str, list[Record]] = {}
-    for r in sorted(records, key=lambda r: (r.date, r.id)):
+    for r in sorted(records, key=lambda r: (r.date, r.saved_at, r.id)):
         by_swim.setdefault(r.base(), []).append(r)
     groups = [
         (f"{base}|{pool}", pool, rs)

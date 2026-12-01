@@ -48,9 +48,13 @@ RUN pip install --no-cache-dir torch==2.5.1 torchvision==0.20.1 --index-url http
        mmengine==0.10.7 xtcocotools==1.14.3 json_tricks munkres scipy pillow matplotlib \
        pycocotools shapely terminaltables six tqdm pydantic \
     && pip install --no-cache-dir --no-deps mmcv-lite==2.1.0 mmpose==1.3.2 mmdet==3.3.0
-COPY pyproject.toml README.md ./
-COPY src ./src
-COPY scripts ./scripts
+# Only what the export needs, so that a change elsewhere in the application does not redo the
+# export (a cached layer is reused only while everything copied before it is unchanged): the
+# two scripts and the four small modules they import (manifest, base and their packages).
+COPY src/aquatrack/__init__.py ./src/aquatrack/
+COPY src/aquatrack/analysis/__init__.py ./src/aquatrack/analysis/
+COPY src/aquatrack/analysis/pose/__init__.py src/aquatrack/analysis/pose/base.py src/aquatrack/analysis/pose/manifest.py ./src/aquatrack/analysis/pose/
+COPY scripts/export_rtmw_onnx.py scripts/fetch_models.py ./scripts/
 ENV PYTHONPATH=/src/src TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1
 RUN python scripts/export_rtmw_onnx.py --self-check \
     && python scripts/export_rtmw_onnx.py --out /models/rtmw_x_stock.onnx --accept-model-terms \
@@ -71,16 +75,18 @@ ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 zlib1g ca-certificates \
     && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir uv
 WORKDIR /app
+# The dependencies first, from the lock file alone: this heavy layer (PyTorch, Ultralytics,
+# ONNX Runtime) is reused by a cached build as long as pyproject.toml and uv.lock are
+# unchanged. The application itself is installed after it (below), the same way as before:
+# editable, from /app/src, with no dependency of its own resolved again.
 COPY pyproject.toml uv.lock README.md ./
-COPY src ./src
-COPY scripts ./scripts
 # The locked application dependencies plus the pose extra (ultralytics 8.4.210, the version
 # that produced the reference pose; PyTorch with its CUDA 13 libraries), then the GPU build
 # of ONNX Runtime in place of the CPU one (the two cannot be installed together).
 # The `llm` extra is the OpenAI SDK: the hybrid advice call is made by the worker, after the
 # job is finished. No key is in the image; it arrives as a secret in the job's environment.
 RUN test "$RUNTIME" = "cuda" || test "$RUNTIME" = "cpu" || (echo "RUNTIME must be cuda or cpu" && false)
-RUN uv sync --locked --no-dev --extra pose --extra llm \
+RUN uv sync --locked --no-dev --extra pose --extra llm --no-install-project \
     && if [ "$RUNTIME" = "cuda" ]; then \
          uv pip uninstall onnxruntime \
          && uv pip install "onnxruntime-gpu>=1.30,<1.31"; \
@@ -91,6 +97,9 @@ RUN uv sync --locked --no-dev --extra pose --extra llm \
              | grep -E '^(nvidia-|cuda-|triton$)' | xargs -r uv pip uninstall); \
        fi
 COPY --from=export /models /models
+COPY src ./src
+COPY scripts ./scripts
+RUN uv pip install --no-deps -e .
 # Run as an unprivileged user; the image holds no credentials of any kind.
 RUN useradd --create-home --uid 10001 worker && chown -R worker /app
 USER worker

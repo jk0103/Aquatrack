@@ -291,6 +291,7 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   1.6 (`analysis/joint_checks.py`): every drawn point, from either source, passes anatomy and
   time checks against the clip's own lengths and track (usable / suspect / unavailable, reasons
   kept); disagreeing candidates are resolved only when one has better support, else left out;
+  the label is what is drawn (frames 1.7: pose / GPT / hybrid / region_only, `drawnMarks`);
   when no point holds, the part of the swimmer is outlined (or the whole swimmer, or a callout
   that points nowhere): never a made-up body point. The stage shows one topic at a time and keeps the labels apart (Measured /
   AI suggestion / tentative / exploratory). Stored once at

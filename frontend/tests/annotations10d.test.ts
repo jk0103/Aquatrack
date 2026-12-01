@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { placeCallout, wrapWords } from "../app/lib/callout.ts";
-import { parseAdviceFrames } from "../app/lib/problemFrames.ts";
+import { drawnMarks, marksNote, parseAdviceFrames, parseSkeleton } from "../app/lib/problemFrames.ts";
 import { seenNote } from "../app/lib/stageTopics.ts";
 
 const joint = (name: string, x: number, y: number, source = "pose_estimator") => ({
@@ -131,4 +131,32 @@ test("callout lines wrap and the box keeps off the marked body", () => {
   // body high in the view: below it
   const down = placeCallout(view, { y0: 10, y1: 80 }, [20, 50], { w: 180, h: 50 }, 14);
   assert.ok(!down.above && down.y >= 80 && down.x >= 0);
+});
+
+// Phase 10F follow-up (frames 1.7): the label is what is drawn, not what was considered.
+test("the marks label and note follow what the frame draws", () => {
+  const joint = (name: string, source: string) => ({ name, at: [0.4, 0.5], verified: true, source });
+  const line = { kind: "line", label: "waist", points: [{ x: 0.1, y: 0.2 }, { x: 0.3, y: 0.4 }] };
+  const sk = (o: Record<string, unknown>) => parseSkeleton({ side: "left", segments: [], ...o });
+  // stored as "hybrid" (a candidate was considered) but only pose points and the coach's line are drawn
+  const real = { skeleton: sk({ source: "hybrid", joints: [joint("hip", "pose_estimator"), joint("knee", "pose_estimator")], regions: [line] }), highlight: null };
+  assert.equal(drawnMarks(real), "hybrid");
+  assert.equal(marksNote(real), "Body points from the pose model; the outline from the AI coach");
+  // stored as "hybrid", but nothing of the coach's is drawn
+  const poseOnly = { skeleton: sk({ source: "hybrid", joints: [joint("hip", "pose_estimator"), joint("knee", "pose_estimator")], regions: [] }), highlight: null };
+  assert.equal(drawnMarks(poseOnly), "pose_estimator");
+  assert.equal(marksNote(poseOnly), "Body points from the pose model");
+  const gpt = { skeleton: sk({ source: "gpt_generated", joints: [joint("wrist", "gpt_generated"), joint("hand", "gpt_generated")] }), highlight: null };
+  assert.equal(drawnMarks(gpt), "gpt_generated");
+  const mixed = { skeleton: sk({ source: "hybrid", joints: [joint("wrist", "pose_estimator"), joint("hand", "gpt_generated")] }), highlight: null };
+  assert.equal(marksNote(mixed), "Body points from the pose model and the AI coach");
+  // only the coach's outline (stored by 1.6 as "gpt_generated", by 1.7 as "region_only")
+  for (const source of ["gpt_generated", "region_only"]) {
+    const region = { skeleton: sk({ source, joints: [], regions: [line] }), highlight: null };
+    assert.equal(drawnMarks(region), "region_only", source);
+    assert.match(marksNote(region), /no body point could be placed/);
+  }
+  const fallback = { skeleton: null, highlight: { kind: "region" as const, box: [0.1, 0.1, 0.5, 0.5] as [number, number, number, number], part: "arm" } };
+  assert.equal(drawnMarks(fallback), "outline");
+  assert.equal(drawnMarks({ skeleton: null, highlight: null }), "");
 });

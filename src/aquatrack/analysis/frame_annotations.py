@@ -266,15 +266,24 @@ def skeleton_for(
                 record(
                     f"{a}-{b}", "line", "suppressed", ["not a plausible length for that segment"]
                 )
-    sources = {j.source for j in joints} | ({"gpt_generated"} if regions else set())
-    source = (
-        "hybrid"
-        if len(sources) > 1
-        else ("gpt_generated" if sources == {"gpt_generated"} else "pose_estimator")
-    )
+    source = drawn_source(joints, regions)
     return FrameSkeleton(
         side=side, joints=joints, segments=segments, source=source, regions=regions, checks=log
     )
+
+
+def drawn_source(joints: list[FrameJoint], regions: list[AnnotationRegion]) -> str:
+    """The label of a drawing, from what is drawn on it (frames 1.7): every point drawn and
+    every line or area. The candidates considered and set aside are in the checks, not here."""
+    pose = any(j.source == "pose_estimator" for j in joints)
+    model = any(j.source == "gpt_generated" for j in joints) or bool(regions)
+    if pose and model:
+        return "hybrid"
+    if pose:
+        return "pose_estimator"
+    if any(j.source == "gpt_generated" for j in joints):
+        return "gpt_generated"
+    return "region_only" if regions else ""
 
 
 def swimmer_box(view: PoseView, frame_index: int, crop: list[float]) -> tuple[list[float], str]:

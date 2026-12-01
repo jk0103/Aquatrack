@@ -256,3 +256,11 @@ pose model measures, and the swimmer must be able to see it on the picture.
 - measured findings: a frame whose drawn points include a suspect one is passed over for a
   neighbouring frame, as for a joint that is not usable.
 
+
+## Frames 1.7 (post-10G)
+
+The skeleton's `source` is decided from what is drawn (`frame_annotations.drawn_source`): pose
+points, coaching-model points, both ("hybrid", which includes the coaching model's outline drawn
+with pose points), or `region_only` (only the coaching model's line or area). The page applies
+the same rule to any stored record (`problemFrames.drawnMarks`) and names it per frame.
+`docs/POST_10G_FIXES.md`.

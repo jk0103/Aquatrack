@@ -387,3 +387,10 @@ manual logging, History, record page, edit, delete, Progress groups and privacy 
 accounts; one real analysis of the pool clip with advice 1.10 / frames 1.6 / prompt `2026.12-4`
 (three suggestions kept, seven model marks all usable, no fallback needed). Its distance and time
 were form-test values, not a real result.
+
+## After the 10G release (2026-12-02, local)
+
+`docs/POST_10G_FIXES.md`: labels from what is drawn (frames 1.7), the filmstrip loads at once
+with priorities, same-day swims numbered on the pace chart, Docker build order and a registry
+layer cache (not built). Deployed revisions differ from `32ec66d` only where the worker does
+not run the code. Not deployed.

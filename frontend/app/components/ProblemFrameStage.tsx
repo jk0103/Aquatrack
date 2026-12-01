@@ -15,7 +15,13 @@ import {
 import { Badge } from "@/app/components/ui";
 import { DOMAIN_LABEL } from "@/app/lib/domains";
 import type { AnalysisV1, MetricV1 } from "@/app/lib/analysisV1";
-import { formatClock, type FrameSkeleton, type ProblemFrame } from "@/app/lib/problemFrames";
+import {
+  drawnMarks,
+  formatClock,
+  marksNote,
+  type FrameSkeleton,
+  type ProblemFrame,
+} from "@/app/lib/problemFrames";
 import {
   currentTopic,
   evidenceNote,
@@ -267,7 +273,16 @@ export function ProblemFrameStage({
             : "Your video, no markings"}
         </span>
         {current && topic && (
-          <span>{overlay ? evidenceNote(topic) : "Markings hidden"}</span>
+          <span data-marks-note>
+            {!overlay
+              ? "Markings hidden"
+              : marksNote(current) ||
+                (topic.evidence === "visual"
+                  ? current.callout
+                    ? "What the AI coach pointed out, on your video"
+                    : "Your video as filmed: nothing is drawn on this frame"
+                  : evidenceNote(topic))}
+          </span>
         )}
       </div>
     </>
@@ -645,7 +660,7 @@ function MarkedOverlay({
     <g
       className="feedback-enter"
       style={{ animationDelay: `${delayMs}ms` }}
-      data-marks={skeleton.source}
+      data-marks={drawnMarks({ skeleton, highlight: null })}
     >
       {skeleton.regions.map((r, n) => {
         const pts = r.points.map((p) => px(p).join(",")).join(" ");
@@ -898,7 +913,12 @@ function Filmstrip({
               i === selected ? "ring-amber-400" : "ring-white/20 hover:ring-white/60"
             }`}
           >
-            <Thumb url={urls[f.image] ?? ""} time={formatClock(f.t)} />
+            <Thumb
+              url={urls[f.image] ?? ""}
+              time={formatClock(f.t)}
+              // the chosen frame and its neighbours first; the stage shows the same file
+              priority={Math.abs(i - selected) <= 1 ? "high" : "low"}
+            />
           </button>
         </li>
       ))}
@@ -906,9 +926,14 @@ function Filmstrip({
   );
 }
 
-// A frame's small picture, or its time when the picture cannot be loaded.
-function Thumb({ url, time }: { url: string; time: string }) {
+// A frame's small picture, or its time when the picture cannot be loaded. The picture is the
+// same file the stage shows (no separate thumbnail is stored, so nothing extra is downloaded).
+// Loaded at once, not lazily: a finding has a handful of frames, and a lazy picture in a strip
+// that scrolls sideways is fetched late, one after another. The box keeps its size while the
+// picture arrives, so nothing moves.
+function Thumb({ url, time, priority }: { url: string; time: string; priority: "high" | "low" }) {
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   if (!url || failed)
     return (
       <span
@@ -919,14 +944,24 @@ function Thumb({ url, time }: { url: string; time: string }) {
       </span>
     );
   return (
-    // eslint-disable-next-line @next/next/no-img-element -- signed Storage link
-    <img
-      src={url}
-      alt=""
-      className="h-12 w-20 object-cover sm:h-16 sm:w-28"
-      loading="lazy"
-      onError={() => setFailed(true)}
-    />
+    <span className="relative block h-12 w-20 bg-sky-950/50 sm:h-16 sm:w-28" data-thumb={loaded ? "loaded" : "loading"}>
+      {!loaded && (
+        <span className="absolute inset-0 flex items-center justify-center text-[11px] font-medium text-sky-100/80 tabular-nums">
+          {time}
+        </span>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element -- signed Storage link */}
+      <img
+        src={url}
+        alt=""
+        className={`relative h-full w-full object-cover transition-opacity duration-300 ${loaded ? "opacity-100" : "opacity-0"}`}
+        loading="eager"
+        decoding="async"
+        fetchPriority={priority}
+        onLoad={() => setLoaded(true)}
+        onError={() => setFailed(true)}
+      />
+    </span>
   );
 }
 

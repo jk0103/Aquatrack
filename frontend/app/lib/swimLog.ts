@@ -256,3 +256,18 @@ export function changeText(m: PerfMetric, first: number, last: number): string {
   const word = d > 0 ? "higher" : "lower";
   return `${formatMetric(m, Math.abs(d))}${m === "dps" ? " m" : " points"} ${word} than your first`;
 }
+
+// Labels for the chart's axis: the day of each swim ("Dec 2"), and when one day has several
+// swims, their order that day ("Dec 2 #1", "Dec 2 #2"). Every swim keeps its own point.
+export function dayLabels(dates: string[]): string[] {
+  const days = dates.map((d) =>
+    d ? new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "Swim",
+  );
+  const seen: Record<string, number> = {};
+  const count = (d: string) => days.filter((x) => x === d).length;
+  return days.map((d) => {
+    if (count(d) < 2) return d;
+    seen[d] = (seen[d] ?? 0) + 1;
+    return `${d} #${seen[d]}`;
+  });
+}

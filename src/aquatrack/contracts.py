@@ -1219,7 +1219,10 @@ class FrameSkeleton(BaseModel):
     trail: list[FramePoint] = []
     # Frames 1.5: where the drawn points come from as a whole: "pose_estimator", "gpt_generated"
     # or "hybrid" (some of each; each joint names its own). "" on earlier records (the pose).
-    source: Literal["", "pose_estimator", "gpt_generated", "hybrid"] = ""
+    # Who placed what is drawn (frames 1.7: decided from what is drawn, not from the candidates
+    # considered): the pose model's points only, the coaching model's points only, both, or
+    # (frames 1.7) only the coaching model's line or area with no body point.
+    source: Literal["", "pose_estimator", "gpt_generated", "hybrid", "region_only"] = ""
     # Lines or areas the coaching model marked when a point alone does not show it.
     regions: list["AnnotationRegion"] = []
     # Frames 1.6: how each candidate point was judged before drawing (analysis/joint_checks):
@@ -1337,7 +1340,7 @@ class ProblemFrames(BaseModel):
 # coaching model's own points where it does not (each point names its source), a callout.
 # 1.6: every drawn point passes anatomy and time checks against the clip (joint_checks);
 # disagreeing candidates are resolved or left out; a band of the swimmer when nothing else.
-ADVICE_FRAMES_VERSION = "1.6"
+ADVICE_FRAMES_VERSION = "1.7"
 
 
 class SuggestionFrames(BaseModel):

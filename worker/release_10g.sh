@@ -17,7 +17,9 @@ REGION=us-central1
 JOB=aquatrack-worker-cpu
 BRANCH=feature/aquatrack-production
 EXPECT="${EXPECT:-}"
-TAG=cpu-10g
+TAG="${TAG:-cpu-10g}"
+# The layer cache (worker/cloudbuild.yaml). CACHE= (empty) builds without it, as before.
+CACHE="${CACHE-us-central1-docker.pkg.dev/${PROJECT}/aquatrack-test/worker-cache:cpu}"
 IMAGE="us-central1-docker.pkg.dev/${PROJECT}/aquatrack-test/worker:${TAG}"
 DIR="${HOME}/aq10g"
 LOG="${HOME}/r10g.log"
@@ -62,7 +64,7 @@ case "${1:-}" in
     cd "${DIR}"
     say "build start $(date -u +%T)"
     id="$(g builds submit --config worker/cloudbuild.yaml --async --format='value(id)' \
-      --substitutions="_IMAGE=${IMAGE},_ACCEPT=yes,_RUNTIME=cpu" . 2>/dev/null | tail -1)"
+      --substitutions="_IMAGE=${IMAGE},_ACCEPT=yes,_RUNTIME=cpu,_CACHE=${CACHE}" . 2>/dev/null | tail -1)"
     echo "${id}" | tee "${HOME}/build_id.txt"
     say "build id ${id}"
     ;;

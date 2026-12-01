@@ -221,7 +221,7 @@ def test_regions_alone_are_drawn(swim):  # noqa: F811
     group = frames_of(swim, made, view)[s.id]
     first = next(f for f in group.frames if f.frame_index == sent[frames[0]].frame_index)
     assert first.skeleton.joints == [] and len(first.skeleton.regions) == 1
-    assert first.skeleton.source == "gpt_generated" and first.callout is not None
+    assert first.skeleton.source == "region_only" and first.callout is not None  # frames 1.7
 
 
 def test_older_documents_still_render_without_marks(swim):  # noqa: F811
@@ -315,3 +315,25 @@ def test_the_short_texts_are_kept_when_they_pass_and_dropped_when_not(swim):  # 
     assert (second.headline, second.observed, second.cue) == ("", "", "")
     item = advice.SCHEMA["properties"]["suggestions"]["items"]
     assert {"headline", "observed", "cue"} <= set(item["required"])
+
+
+# ---------- frames 1.7: the label says what is drawn ----------
+
+
+def test_the_label_follows_what_is_drawn_not_the_candidates():
+    from aquatrack.analysis.frame_annotations import drawn_source
+    from aquatrack.contracts import AnnotationRegion, FrameJoint, FramePoint
+
+    pose = FrameJoint(name="hip", at=(0.4, 0.5), verified=True, source="pose_estimator")
+    gpt = FrameJoint(name="hand", at=(0.6, 0.5), verified=False, source="gpt_generated")
+    line = AnnotationRegion(
+        label="waist", kind="line", points=[FramePoint(x=0.1, y=0.2), FramePoint(x=0.3, y=0.4)]
+    )
+    assert drawn_source([pose, pose], []) == "pose_estimator"
+    assert drawn_source([gpt, gpt], []) == "gpt_generated"
+    assert drawn_source([pose, gpt], []) == "hybrid"
+    # the pose model's points with the coaching model's outline: both are drawn
+    assert drawn_source([pose, pose], [line]) == "hybrid"
+    # only the coaching model's outline: not a body point of anyone's
+    assert drawn_source([], [line]) == "region_only"
+    assert drawn_source([], []) == ""

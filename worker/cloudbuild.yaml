@@ -1,4 +1,4 @@
-# Cloud Build configuration for the worker image. PREPARED, NEVER RUN.
+# Cloud Build configuration for the worker image.
 # Use only after the owner approves Phase 9B (docs/PHASE_9B_EXECUTION.md):
 #
 #   gcloud builds submit --config worker/cloudbuild.yaml \
@@ -8,14 +8,30 @@
 # minutes cover, per Google's pricing page). The upload is limited to the allowlist in
 # .gcloudignore. Passing _ACCEPT=yes is the owner's acceptance of the model terms.
 steps:
+  # With _CACHE set (the default in worker/release_10g.sh), BuildKit reads and writes a layer
+  # cache in the image repository: every stage, the pose-model export included (mode=max), so
+  # a build whose dependencies and export inputs are unchanged reuses those layers instead of
+  # rebuilding them on the fresh build machine. The image is loaded into the local daemon so
+  # that `images:` pushes it and records its digest exactly as before. With _CACHE empty the
+  # build is the plain `docker build` used up to Phase 10G.
   - name: gcr.io/cloud-builders/docker
+    entrypoint: bash
     args:
-      - build
-      - --file=worker/Dockerfile
-      - --build-arg=ACCEPT_MODEL_TERMS=${_ACCEPT}
-      - --build-arg=RUNTIME=${_RUNTIME}
-      - --tag=${_IMAGE}
-      - .
+      - -c
+      - |
+        set -eu
+        if [ -n "${_CACHE}" ]; then
+          docker buildx create --name aqcache --driver docker-container --use
+          docker buildx build --load --file=worker/Dockerfile \
+            --build-arg=ACCEPT_MODEL_TERMS=${_ACCEPT} --build-arg=RUNTIME=${_RUNTIME} \
+            --cache-from=type=registry,ref=${_CACHE} \
+            --cache-to=type=registry,ref=${_CACHE},mode=max,image-manifest=true \
+            --tag=${_IMAGE} .
+        else
+          docker build --file=worker/Dockerfile \
+            --build-arg=ACCEPT_MODEL_TERMS=${_ACCEPT} --build-arg=RUNTIME=${_RUNTIME} \
+            --tag=${_IMAGE} .
+        fi
 images:
   - ${_IMAGE}
 timeout: 2700s
@@ -26,3 +42,4 @@ substitutions:
   _ACCEPT: "no"
   _RUNTIME: cuda # or cpu: a much smaller image that cannot use a GPU (worker/Dockerfile)
   _IMAGE: us-central1-docker.pkg.dev/PROJECT_ID/aquatrack-test/worker:9b
+  _CACHE: "" # e.g. us-central1-docker.pkg.dev/PROJECT_ID/aquatrack-test/worker-cache:cpu

@@ -9,6 +9,7 @@ import { LoadingState } from "@/app/components/ui";
 import {
   availableMetrics,
   changeText,
+  dayLabels,
   formatMetric,
   formatPace,
   formatTime,
@@ -81,8 +82,9 @@ export function PerformanceProgress() {
   const withValue = group.records.filter((r) => metricValue(r, m) !== null);
   const values = withValue.map((r) => metricValue(r, m) as number);
   const latest = withValue[withValue.length - 1];
-  const points = withValue.map((r) => ({
-    label: new Date(`${r.date}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+  const labels = dayLabels(withValue.map((r) => r.date));
+  const points = withValue.map((r, i) => ({
+    label: labels[i],
     value: metricValue(r, m),
     detail: `${formatTime(r.timeS)} · ${r.source === "video" ? "with video" : "no video"}`,
   }));

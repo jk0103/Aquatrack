@@ -593,7 +593,11 @@ def test_the_dockerfile_refuses_to_build_without_acceptance_and_holds_no_secrets
 def test_the_dockerfile_copies_only_what_the_build_context_allows():
     copied = set(re.findall(r"^COPY (?!--from)(.+?) \S+$", dockerfile(), flags=re.M))
     names = {part for group in copied for part in group.split()}
-    assert names <= {"pyproject.toml", "uv.lock", "README.md", "src", "scripts"}, names
+    allowed = {"pyproject.toml", "uv.lock", "README.md", "src", "scripts"}
+    # a single file is fine when it is inside an allowed folder (the export stage copies only
+    # the files it imports)
+    outside = {n for n in names if n not in allowed and n.split("/")[0] not in {"src", "scripts"}}
+    assert not outside, outside
 
 
 def test_the_test_script_bounds_every_paid_step_and_refuses_without_a_project():

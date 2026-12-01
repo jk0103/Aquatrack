@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   availableMetrics,
   changeText,
+  dayLabels,
   checkSwim,
   distancePerStroke,
   formatPace,
@@ -89,4 +90,9 @@ test("a change is described in neutral words", () => {
   assert.equal(changeText("pace", 94.0, 96.4), "2.4 s slower per 100 m than your first");
   assert.equal(changeText("pace", 96.4, 96.45), "About the same as your first");
   assert.equal(changeText("dps", 1.1, 1.2), "0.10 m higher than your first");
+});
+
+test("two swims on one day stay apart on the axis, in the order they were added", () => {
+  assert.deepEqual(dayLabels(["2026-12-01", "2026-12-02", "2026-12-02"]), ["Dec 1", "Dec 2 #1", "Dec 2 #2"]);
+  assert.deepEqual(dayLabels(["2026-12-01", "2026-12-02"]), ["Dec 1", "Dec 2"]);
 });
