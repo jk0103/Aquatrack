@@ -354,3 +354,16 @@ measurement notes. Implemented and tested (unit, browser on the real 9Z result w
 hand-placed marks). Not deployed; no model has answered prompt `2026.12-4`; no stored record
 was changed.
 
+
+## Phase 10F: results, practice, progress and home revised from the owner's review (2026-12-02, local)
+
+`docs/PHASE_10F_UI_REVISION.md`. One finding sequence on the result page (recommendations, then
+measured differences), the technique area in large type, no source or certainty badges (said
+once in words; kept in the detail and the data), the card and the original video side by side,
+"View detail" to the finding's own detail in "What was measured" (with a label legend), the
+week's practice above it with its sessions listed. Practice cards show their own description.
+Progress leads with three indicators and keeps sprint, endurance and technique swims apart
+(optional kind of swim at upload, `SessionInfo.swim_type`). Blue card tones and a replayed
+animation on Home. Implemented and tested (unit, pytest, browser on the real 9Z result at 390
+and 1440 px). Not deployed; the deployed worker does not yet store the kind of swim with an
+analysis (the progress API reads it from the video record, so it works without that).

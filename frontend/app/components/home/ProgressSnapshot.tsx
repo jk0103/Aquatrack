@@ -7,6 +7,7 @@ import { ChevronIcon } from "@/app/components/icons";
 import { TrendChart, type TrendPoint } from "@/app/components/kit";
 import { formatMetric, unitLabel } from "@/app/lib/analysisV1";
 import {
+  indicators,
   sessionLabels,
   shortMetricLabel,
   stateLabel,
@@ -17,13 +18,13 @@ import {
 import type { VideoRecord } from "@/app/lib/videos";
 
 const unitOf = (m: { unit: string }) => unitLabel[m.unit] ?? m.unit;
-// The measurements a small card leads with, in this order; others follow as the API lists them.
-const LEAD = ["stroke_rate", "cycle_duration", "rhythm_variation"];
-const ordered = (metrics: ProgressMetric[]) =>
-  [...metrics].sort((a, b) => {
-    const [x, y] = [LEAD.indexOf(a.metricKey), LEAD.indexOf(b.metricKey)];
-    return (x < 0 ? 99 : x) - (y < 0 ? 99 : y);
-  });
+// The measurements a small card leads with: the Progress page's three indicators (rhythm
+// consistency, body position, stroke rate as pace context; lib/history.ts), then the rest as
+// the API lists them.
+const ordered = (metrics: ProgressMetric[]) => {
+  const lead = indicators(metrics).map((x) => x.metric);
+  return [...lead, ...metrics.filter((m) => !lead.includes(m))];
+};
 
 type Tile = { label: string; value: string; unit?: string; note?: string };
 
@@ -65,7 +66,7 @@ function Trend({ series, analyzed }: { series: ProgressSeries; analyzed: number 
   const last = lead.points[lead.points.length - 1];
   const others = analyzed - series.sessions.length;
   return (
-    <section className="aq-card flex h-full flex-col p-4 sm:p-5">
+    <section className="aq-card aq-sky flex h-full flex-col p-4 sm:p-5">
       <CardHead
         title="Progress"
         hint={[series.distance, series.stroke, series.camera].filter(Boolean).join(" · ")}

@@ -183,8 +183,10 @@ export function buildTopics(
 // first recommendation, in the order the analysis ranks them (measured priorities, then the
 // AI's). A measured difference with nothing recommended is never opened by itself: with no
 // recommendation nothing is chosen, and the page says so.
+// Phase 10F: measured differences are part of the same sequence, so with no recommendation
+// the first of them opens (the header still says that nothing is recommended).
 export function defaultTopicId(topics: StageTopic[]): string | null {
-  return topics.find((t) => t.kind !== "noted")?.id ?? null;
+  return (topics.find((t) => t.kind !== "noted") ?? topics[0])?.id ?? null;
 }
 
 export function currentTopic(topics: StageTopic[], chosen: string | null): StageTopic | null {

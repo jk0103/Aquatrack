@@ -66,6 +66,7 @@ export type ProgressSeries = {
   stroke: string;
   camera: string;
   distance: string;
+  swimType: string; // "sprint" / "endurance" / "technique", "" when not given (Phase 10F)
   sessions: SessionSummary[];
   metrics: ProgressMetric[];
 };
@@ -229,6 +230,7 @@ export function parseProgress(raw: unknown): ProgressView | null {
         stroke: str(s.stroke),
         camera: str(s.camera),
         distance: str(s.distance),
+        swimType: str(s.swim_type),
         sessions,
         metrics: list(s.metrics).flatMap((y): ProgressMetric[] => {
           const m = obj(y);
@@ -464,7 +466,9 @@ export const shortMetricLabel = (m: { metricKey: string; label: string }) =>
 // told apart by the stroke rate their own swims were measured at, never by a guess.
 export function seriesLabels(series: ProgressSeries[]): Record<string, string> {
   const base = (s: ProgressSeries) =>
-    `${s.distance ? `${s.distance} ` : ""}${s.stroke || "Swim"}`;
+    `${s.distance ? `${s.distance} ` : ""}${s.stroke || "Swim"}${
+      SWIM_KIND[s.swimType] ? ` · ${SWIM_KIND[s.swimType]}` : ""
+    }`;
   const out: Record<string, string> = {};
   series.forEach((s, i) => {
     let label = base(s);
@@ -551,4 +555,73 @@ export function tileGrid(n: number): { grid: string; span: (i: number) => string
           : "sm:col-span-3"
       }`,
   };
+}
+
+// The kind of swim a series is, as the swimmer said at upload (Phase 10F).
+export const SWIM_KIND: Record<string, string> = {
+  sprint: "Sprint",
+  endurance: "Endurance",
+  technique: "Technique practice",
+};
+
+// The three indicators the Progress page leads with (Phase 10F). Chosen for what a swimmer can
+// read across comparable swims, from what the analysis measures reliably:
+//   - rhythm consistency: how evenly one stroke cycle follows the next, comparable across
+//     swims of any pace;
+//   - body position: where the legs (else the head, else the body line) sit against the trunk,
+//     a picture measurement for side-on swims filmed the same way;
+//   - stroke rate: kept as pace context only. It follows effort and the kind of swim, so it is
+//     compared within one kind of swim and is never a score. Time per stroke cycle is 60 /
+//     stroke rate and so says nothing more; it stays among the other measurements.
+// None of these is better in one direction; the words for a change stay neutral.
+export type Indicator = { metric: ProgressMetric; title: string; about: string };
+const INDICATORS: { keys: string[]; title: string; about: Record<string, string> }[] = [
+  {
+    keys: ["rhythm_variation"],
+    title: "Rhythm consistency",
+    about: {
+      rhythm_variation:
+        "How evenly one stroke cycle follows the next: a lower value means more even timing.",
+    },
+  },
+  {
+    keys: ["leg_line_angle", "head_height", "body_line_angle"],
+    title: "Body position",
+    about: {
+      leg_line_angle: "Where your legs sit against the line of your trunk.",
+      head_height: "Where your head sits against the line of your trunk.",
+      body_line_angle: "How level your body lies, from shoulders to hips.",
+    },
+  },
+  {
+    keys: ["stroke_rate"],
+    title: "Stroke rate",
+    about: {
+      stroke_rate:
+        "Pace context, not a score: it follows effort and the kind of swim, so compare it within one kind.",
+    },
+  },
+];
+
+export function indicators(metrics: ProgressMetric[]): Indicator[] {
+  return INDICATORS.flatMap((ind) => {
+    const metric = ind.keys
+      .map((k) => metrics.find((m) => m.metricKey === k))
+      .find((m): m is ProgressMetric => !!m);
+    return metric ? [{ metric, title: ind.title, about: ind.about[metric.metricKey] ?? "" }] : [];
+  });
+}
+
+// The indicators this group has no value for, with why, so the page says so instead of
+// leaving a gap or putting another number in their place.
+export function missingIndicators(metrics: ProgressMetric[]): { title: string; why: string }[] {
+  return INDICATORS.filter((ind) => !ind.keys.some((k) => metrics.some((m) => m.metricKey === k))).map(
+    (ind) => ({
+      title: ind.title,
+      why:
+        ind.title === "Body position"
+          ? "Not compared yet: no body position measurement passed its checks in these swims. A steady, side-on camera helps."
+          : "Not compared yet: this measurement did not pass its checks in these swims.",
+    }),
+  );
 }

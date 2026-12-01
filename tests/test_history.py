@@ -486,3 +486,48 @@ def test_an_analysis_that_finishes_after_deletion_started_stores_nothing(
     jobs.delete_video(store, "vid1", UID)
     store.update_video("vid1", {"status": "ready"})  # a late write must not bring it back
     assert "vid1" not in store.videos
+
+
+# ---------- the kind of swim (Phase 10F) ----------
+
+
+def kinded(vid: str, day: int, kind: str) -> Session:
+    s = session(vid, day)
+    s.swim_type = kind
+    return s
+
+
+def test_a_sprint_and_an_endurance_swim_never_share_a_progress_line():
+    p = build_progress(
+        [kinded("a", 1, "sprint"), kinded("b", 2, "endurance"), kinded("c", 3, "sprint")], 3
+    )
+    lines = {tuple(x.video_id for x in s.sessions): s.swim_type for s in p.series}
+    assert lines == {("a", "c"): "sprint", ("b",): "endurance"}
+    c = compare(kinded("b", 2, "endurance"), kinded("a", 1, "sprint"))
+    assert not c.comparable
+    assert any("different kind of swim" in r for r in c.session_reasons)
+
+
+def test_a_swim_without_a_kind_is_not_ruled_out_by_it_but_never_bridges_two_kinds():
+    # earlier records have no kind: they still compare on every other rule
+    assert compare(kinded("b", 2, ""), kinded("a", 1, "")).comparable
+    assert compare(kinded("b", 2, "technique"), kinded("a", 1, "")).comparable
+    # an unspecified first swim does not let a sprint and an endurance swim into one line
+    p = build_progress(
+        [kinded("a", 1, ""), kinded("b", 2, "sprint"), kinded("c", 3, "endurance")], 3
+    )
+    for s in p.series:
+        kinds = {x.swim_type for x in s.sessions} - {""}
+        assert len(kinds) <= 1
+    assert [x.swim_type for x in p.series[0].sessions] == ["", "sprint"]
+
+
+def test_the_kind_is_read_from_the_upload_and_anything_else_is_not_given():
+    from aquatrack.api.store import swim_type
+
+    assert [swim_type(v) for v in ("sprint", "endurance", "technique")] == [
+        "sprint",
+        "endurance",
+        "technique",
+    ]
+    assert swim_type("race") == "" and swim_type(None) == "" and swim_type(3) == ""

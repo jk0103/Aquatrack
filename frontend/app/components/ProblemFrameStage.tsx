@@ -13,6 +13,7 @@ import {
   WaterGauge,
 } from "@/app/components/FeedbackStage";
 import { Badge } from "@/app/components/ui";
+import { DOMAIN_LABEL } from "@/app/lib/domains";
 import type { AnalysisV1, MetricV1 } from "@/app/lib/analysisV1";
 import { formatClock, type FrameSkeleton, type ProblemFrame } from "@/app/lib/problemFrames";
 import {
@@ -146,7 +147,7 @@ export function ProblemFrameStage({
                         {current.measure}
                       </span>
                     )}
-                    <Badge tone={labelTone[topic.label]}>{stageLabel(topic)}</Badge>
+                    <StageArea topic={topic} />
                   </span>
                 </div>
                 <div className="relative min-h-0 flex-1">
@@ -173,7 +174,7 @@ export function ProblemFrameStage({
               <div className="flex h-full flex-col gap-2">
                 {(note || topic) && (
                   <span className="flex flex-wrap items-center gap-1.5 self-start">
-                    {topic && <Badge tone={labelTone[topic.label]}>{stageLabel(topic)}</Badge>}
+                    {topic && <StageArea topic={topic} />}
                     {note && (
                       <span className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
                         {note}
@@ -273,9 +274,16 @@ export function ProblemFrameStage({
   );
 }
 
-// One word on the stage for what the frames belong to (the card says the rest).
-function stageLabel(topic: StageTopic): string {
-  return topic.kind === "noted" ? "Measurement note" : topic.kind === "ai" ? "AI coach" : "Measured";
+// On the stage, the technique area the frames are about (Phase 10F: no label for which part
+// of the software found it; that is kept in the finding's detail).
+function StageArea({ topic }: { topic: StageTopic }) {
+  const area = topic.domain ? DOMAIN_LABEL[topic.domain] : "";
+  if (!area) return null;
+  return (
+    <span className="rounded-full bg-sky-950/55 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur" data-stage-area>
+      {area}
+    </span>
+  );
 }
 
 export const labelTone = {

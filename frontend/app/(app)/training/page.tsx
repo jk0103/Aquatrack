@@ -512,8 +512,7 @@ function Setup({
 const ANALYSIS_NOTE: Record<TrainingOverview["analysis"]["state"], string> = {
   none: "No analysed video yet. Practice follows your goals.",
   unavailable: "Your latest video could not be measured. Practice follows your goals.",
-  no_supported_issue:
-    "No supported technique issue in your latest analysis. Practice follows your goals; none of it is a correction.",
+  no_supported_issue: "Your latest analysis found nothing to correct, so none of this is a correction.",
   supported:
     "Your latest analysis has a supported finding. Linked practice is marked Analysis-based: something to look at, not a confirmed fault.",
 };
@@ -525,6 +524,9 @@ function Practice({ view }: { view: TrainingOverview }) {
   const sources = useMemo(() => new Map(view.sources.map((s) => [s.id, s])), [view.sources]);
   const library = useMemo(() => new Map(view.library.map((a) => [a.id, a])), [view.library]);
   const toggle = (key: string) => setOpenKey(openKey === key ? null : key);
+  // Every suggestion is general when no goal is chosen and no finding is behind them.
+  const generalOnly =
+    view.recommendations.length > 0 && view.recommendations.every((r) => r.basis === "general");
 
   return (
     <section aria-labelledby="practice-heading" className="space-y-3">
@@ -533,21 +535,8 @@ function Practice({ view }: { view: TrainingOverview }) {
           <h2 id="practice-heading" className="text-xl font-semibold text-slate-900">
             Practice
           </h2>
-          <p className="mt-1 flex max-w-2xl items-start gap-2 text-sm text-slate-600">
-            <span
-              aria-hidden="true"
-              className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                view.analysis.state === "supported" ? "bg-sky-600" : "border-2 border-slate-400"
-              }`}
-            />
-            <span>
-              {ANALYSIS_NOTE[view.analysis.state]}{" "}
-              {view.analysis.video_id && (
-                <Link href={`/history/${view.analysis.video_id}`} className={linkClass}>
-                  Open your latest analysis
-                </Link>
-              )}
-            </span>
+          <p className="mt-1 max-w-2xl text-sm text-slate-600">
+            Short drills and swims to choose from. Open one for its steps.
           </p>
         </div>
         <Segmented
@@ -592,10 +581,37 @@ function Practice({ view }: { view: TrainingOverview }) {
               ))}
         </div>
       )}
-      <p className="text-xs text-slate-500">
-        Plans are built only from these activities, by fixed rules
-        {view.llm_enabled ? "" : ", with no AI involved"}.
-      </p>
+      {/* What every card would otherwise repeat, said once for the page (Phase 10F). */}
+      <div className="aq-tint flex gap-3 rounded-2xl px-4 py-3.5 text-sm text-slate-700" data-practice-about>
+        <span
+          aria-hidden="true"
+          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+            view.analysis.state === "supported" ? "bg-sky-600" : "border-2 border-sky-400"
+          }`}
+        />
+        <div className="min-w-0 space-y-1">
+          {generalOnly && (
+            <p>
+              You haven&apos;t chosen a goal yet, so these are general freestyle practices.{" "}
+              <Link href="/profile" className={linkClass}>
+                Add a goal
+              </Link>{" "}
+              to get practice built around it.
+            </p>
+          )}
+          <p>
+            {ANALYSIS_NOTE[view.analysis.state]}{" "}
+            {view.analysis.video_id && (
+              <Link href={`/history/${view.analysis.video_id}`} className={linkClass}>
+                Open your latest analysis
+              </Link>
+            )}
+          </p>
+          <p className="text-xs text-slate-500">
+            Plans use only these activities, chosen by fixed rules{view.llm_enabled ? "" : ", with no AI"}.
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

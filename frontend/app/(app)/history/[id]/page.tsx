@@ -16,11 +16,11 @@ import {
   ResultPills,
 } from "@/app/components/ProblemFrameStage";
 import {
-  CoachPanel,
-  MeasurementNotes,
+  CoachCard,
   CoachingPending,
-  PlayFromFrame,
+  FindingNavigator,
   ResultHeader,
+  VideoCard,
 } from "@/app/components/ResultCoach";
 import { NextVideoList, SuggestedPlanCard } from "@/app/components/ResultLower";
 import { useUser } from "@/app/components/AppShell";
@@ -43,7 +43,7 @@ import {
   hasRecommendation,
   looksForDifferences,
 } from "@/app/lib/stageTopics";
-import { startFrame } from "@/app/lib/coachCard";
+import { detailAnchor, startFrame } from "@/app/lib/coachCard";
 import type { Feedback } from "@/app/lib/feedback";
 import { loadFeedback } from "@/app/lib/feedbackLoad";
 import type { Interpretation } from "@/app/lib/interpretation";
@@ -313,6 +313,19 @@ export default function UploadPage() {
     );
   }
 
+  // "View detail" (Phase 10F): the finding's own detail in "What was measured", opened,
+  // brought into view and briefly highlighted. The card and the stage keep the finding.
+  function showDetail(topicId: string) {
+    const el = document.getElementById(detailAnchor(topicId));
+    if (!el) return;
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.classList.remove("aq-flash");
+    void el.offsetWidth; // restart the highlight when the same detail is asked for again
+    el.classList.add("aq-flash");
+    el.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+  }
+
   function showStage() {
     document
       .querySelector("[data-stage]")
@@ -472,53 +485,43 @@ export default function UploadPage() {
           onPlayFrom={playFrom}
           looked={looksForDifferences(advice)}
         />
-        {/* The rest of the chosen topic, and the original video right beside or under it.
-            The stage shows the video itself when there are no frames. */}
         {pendingCoaching && (
           <div className="mt-4">
             <CoachingPending />
           </div>
         )}
-        {(topic || hasFrames) && (
-          <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
-            {topic && (
+        {/* The chosen finding (Phase 10F): the technique area and Previous / Next across the
+            top, then the card and the original video side by side, top edges aligned. The
+            stage shows the video itself when there are no frames. */}
+        {topic && (
+          <div className="mt-6">
+            <FindingNavigator topics={topics} selectedId={topic.id} onSelect={setChosenTopic} />
+            <div className="grid items-stretch gap-4 lg:grid-cols-5">
               <div className={`min-w-0 ${hasFrames ? "lg:col-span-2" : "lg:col-span-5"}`}>
-                <CoachPanel
-                  topics={topics}
-                  selectedId={topic.id}
-                  onSelect={setChosenTopic}
+                <CoachCard
+                  key={topic.id}
+                  topic={topic}
                   framesLoading={framesLoading}
                   frame={frameIndex}
-                  onFrame={(i: number) => setPick({ topic: topic.id, i })}
                   onShowFrames={showStage}
+                  onDetail={() => showDetail(topic.id)}
                 />
               </div>
-            )}
-            {hasFrames && (
-              <div
-                data-original-video
-                className={`min-w-0 ${topic ? "lg:col-span-3" : "lg:col-span-5"}`}
-              >
-                {url && topic && topic.frames[frameIndex] && (
-                  <PlayFromFrame
-                    frame={topic.frames[frameIndex]}
+              {hasFrames && (
+                <div data-original-video className="min-w-0 lg:col-span-3">
+                  <VideoCard
+                    frame={url ? (topic.frames[frameIndex] ?? null) : null}
                     index={frameIndex}
                     count={topic.frames.length}
                     onPlay={playFrom}
-                  />
-                )}
-                {player}
-              </div>
-            )}
+                  >
+                    {player}
+                  </VideoCard>
+                </div>
+              )}
+            </div>
           </div>
         )}
-        <MeasurementNotes
-          topics={topics}
-          selectedId={topic?.id ?? null}
-          onSelect={setChosenTopic}
-          frame={frameIndex}
-          onFrame={(i: number) => topic && setPick({ topic: topic.id, i })}
-        />
         {/* Saved pose data is not a model run on this upload: said on the page itself, not
             only inside the folded details. */}
         {analysis.poseSource === "precomputed" && (
@@ -526,16 +529,24 @@ export default function UploadPage() {
             <SavedPoseNotice />
           </div>
         )}
+        {/* What to practise next, before the detailed measurements (Phase 10F). */}
+        <div className="mt-8">
+          <SuggestedPlanCard videoId={video.id} />
+        </div>
         <DomainBreakdown
           analysis={analysis}
           topics={topics}
           onFinding={showFinding}
           review={advice?.areaReview ?? []}
           framesShown={advice?.framesShown ?? 0}
+          selectedId={topic?.id ?? null}
+          frame={frameIndex}
+          onFrame={(topicId: string, i: number) => {
+            setChosenTopic(topicId);
+            setPick({ topic: topicId, i });
+            showStage();
+          }}
         />
-        <div className="mt-6">
-          <SuggestedPlanCard videoId={video.id} />
-        </div>
         <details id="evidence" className="group mt-4 rounded-2xl glass p-5 sm:p-6">
           <summary className="cursor-pointer text-sm font-semibold text-slate-900">
             Measurements &amp; evidence

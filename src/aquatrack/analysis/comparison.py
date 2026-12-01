@@ -4,8 +4,8 @@ Everything here reads stored `AnalysisResult`s only. No video, pose data or mode
 and nothing is stored: a comparison is recomputed from the analyses it names.
 
 A session is ruled out as a whole only for reasons that affect every number (another stroke,
-another filming angle, another distance, a clearly different effort, a clip in which the
-swimmer could not be followed). Otherwise each metric is decided on its own: one may be
+another filming angle, another distance, a clearly different effort, another kind of swim as
+the swimmer described it, a clip in which the swimmer could not be followed). Otherwise each metric is decided on its own: one may be
 comparable while another is not.
 
 The outcome words are neutral: increased, decreased, no clearly measurable change,
@@ -93,6 +93,13 @@ class Session:
     analysis_id: str = ""
     recorded_at: str = ""
     synthetic: bool = False
+    # What kind of swim the swimmer said it was (sprint / endurance / technique), from the
+    # video record; falls back to the one stored with the analysis; "" when not given.
+    swim_type: str = ""
+
+    @property
+    def kind(self) -> str:
+        return self.swim_type or self.result.session.swim_type
 
 
 def _version(text: str) -> tuple[int, ...]:
@@ -118,6 +125,7 @@ def summary(s: Session) -> SessionSummary:
         view_status=r.coverage.view.status if r.coverage and r.coverage.view else "",
         stroke_rate=rate.value if rate else None,
         synthetic=s.synthetic,
+        swim_type=s.kind,
     )
 
 
@@ -133,6 +141,26 @@ def session_reasons(now: AnalysisResult, before: AnalysisResult) -> list[str]:
         for r in compatibility(now, before)
         if not r.startswith("Measured with a different version")
     ]
+
+
+SWIM_TYPE_TEXT = {
+    "sprint": "a sprint or short-distance swim",
+    "endurance": "an endurance or long-distance swim",
+    "technique": "a technique practice",
+}
+
+
+def kind_reasons(now: Session, before: Session) -> list[str]:
+    """Two swims the swimmer described as different kinds (a sprint and an endurance swim, say)
+    are different tasks: their numbers do not share a line. A swim whose kind was not given is
+    not ruled out by this; the other checks (stroke, view, distance, effort) still apply."""
+    a, b = now.kind, before.kind
+    if a and b and a != b:
+        return [
+            f"A different kind of swim ({SWIM_TYPE_TEXT.get(b, b)} then, "
+            f"{SWIM_TYPE_TEXT.get(a, a)} now)."
+        ]
+    return []
 
 
 def _one(key: str, now: Session, before: Session, blocked: list[str]) -> MetricComparison:
@@ -205,7 +233,7 @@ def _one(key: str, now: Session, before: Session, blocked: list[str]) -> MetricC
 
 def compare(now: Session, before: Session) -> SessionComparisonResult:
     """`before` against `now` (the later swim), metric by metric."""
-    blocked = session_reasons(now.result, before.result)
+    blocked = kind_reasons(now, before) + session_reasons(now.result, before.result)
     keys = [k for k in ORDER if _metric(now.result, k) or _metric(before.result, k)]
     metrics = [_one(k, now, before, blocked) for k in keys]
     moved = [m for m in metrics if m.state in ("increased", "decreased")]
@@ -335,7 +363,15 @@ def build_progress(sessions: list[Session], videos: int) -> Progress:
             left_out.append(s)
             reasons[s.video_id] = ["The swimmer could not be followed well enough in this clip."]
             continue
-        home = next((g for g in groups if not session_reasons(s.result, g[0].result)), None)
+        home = next(
+            (
+                g
+                for g in groups
+                if not any(kind_reasons(s, m) for m in g)
+                and not session_reasons(s.result, g[0].result)
+            ),
+            None,
+        )
         if home is None:
             groups.append([s])
         else:
@@ -390,6 +426,8 @@ def build_progress(sessions: list[Session], videos: int) -> Progress:
                 stroke=first.result.session.stroke,
                 camera=first.result.session.camera,
                 distance=first.result.session.distance,
+                # The kind given for the series: the first one any of its sessions names.
+                swim_type=next((s.kind for s in group if s.kind), ""),
                 sessions=[summary(s) for s in group],
                 metrics=metrics,
             )

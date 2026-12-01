@@ -115,6 +115,22 @@ export function progressLabel(job: AnalysisJob | null): string | null {
   );
 }
 
+export type SwimType = "sprint" | "endurance" | "technique";
+export const SWIM_TYPE_OPTIONS: [SwimType | "", string][] = [
+  ["", "Not specified"],
+  ["sprint", "Sprint / short distance"],
+  ["endurance", "Endurance / long distance"],
+  ["technique", "Technique practice"],
+];
+export const SWIM_TYPE_LABEL: Record<SwimType, string> = {
+  sprint: "Sprint",
+  endurance: "Endurance",
+  technique: "Technique practice",
+};
+export function swimTypeOf(v: unknown): SwimType | "" {
+  return v === "sprint" || v === "endurance" || v === "technique" ? v : "";
+}
+
 export type VideoDetails = {
   stroke: string;
   camera: string;
@@ -124,6 +140,10 @@ export type VideoDetails = {
   wantPlan: boolean;
   // Optional: missing on records uploaded before these were asked for.
   poolLength?: string;
+  // What kind of swim it was (Phase 10F): sprint, endurance or technique; absent when the
+  // swimmer did not say and on every earlier upload. Keeps different kinds of swim off one
+  // progress line; never a measurement.
+  swimType?: SwimType;
   timeSeconds?: number;
   sessionDate?: string; // YYYY-MM-DD, the day of the swim
   durationSeconds?: number; // clip length read from the file in the browser
@@ -326,6 +346,7 @@ function toRecord(id: string, v: DocumentData): VideoRecord {
     wantFeedback: v.wantFeedback ?? false,
     wantPlan: v.wantPlan ?? false,
     poolLength: typeof v.poolLength === "string" ? v.poolLength : undefined,
+    swimType: swimTypeOf(v.swimType) || undefined,
     timeSeconds: typeof v.timeSeconds === "number" ? v.timeSeconds : undefined,
     sessionDate: typeof v.sessionDate === "string" ? v.sessionDate : undefined,
     durationSeconds:

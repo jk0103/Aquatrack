@@ -1,21 +1,26 @@
 "use client";
 
+import { FindingDetail } from "@/app/components/ResultCoach";
 import { Badge } from "@/app/components/ui";
 import type { AdviceAreaReview } from "@/app/lib/advice";
 import type { AnalysisV1, MetricV1, SurfaceReference } from "@/app/lib/analysisV1";
+import { detailAnchor, findingSequence } from "@/app/lib/coachCard";
 import { DOMAIN_STATUS_TEXT, domainViews, type DomainView } from "@/app/lib/domains";
 import { formatValue, unitMeaning } from "@/app/lib/measureFormat";
 import type { StageTopic } from "@/app/lib/stageTopics";
 
-// Everything the analysis measures, in its four technique areas. All four are always here
-// and every one of the twelve measurements has its row, also when it could not be measured:
-// then the row says why, and no value is shown in its place. A measurement that a finding is
-// about links to that finding. Nothing is interpreted here beyond the stored description of
-// what each number means.
+// Everything the analysis measures, in its four technique areas, and the detailed layer of
+// the coaching above (Phase 10F): each finding has its own detail here, under its area, which
+// the card's "View detail" opens. All four areas are always here and every one of the twelve
+// measurements has its row, also when it could not be measured: then the row says why, and no
+// value is shown in its place. A measurement is not a confirmation of a finding seen in the
+// frames: findings and measurements are listed apart in each area.
 
 const STATUS_TONE = { reliable: "teal", limited: "amber", unavailable: "slate" } as const;
 const STATUS_TEXT = { reliable: "Reliable", limited: "Limited", unavailable: "Not measurable" };
 const DOMAIN_TONE = { measured: "teal", limited: "amber", unavailable: "slate" } as const;
+
+type Pick = { selectedId: string | null; frame: number; onFrame: (topicId: string, i: number) => void };
 
 export function DomainBreakdown({
   analysis,
@@ -23,48 +28,145 @@ export function DomainBreakdown({
   onFinding,
   review = [],
   framesShown = 0,
+  selectedId = null,
+  frame = 0,
+  onFrame = () => {},
 }: {
   analysis: AnalysisV1;
   topics: StageTopic[];
-  onFinding: (topicId: string) => void; // choose a finding (and bring it into view)
+  onFinding: (topicId: string) => void; // choose a finding (and bring its card into view)
   // What the AI model reported area by area after looking at frames of the video (advice
   // 1.7), and how many frames it was shown. Empty / 0 on earlier results.
   review?: AdviceAreaReview[];
   framesShown?: number;
+  // The finding shown on the stage and its frame: a cycle in a detail's comparison that has a
+  // frame is a button that shows it.
+  selectedId?: string | null;
+  frame?: number;
+  onFrame?: (topicId: string, i: number) => void;
 }) {
   const domains = domainViews(analysis);
+  const pick: Pick = { selectedId, frame, onFrame };
+  const ordered = findingSequence(topics);
+  const known = new Set(domains.map((d) => d.id as string));
+  const elsewhere = ordered.filter((t) => !t.domain || !known.has(t.domain));
   return (
-    <section aria-label="Measurements by technique area" className="mt-8">
-      <div className="mb-3">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900">What was measured</h2>
-        <p className="mt-1 max-w-3xl text-sm text-slate-600">
-          Twelve measurements in four areas of the stroke. <strong>Reliable</strong> means a
-          measurement passed AquaTrack&rsquo;s own checks for this clip (enough stroke cycles,
-          the joints seen often enough). It is not a statement of scientific accuracy.{" "}
-          <strong>Limited</strong> means it was measured with a stated weakness.
-          {framesShown > 0 && (
-            <>
-              {" "}
-              <strong>Seen in the frames</strong> is what an AI model reported after looking at{" "}
-              {framesShown} still frames of this video: a description, not a measurement.
-            </>
-          )}
-        </p>
+    <section aria-label="Measurements by technique area" className="mt-8" data-what-was-measured>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div>
+          <h2 className="font-display text-2xl font-semibold tracking-tight text-slate-900">
+            What was measured
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            The detail behind each finding, and every measurement, by area of the stroke.
+          </p>
+        </div>
+        <Legend framesShown={framesShown} />
       </div>
+      {elsewhere.length > 0 && (
+        <article aria-label="Other findings" className="mb-4 rounded-3xl glass p-4 sm:p-5">
+          <h3 className="text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
+            Findings
+          </h3>
+          <FindingDetails findings={elsewhere} pick={pick} onFinding={onFinding} />
+        </article>
+      )}
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         {domains.map((d) => (
           <DomainCard
             key={d.id}
             domain={d}
-            findings={topics.filter((t) => t.domain === d.id)}
+            findings={ordered.filter((t) => t.domain === d.id)}
             topics={topics}
             onFinding={onFinding}
             review={review.filter((r) => r.domain === d.id)}
             surface={analysis.surfaceReference}
+            pick={pick}
           />
         ))}
       </div>
     </section>
+  );
+}
+
+// What the labels on this section mean: one short line each, opened on demand.
+function Legend({ framesShown }: { framesShown: number }) {
+  return (
+    <details className="group relative text-sm" data-legend>
+      <summary className="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full bg-white/80 px-3.5 text-sm font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-50 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none dark:bg-white/10 dark:text-[#bae6fd] dark:ring-white/15 [&::-webkit-details-marker]:hidden">
+        What the labels mean
+        <svg viewBox="0 0 20 20" className="h-4 w-4 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+          <path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </summary>
+      <dl className="mt-2 grid max-w-xl grid-cols-[auto_1fr] items-center gap-x-4 gap-y-2.5 rounded-2xl bg-white/90 p-4 shadow-sm ring-1 ring-sky-100 dark:bg-white/5 dark:ring-white/10">
+        <dt><Badge tone="teal">Reliable</Badge></dt>
+        <dd className="text-slate-700">Passed AquaTrack&rsquo;s measurement checks for this video.</dd>
+        <dt><Badge tone="amber">Limited</Badge></dt>
+        <dd className="text-slate-700">Measured, but some tracking or measurement limits remain.</dd>
+        <dt>
+          <span className="inline-block rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200 dark:bg-teal-400/10 dark:text-[#99f6e4] dark:ring-teal-400/25">
+            Seen in the frames
+          </span>
+        </dt>
+        <dd className="text-slate-700">
+          A visual observation from {framesShown > 0 ? `${framesShown} frames of the video` : "frames of the video"}, not a
+          numerical measurement.
+        </dd>
+      </dl>
+    </details>
+  );
+}
+
+// The detail of each finding in an area, in the order of the coaching above. Each is the
+// destination of the card's "View detail" (its id is the anchor).
+function FindingDetails({
+  findings,
+  pick,
+  onFinding,
+}: {
+  findings: StageTopic[];
+  pick: Pick;
+  onFinding: (topicId: string) => void;
+}) {
+  return (
+    <ul className="mt-3 space-y-2" aria-label="Findings in this area">
+      {findings.map((t) => {
+        const active = t.id === pick.selectedId;
+        return (
+          <li key={t.id}>
+            <details
+              id={detailAnchor(t.id)}
+              data-finding-detail={t.findingId ?? t.id}
+              className="group scroll-mt-24 rounded-2xl bg-sky-50/70 ring-1 ring-sky-200/70 open:bg-white/90 dark:bg-sky-400/10 dark:ring-sky-400/25 dark:open:bg-white/5"
+            >
+              <summary className="flex cursor-pointer list-none items-start gap-2 rounded-2xl px-3.5 py-3 text-sm font-semibold text-slate-900 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                <svg viewBox="0 0 20 20" className="mt-0.5 h-4 w-4 shrink-0 text-sky-700 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <path d="M7.5 4.5 13 10l-5.5 5.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                <span className="min-w-0 flex-1">{t.title}</span>
+              </summary>
+              <div className="px-3.5 pb-4">
+                <FindingDetail
+                  topic={t}
+                  frame={active ? pick.frame : -1}
+                  onFrame={(i) => pick.onFrame(t.id, i)}
+                />
+                {t.frames.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onFinding(t.id)}
+                    className="mt-3 inline-flex min-h-9 items-center gap-1 text-sm font-semibold text-sky-700 hover:text-sky-900 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+                  >
+                    {active ? "Back to it on your video" : "Show it on your video"}
+                  </button>
+                )}
+              </div>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -75,6 +177,7 @@ function DomainCard({
   onFinding,
   review,
   surface,
+  pick,
 }: {
   domain: DomainView;
   findings: StageTopic[];
@@ -82,12 +185,13 @@ function DomainCard({
   onFinding: (topicId: string) => void;
   review: AdviceAreaReview[];
   surface: SurfaceReference | null;
+  pick: Pick;
 }) {
   return (
     <article
       id={`domain-${domain.id}`}
       aria-label={domain.label}
-      className="min-w-0 scroll-mt-24 rounded-2xl glass p-4 sm:p-5"
+      className="min-w-0 scroll-mt-24 rounded-3xl glass p-4 sm:p-5"
     >
       <header className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-base font-semibold tracking-tight text-slate-900 sm:text-lg">
@@ -97,23 +201,13 @@ function DomainCard({
       </header>
       <p className="mt-1 text-sm text-slate-700">{domain.about}</p>
       <p className="mt-1 text-xs text-slate-500">{domain.limits}</p>
-      {findings.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Findings in ${domain.label}`}>
-          {findings.map((t) => (
-            <li key={t.id} className="max-w-full min-w-0">
-              <FindingLink topic={t} onFinding={onFinding} />
-            </li>
-          ))}
-        </ul>
-      )}
+      {findings.length > 0 && <FindingDetails findings={findings} pick={pick} onFinding={onFinding} />}
       {review.length > 0 && (
         <div
           data-area-review
-          className="mt-3 rounded-xl bg-teal-50/70 px-3 py-2.5 ring-1 ring-teal-200/70 dark:bg-teal-400/10 dark:ring-teal-400/25"
+          className="mt-3 rounded-2xl bg-teal-50/70 px-3.5 py-3 ring-1 ring-teal-200/70 dark:bg-teal-400/10 dark:ring-teal-400/25"
         >
-          <p className="text-xs font-semibold tracking-wide text-teal-800 uppercase dark:text-[#99f6e4]">
-            Seen in the frames
-          </p>
+          <p className="text-xs font-semibold text-teal-800 dark:text-[#99f6e4]">Seen in the frames</p>
           <ul className="mt-1 space-y-1.5">
             {review.map((r) => (
               <li key={r.area} className="text-sm text-slate-700">
@@ -124,10 +218,7 @@ function DomainCard({
             ))}
           </ul>
           {findings.length === 0 && (
-            <p className="mt-1.5 text-xs text-slate-500">
-              No change is suggested here from these frames. That is not a statement that this
-              part of the stroke is ideal.
-            </p>
+            <p className="mt-1.5 text-xs text-slate-500">No change is suggested here from these frames.</p>
           )}
         </div>
       )}
@@ -138,34 +229,12 @@ function DomainCard({
               metricKey={key}
               metric={metric}
               related={topics.filter((t) => t.metricKeys?.includes(key))}
-              onFinding={onFinding}
               surface={key === "body_line_angle" ? surface : null}
             />
           </li>
         ))}
       </ul>
     </article>
-  );
-}
-
-function FindingLink({
-  topic,
-  onFinding,
-}: {
-  topic: StageTopic;
-  onFinding: (topicId: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onFinding(topic.id)}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-sky-50 px-2.5 py-1 text-left text-xs font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-100 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none dark:bg-sky-400/10 dark:text-[#bae6fd] dark:ring-sky-400/30"
-    >
-      <span className="shrink-0 font-semibold">
-        {topic.kind === "noted" ? "Observation" : "Recommendation"}
-      </span>
-      <span className="min-w-0 truncate">{topic.title}</span>
-    </button>
   );
 }
 
@@ -203,13 +272,11 @@ function MetricRow({
   metricKey,
   metric,
   related,
-  onFinding,
   surface,
 }: {
   metricKey: string;
   metric: MetricV1 | null;
   related: StageTopic[];
-  onFinding: (topicId: string) => void;
   surface: SurfaceReference | null; // for the body line only (schema 1.4, experimental)
 }) {
   const label = metric?.label || FALLBACK_LABEL[metricKey] || metricKey;
@@ -291,10 +358,23 @@ function MetricRow({
           </ul>
         )}
         {related.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5 pt-1">
+          <ul className="space-y-1 pt-1 text-xs">
             {related.map((t) => (
-              <li key={t.id} className="max-w-full min-w-0">
-                <FindingLink topic={t} onFinding={onFinding} />
+              <li key={t.id}>
+                <span className="text-slate-500">Related finding: </span>
+                <a
+                  href={`#${detailAnchor(t.id)}`}
+                  onClick={(e) => {
+                    const el = document.getElementById(detailAnchor(t.id));
+                    if (!el) return;
+                    e.preventDefault();
+                    if (el instanceof HTMLDetailsElement) el.open = true;
+                    el.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }}
+                  className="font-medium text-sky-700 hover:text-sky-900 hover:underline"
+                >
+                  {t.title}
+                </a>
               </li>
             ))}
           </ul>

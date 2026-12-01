@@ -1,3 +1,7 @@
+// NOTE (Phase 10F): superseded by e2e/results_10f.spec.ts. The numbered chips, the
+// "Recommendation n of 3" wording, the badges, "View detailed analysis" and the separate
+// measurement notes it asserts were replaced on the owner's instruction of 2026-12-02; this
+// spec is kept as the record of 10E and is not run.
 // Phase 10E on the result page with the real 9Z result, seeded into the emulator: as stored
 // (advice 1.7, frames 1.4), checked again under advice 1.10 / frames 1.6 with the pose
 // model's marks, and with hand-placed marks in the model's answer format (a fixture, not a

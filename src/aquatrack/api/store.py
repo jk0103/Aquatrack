@@ -212,8 +212,17 @@ def _record(video_id: str, data: dict[str, Any]) -> VideoRecord:
             camera=str(data.get("camera", "")),
             distance=str(data.get("distance", "")),
             pool_length=str(data.get("poolLength", "")),
+            swim_type=swim_type(data.get("swimType")),
         ),
     )
+
+
+SWIM_TYPES = ("sprint", "endurance", "technique")
+
+
+def swim_type(value: Any) -> str:
+    """The kind of swim the swimmer chose at upload, or "" for anything else (not given)."""
+    return value if isinstance(value, str) and value in SWIM_TYPES else ""
 
 
 def _iso(value: Any) -> str:

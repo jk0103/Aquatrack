@@ -47,6 +47,8 @@ export function ActivityCard({
   const category = activity?.category ?? "";
   const watch = recommendation?.watch_for || activity?.watch_for;
   const later = recommendation?.video_can_measure || activity?.video_can_measure;
+  // A reason that is about this swimmer (a finding or a goal), not the general note.
+  const personal = !!recommendation && recommendation.basis !== "general" && !!activity;
 
   return (
     <article
@@ -85,14 +87,24 @@ export function ActivityCard({
           <Chevron open={open} />
         </div>
         <div className="-mt-1.5 flex flex-wrap items-center gap-1.5 px-4 pb-3">
-          {recommendation && <BasisBadge basis={recommendation.basis} />}
+          {/* "General" is said once for the page, not on every card */}
+          {recommendation && recommendation.basis !== "general" && (
+            <BasisBadge basis={recommendation.basis} />
+          )}
           {evidence && <Badge tone="slate">{evidence}</Badge>}
           {activity?.not_offered && <Badge tone="amber">Not available for you</Badge>}
         </div>
         <div className="px-4 pb-4">
-          <p className="line-clamp-2 text-sm text-slate-600">
-            {recommendation ? recommendation.reason : activity?.purpose}
+          {/* The activity's own description from the library; a reason tied to this swimmer
+              (a finding or a goal) is added under it, a general one only in the page's note. */}
+          <p className="line-clamp-3 text-sm text-slate-700" data-activity-purpose>
+            {activity?.purpose ?? recommendation?.reason}
           </p>
+          {personal && (
+            <p className="mt-1.5 line-clamp-2 text-xs font-medium text-sky-800 dark:text-[#bae6fd]">
+              {recommendation.reason}
+            </p>
+          )}
         </div>
         </div>
       </div>
@@ -103,9 +115,8 @@ export function ActivityCard({
           <div className="grid gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
             <div>
               <p className="text-sm font-semibold text-slate-900">{name}</p>
-              <p className="mt-1 text-sm text-slate-700">
-                {recommendation ? recommendation.reason : activity?.purpose}
-              </p>
+              <p className="mt-1 text-sm text-slate-700">{activity?.purpose ?? recommendation?.reason}</p>
+              {personal && <p className="mt-1 text-sm text-sky-800 dark:text-[#bae6fd]">{recommendation.reason}</p>}
               {activity?.not_offered && (
                 <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   {activity.not_offered}
@@ -159,12 +170,7 @@ export function ActivityCard({
                       <dd>{recommendation.finding_titles.join("; ")}</dd>
                     </div>
                   )}
-                  {activity && recommendation && (
-                    <div>
-                      <dt className="font-medium text-slate-900">Purpose</dt>
-                      <dd>{activity.purpose}</dd>
-                    </div>
-                  )}
+
                   {watch && (
                     <div>
                       <dt className="font-medium text-slate-900">What you can notice</dt>

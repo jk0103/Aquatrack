@@ -21,7 +21,10 @@ inference runs, and the analyses compared are named in the result.
 
 **Ruled out as a whole** (every metric "not comparable", with the reason): a different stroke,
 filming angle or distance entry; a clearly different effort (stroke rates more than 20% apart);
-a clip in which the swimmer could not be followed; an analysis from before metrics existed.
+a different kind of swim as the swimmer described it at upload (sprint / endurance / technique
+practice, Phase 10F; a swim with no kind given is not ruled out by this, and never joins a line
+that already holds two kinds); a clip in which the swimmer could not be followed; an analysis
+from before metrics existed.
 
 **Decided per metric** otherwise:
 
@@ -48,7 +51,16 @@ better or worse, and both directions are shown in the same colour.
 first series whose first session it may be compared with as a whole, otherwise it starts its
 own. Within a series a metric gets a point only for sessions where it passed its checks, is
 defined the same way as in the series' first session, and (for body position) the view was
-steady. Nothing is interpolated. A sprint and an easy swim never share a line.
+steady. Nothing is interpolated. A sprint and an easy swim never share a line. Each series
+carries the kind of swim its sessions share (`swim_type`, "" when none was given).
+
+The Progress page (Phase 10F) leads with three indicators, chosen from what the analysis
+measures reliably and what a swimmer can read across comparable swims: rhythm consistency
+(rhythm variation), body position (legs, else head, else body line against the trunk) and stroke
+rate, kept as pace context only (it follows effort and the kind of swim). Time per stroke cycle
+is 60 / stroke rate, so it adds nothing and is listed with the other measurements. An indicator
+with no value in a series is shown as "No value yet" with the reason; nothing takes its place.
+The words for a change stay neutral.
 
 Also returned: sessions left out and why; limitations that repeat (camera view, short clips,
 untrackable clips), reported as filming issues; what each analysis found (from the stored

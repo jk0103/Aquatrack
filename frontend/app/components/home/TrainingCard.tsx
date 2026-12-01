@@ -38,7 +38,7 @@ export function TrainingCard({
   const total = week ? week.planned + week.completed + week.skipped : 0;
 
   return (
-    <section className="aq-card flex h-full flex-col p-4 sm:p-5">
+    <section className="aq-card aq-aqua flex h-full flex-col p-4 sm:p-5">
       <CardHead
         title="This week"
         hint={

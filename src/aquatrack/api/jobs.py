@@ -1220,7 +1220,11 @@ def load_sessions(store: Store, uid: str) -> tuple[list[Session], list[VideoReco
         try:
             sessions.append(
                 Session(
-                    v.id, AnalysisResult.model_validate(stored), v.latest_analysis_id, v.created_at
+                    v.id,
+                    AnalysisResult.model_validate(stored),
+                    v.latest_analysis_id,
+                    v.created_at,
+                    swim_type=v.session.swim_type,
                 )
             )
         except ValueError:

@@ -1,26 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 
 import { statusNote, swimDate, swimFigures, StatusDot, SwimTile } from "@/app/components/history/SwimTile";
 import { useSwimThumb } from "@/app/components/history/useSwimThumb";
 import { useAdvice } from "@/app/components/home/useHomeData";
 import { ChevronIcon } from "@/app/components/icons";
 import type { Advice } from "@/app/lib/advice";
-import { LABEL_TEXT } from "@/app/lib/stageTopics";
 import { statusLabel, type VideoRecord } from "@/app/lib/videos";
 
-// What the stored advice document says, in one line. Stored words only: the first AI
-// suggestion's own title under its evidence label, or the AI's own summary when it
-// suggested nothing. A suggestion is never shown as a finding, and reading the document
-// calls no model.
+// What the stored advice document says, in one line. Stored words only: the first
+// suggestion's own title, or the AI's own summary when it suggested nothing. Phase 10F: no
+// label naming which part of the software wrote it; how sure it is stays on the result page.
+// Reading the document calls no model.
 function coachingLine(advice: Advice): { label: string; text: string; more: number } | null {
   if (advice.source !== "ai") return { label: "", text: "AI coaching wasn't run for this video.", more: 0 };
   const first = advice.suggestions[0];
   if (first) {
-    const label =
-      first.evidenceBasis === "exploratory" ? "exploratory" : first.tentative ? "tentative" : "ai";
-    return { label: LABEL_TEXT[label], text: first.title, more: advice.suggestions.length - 1 };
+    return { label: "First thing to review", text: first.title, more: advice.suggestions.length - 1 };
   }
   return advice.summary ? { label: "AI coaching", text: advice.summary, more: 0 } : null;
 }
@@ -35,10 +33,18 @@ export function LatestAnalysis({ video }: { video: VideoRecord }) {
   // The picture side is wide when the swim has a stored frame to show, and a narrow labelled
   // tile when it has none (the same read SwimTile makes; answers are shared).
   const { tile, thumb } = useSwimThumb(video);
+  // Phase 10F: the figures settle in again each time the pointer (or the keyboard focus)
+  // comes onto the card, like they did when the page opened. The key restarts the CSS
+  // animations; nothing moves for anyone who prefers reduced motion (globals.css).
+  const [replay, setReplay] = useState(0);
+  const again = () => setReplay((n) => n + 1);
   return (
     <Link
       href={`/history/${video.id}`}
-      className="aq-card aq-lift group flex h-full flex-col overflow-hidden focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none sm:flex-row"
+      onPointerEnter={(e) => e.pointerType === "mouse" && again()}
+      onFocus={again}
+      data-latest-analysis
+      className="aq-card aq-azure aq-lift group flex h-full flex-col overflow-hidden focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none sm:flex-row"
     >
       <div
         ref={tile}
@@ -48,7 +54,11 @@ export function LatestAnalysis({ video }: { video: VideoRecord }) {
       >
         <SwimTile video={video} className="h-full w-full sm:min-h-60" />
       </div>
-      <span className="flex min-w-0 flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
+      <span
+        key={replay}
+        data-replay={replay}
+        className={`flex min-w-0 flex-1 flex-col justify-between gap-4 p-4 sm:p-5 ${replay ? "aq-replay" : ""}`}
+      >
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="block text-lg leading-tight font-semibold text-slate-900">Latest analysis</span>
@@ -87,7 +97,7 @@ export function LatestAnalysis({ video }: { video: VideoRecord }) {
               className="block h-[4.25rem] animate-pulse rounded-xl bg-slate-100 motion-reduce:animate-none"
             />
           ) : line ? (
-            <span className="aq-fade block rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-500/10">
+            <span className="aq-fade block rounded-xl bg-white/80 px-3.5 py-3 ring-1 ring-sky-100 dark:bg-sky-500/10 dark:ring-0">
               {line.label && (
                 <span className="block text-xs font-medium text-sky-800">
                   {line.label}
@@ -116,7 +126,7 @@ function Coverage({ video }: { video: VideoRecord }) {
   return (
     <span className="block">
       <span className="block text-xs font-medium text-slate-500">Measurements</span>
-      <span aria-hidden="true" className="mt-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full">
+      <span aria-hidden="true" className="aq-bar mt-1.5 flex h-2 gap-0.5 overflow-hidden rounded-full">
         {reliable > 0 && <span className="rounded-full bg-sky-600" style={{ flexGrow: reliable }} />}
         {limited > 0 && (
           <span className="rounded-full bg-sky-300 dark:bg-sky-800" style={{ flexGrow: limited }} />

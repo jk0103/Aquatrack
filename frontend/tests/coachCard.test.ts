@@ -8,6 +8,7 @@ import { parseAdvice } from "../app/lib/advice.ts";
 import {
   cardCopy,
   cueOf,
+  findingSequence,
   measurementNotes,
   observedOf,
   recommendations,
@@ -138,7 +139,8 @@ test("an earlier record's card leads with short stored sentences, one uncertaint
   assert.equal(card.headline, "One left reach appears to last longer before the catch");
   assert.equal(card.observed, "In cycle 3 the left hand is forward and still extended before turning down.");
   assert.equal(card.cue, "Keep the full reach, then flow smoothly into the catch without rushing the pull.");
-  assert.deepEqual(card.uncertainty?.text, "Possible reading");
+  assert.equal(card.caution, "A possible reading: confirm it on your next video.");
+  assert.equal(card.cueLabel, "Try this");
   assert.deepEqual(card.numbers?.items, [
     { label: "Typical", value: "0.38 s" },
     { label: "Cycle 3", value: "0.83 s" },
@@ -179,7 +181,7 @@ test("no number leads a card when it is context, about other cycles, or from a l
   }
 });
 
-test("measurement notes are kept apart and never opened by default", () => {
+test("measured differences come after the recommendations in one sequence", () => {
   const note = {
     id: "n1",
     title: "One pull was shallower than the others",
@@ -193,8 +195,9 @@ test("measurement notes are kept apart and never opened by default", () => {
   assert.deepEqual(recommendations(topics).map((t) => t.id), ["s:s1", "s:s2"]);
   assert.deepEqual(measurementNotes(topics).map((t) => t.id), ["n:n1"]);
   assert.equal(defaultTopicId(topics), "s:s1");
+  // Phase 10F: with nothing recommended, the first measured difference opens
   const onlyNote = buildTopics([], null, adviceDoc([], [note]), null);
-  assert.equal(defaultTopicId(onlyNote), null);
+  assert.equal(defaultTopicId(onlyNote), "n:n1");
   // the note keeps its numbers and its stored conclusion
   assert.ok(cardCopy(measurementNotes(topics)[0]).numbers);
   assert.equal(coachCopy(measurementNotes(topics)[0]).verdict, note.conclusion);
@@ -212,8 +215,30 @@ test("Previous and Next move between recommendations only, and stop at the ends"
   assert.equal(stepTopic(topics, "s:s3", 1), null);
   assert.equal(stepTopic(topics, "s:s2", -1), "s:s1");
   assert.equal(stepTopic(topics, "s:s1", -1), null);
-  // from a measurement note, Next goes to the first recommendation
-  assert.equal(stepTopic(topics, "n:n1", 1), "s:s1");
+});
+
+test("Previous and Next go on from the recommendations to the measured differences", () => {
+  const note = {
+    id: "n1",
+    title: "One left-arm pull depth was measured smaller than the others",
+    domain: "arm_technique",
+    metric_key: "pull_depth",
+    could_mean: "It is a difference between your own stroke cycles, in one cycle. Tracking uncertainty means it is not confirmed that you moved differently.",
+    conclusion: "No technique change is recommended from this measurement alone.",
+    comparison: { ...comparison(3), metric_key: "pull_depth", caveats: ["The cycle before was not followed clearly."] },
+  };
+  const topics = buildTopics([], null, adviceDoc([suggestion("s1"), suggestion("s2")], [note]), null);
+  assert.deepEqual(findingSequence(topics).map((t) => t.id), ["s:s1", "s:s2", "n:n1"]);
+  assert.equal(stepTopic(topics, "s:s2", 1), "n:n1");
+  assert.equal(stepTopic(topics, "n:n1", -1), "s:s2");
+  assert.equal(stepTopic(topics, "n:n1", 1), null);
+  // the observation's card: no instruction, something to look for, one caution, no fault
+  const card = cardCopy(topics[2]);
+  assert.equal(card.cueLabel, "Look for");
+  assert.match(card.cue, /^In stroke 3, watch how deep the hand goes below the shoulder/);
+  assert.match(card.caution ?? "", /check the frames before changing anything/);
+  assert.ok(!/\b(fault|wrong|should)\b/i.test(`${card.headline} ${card.cue} ${card.caution}`));
+  assert.ok(card.numbers);
 });
 
 test("a topic opens on its first frame with something drawn on it", () => {

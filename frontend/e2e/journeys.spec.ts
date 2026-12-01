@@ -230,7 +230,8 @@ test("B. a video is uploaded, analysed by the worker and its feedback shown (dev
   await expect(page.getByRole("heading", { name: "Measured in your video" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Improvement priorities" })).toHaveCount(0);
   // a supporting timestamp moves the player
-  const stamp = page.getByRole("button", { name: /\d+(\.\d+)? ?s/ }).first();
+  // a time ("4.2 s"), not a count ("Add 2 sessions…")
+  const stamp = page.getByRole("button", { name: /\d+(\.\d+)? ?s\b/ }).first();
   if (await stamp.count()) {
     await stamp.click();
     await expect.poll(async () => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0);

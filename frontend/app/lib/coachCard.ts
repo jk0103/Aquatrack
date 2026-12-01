@@ -71,28 +71,77 @@ export type CardCopy = {
   headline: string;
   observed: string;
   cue: string; // "" for a measured priority, which has no instruction of its own
-  // At most one indicator of how sure it is; null when there is nothing to say.
-  uncertainty: { text: string; why: string } | null;
+  // What the cue is: something to try (a recommendation) or something to look for on the
+  // video (a measured difference between strokes, which recommends no change).
+  cueLabel: "Try this" | "Look for";
+  // How sure it is, once, in plain words (Phase 10F: no badge); null when there is nothing
+  // to say. The kind of evidence and the four-part certainty stay in the details.
+  caution: string | null;
   numbers: CardNumbers | null;
   // Whether the short texts are the model's own (advice 1.10) or picked from what was stored.
   written: boolean;
 };
 
-// The single word on how sure a finding is: the backend's own reading of it.
-function uncertaintyOf(topic: StageTopic): CardCopy["uncertainty"] {
+// One plain sentence on how far to rely on a finding: the backend's own reading of it, never
+// stronger. Shown once on the card instead of a row of labels.
+export function cautionOf(topic: StageTopic): string | null {
   const s = topic.suggestion;
-  if (!s) return null;
-  if (s.evidenceBasis === "exploratory")
-    return { text: "Exploratory", why: "Based on leg positions AquaTrack can't measure reliably yet." };
-  const a = s.assessment;
-  if (a) {
-    return a.interpretation === "likely"
-      ? null
-      : { text: "Possible reading", why: a.note || "Worth checking on your next video." };
+  if (s) {
+    if (s.evidenceBasis === "exploratory")
+      return "Based on leg positions AquaTrack can't measure reliably yet: something to look at, not a finding.";
+    const a = s.assessment;
+    if (a) return a.interpretation === "likely" ? null : "A possible reading: confirm it on your next video.";
+    return s.tentative ? "Rests on a few strokes: confirm it on your next video." : null;
   }
-  return s.tentative
-    ? { text: "Tentative", why: s.tentativeReasons[0] ?? "Rests on few strokes." }
-    : null;
+  const n = topic.noted;
+  if (n)
+    return n.comparison.caveats.length
+      ? "Seen in one stroke, with unclear tracking nearby: check the frames before changing anything."
+      : "Seen in one stroke only: check the frames before changing anything.";
+  return null;
+}
+
+// What to look for on the video for a measured difference between strokes: a check the
+// measurement supports (where on the body, at which moment), never a correction. Keyed by
+// the measurement or per-cycle value the difference is about (advice_evidence.py).
+const LOOK_FOR: Record<string, string> = {
+  pull_depth: "how deep the hand goes below the shoulder in the middle of the pull",
+  wrist_deepest_below_shoulder: "how deep the hand goes below the shoulder in the middle of the pull",
+  elbow_angle_min: "how much the elbow bends as the hand passes under the shoulder",
+  min_elbow_angle_in_cycle_deg: "how much the elbow bends as the hand passes under the shoulder",
+  elbow_angle_at_mid_pull_deg: "how much the elbow bends as the hand passes under the shoulder",
+  catch_forearm_angle: "the angle of the forearm as the hand starts to press back",
+  pull_path_variation: "the path the hand takes under the body",
+  body_line_angle: "the line from the shoulders through the hips",
+  hip_below_shoulder_line: "how low the hips sit against the shoulders",
+  head_height: "where the head sits against the line of the trunk",
+  head_ahead_of_shoulder: "where the head sits against the line of the trunk",
+  leg_line_angle: "how low the legs sit against the trunk",
+  front_phase_s: "how long the hand stays out front before the pull starts",
+  catch_to_mid_pull_s: "how quickly the hand moves from the catch to under the shoulder",
+  mid_pull_to_exit_s: "how quickly the hand finishes the pull",
+  wrist_furthest_ahead_of_shoulder: "how far the hand reaches ahead of the shoulder",
+  cycle_duration: "whether that whole stroke looks slower or quicker than the others",
+  cycle_duration_s: "whether that whole stroke looks slower or quicker than the others",
+  stroke_rate: "whether that whole stroke looks slower or quicker than the others",
+  rhythm_variation: "whether that whole stroke looks slower or quicker than the others",
+};
+
+// The check for a measured difference: which stroke to compare with which, and what to look
+// at. The cycles named are ones the stage has a frame of, so the swimmer can do it right away.
+export function lookForOf(topic: StageTopic): string {
+  const n = topic.noted;
+  if (!n) return "";
+  const c = n.comparison;
+  const what =
+    LOOK_FOR[n.metricKey] ??
+    (c.kind === "elapsed" ? "how long that part of the stroke takes" : "the same moment of each stroke");
+  const cycles = [...new Set(topic.frames.map((f) => f.cycleIndex).filter((x) => x > 0))];
+  const other = cycles.find((x) => x !== c.flaggedCycle);
+  if (c.flaggedCycle !== null && other !== undefined)
+    return `Compare stroke ${c.flaggedCycle} with stroke ${other} in the frames: watch ${what}.`;
+  if (c.flaggedCycle !== null) return `In stroke ${c.flaggedCycle}, watch ${what}.`;
+  return `Watch ${what}.`;
 }
 
 // A number on the card only when it is what the finding is about: the one cycle that stands
@@ -125,7 +174,8 @@ export function cardCopy(topic: StageTopic): CardCopy {
       headline: s.headline || s.title,
       observed: s.observed || observedOf(s.noticed),
       cue: s.cue || cueOf(s.tryThis),
-      uncertainty: uncertaintyOf(topic),
+      cueLabel: "Try this",
+      caution: cautionOf(topic),
       numbers: numbersOf(topic),
       written: Boolean(s.headline || s.observed || s.cue),
     };
@@ -135,9 +185,11 @@ export function cardCopy(topic: StageTopic): CardCopy {
     return {
       area,
       headline: topic.title,
-      observed: observedOf(n.comparison.summary),
-      cue: "",
-      uncertainty: null,
+      // the numbers are on the card; the stored sentence with them stays in the details
+      observed: "",
+      cue: lookForOf(topic),
+      cueLabel: "Look for",
+      caution: cautionOf(topic),
       numbers: numbersOf(topic),
       written: false,
     };
@@ -147,19 +199,24 @@ export function cardCopy(topic: StageTopic): CardCopy {
     headline: topic.title,
     observed: p ? observedOf(p.text) : "",
     cue: "",
-    uncertainty: null,
+    cueLabel: "Try this",
+    caution: null,
     numbers: null,
     written: false,
   };
 }
 
-// The topics the coaching card steps through with Previous / Next: what there is to work on
-// (AI recommendations and measured priorities). Measured differences without a
-// recommendation are measurement notes, listed apart.
+// Phase 10F: every finding is in one sequence, moved through with Previous / Next: what
+// there is to work on first (measured priorities and AI recommendations, in the analysis's
+// order), then the measured differences between strokes that recommend no change.
 export const recommendations = (topics: StageTopic[]): StageTopic[] =>
   topics.filter((t) => t.kind !== "noted");
 export const measurementNotes = (topics: StageTopic[]): StageTopic[] =>
   topics.filter((t) => t.kind === "noted");
+export const findingSequence = (topics: StageTopic[]): StageTopic[] => [
+  ...recommendations(topics),
+  ...measurementNotes(topics),
+];
 
 // The frame a topic opens on: the first one with something drawn for it (points, a line, an
 // outlined part or the coach's own callout), else the first.
@@ -171,11 +228,14 @@ export function startFrame(topic: StageTopic | null): number {
   return i >= 0 ? i : 0;
 }
 
-// Previous / Next among the recommendations, from the topic shown (a measurement note
-// counts as before the first).
+// Previous / Next through the whole sequence, from the topic shown; null at either end.
 export function stepTopic(topics: StageTopic[], current: string | null, step: -1 | 1): string | null {
-  const recs = recommendations(topics);
-  const at = recs.findIndex((t) => t.id === current);
+  const all = findingSequence(topics);
+  const at = all.findIndex((t) => t.id === current);
   const next = at < 0 ? (step === 1 ? 0 : -1) : at + step;
-  return next >= 0 && next < recs.length ? recs[next].id : null;
+  return next >= 0 && next < all.length ? all[next].id : null;
 }
+
+// The anchor of a finding's detail in "What was measured" (View detail scrolls to it).
+export const detailAnchor = (topicId: string): string =>
+  `detail-${topicId.replace(/[^a-zA-Z0-9_-]/g, "-")}`;

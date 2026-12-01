@@ -300,8 +300,8 @@ test("a measured difference is an observation of its own, with frames and no rec
     assert.deepEqual(topic.frames.map((f) => f.cycleIndex), [2, 3]);
     assert.equal(topic.evidence, "estimated");
     assert.equal(hasRecommendation(topics), false); // the header still says nothing is recommended
-    // 10E: a measurement note is never opened by itself; with nothing recommended, nothing is
-    assert.equal(defaultTopicId(topics), null);
+    // 10F: measured differences are in the same sequence; with nothing recommended the first opens
+    assert.equal(defaultTopicId(topics), topicIdForNoted("n1"));
     const copy = coachCopy(topic);
     assert.equal(copy.lead, ""); // no instruction: none is made up
     assert.equal(copy.drill, null);

@@ -543,3 +543,143 @@ h3 {
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
+
+/*
+ * Phase 10F. Blue-toned surfaces for hierarchy: a few panels sit on soft pool blue instead of
+ * plain white (`aq-tint` a faint sky wash, `aq-tint-strong` the one panel a page leads with).
+ * Text on them keeps the same slate colours and contrast as on white.
+ */
+.aq-tint {
+  position: relative;
+  background: linear-gradient(160deg, rgb(240 249 255 / 0.95), rgb(236 254 255 / 0.85));
+  border: 1px solid rgb(186 230 253 / 0.75);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+.aq-tint-strong {
+  position: relative;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgb(103 232 249 / 0.22), transparent 60%),
+    linear-gradient(160deg, rgb(224 242 254), rgb(240 249 255));
+  border: 1px solid rgb(125 211 252 / 0.7);
+  box-shadow: 0 10px 30px -22px rgb(3 105 161 / 0.5);
+}
+.dark .aq-tint,
+.dark .aq-tint-strong {
+  background: linear-gradient(160deg, rgb(12 44 74 / 0.9), rgb(10 38 62 / 0.85));
+  border-color: rgb(56 189 248 / 0.2);
+  box-shadow: none;
+}
+
+/* "View detail": the detail it leads to glows briefly so the eye lands on it. */
+@keyframes aq-flash {
+  0%,
+  35% {
+    box-shadow: 0 0 0 3px rgb(14 165 233 / 0.65), 0 0 0 9px rgb(14 165 233 / 0.15);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgb(14 165 233 / 0);
+  }
+}
+.aq-flash {
+  animation: aq-flash 1.8s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .aq-flash {
+    animation: none;
+    outline: 3px solid rgb(14 165 233 / 0.7);
+    outline-offset: 2px;
+  }
+}
+/* The technique area's name changes with the finding: a short slide so the change is seen. */
+@keyframes aq-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aq-swap {
+    animation: aq-swap 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+/* Progress (Phase 10F): the chosen measurement card stays marked, whatever the pointer or the
+   focus is doing. Set from the selected state (data-active), not from :hover or :focus. */
+.aq-metric {
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+@media (hover: hover) {
+  .aq-metric[data-active="false"]:hover {
+    border-color: rgb(125 211 252 / 0.9);
+    transform: translateY(-1px);
+  }
+}
+.aq-metric[data-active="true"] {
+  background: linear-gradient(180deg, #e0f2fe, #f0f9ff 55%, #ffffff);
+  border-color: #0284c7;
+  box-shadow: 0 0 0 1px #0284c7, 0 14px 30px -18px rgb(3 105 161 / 0.55);
+}
+.aq-metric[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  top: 0;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: #0284c7;
+}
+.dark .aq-metric[data-active="true"] {
+  background: linear-gradient(180deg, rgb(12 74 110 / 0.55), rgb(15 29 49 / 0.9));
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px #38bdf8;
+}
+.dark .aq-metric[data-active="true"]::before {
+  background: #38bdf8;
+}
+
+/* Card tones (Phase 10F): a few cards on soft pool blue instead of white, strongest on the
+   one a page leads with. Text keeps the slate colours it has on white. */
+.aq-card.aq-sky {
+  background: linear-gradient(165deg, #f0f9ff 0%, #ffffff 72%);
+  border-color: rgb(186 230 253 / 0.85);
+}
+.aq-card.aq-aqua {
+  background: linear-gradient(160deg, #ecfeff 0%, #f0f9ff 55%, #ffffff 100%);
+  border-color: rgb(165 243 252 / 0.8);
+}
+.aq-card.aq-azure {
+  background:
+    radial-gradient(90% 70% at 100% 0%, rgb(103 232 249 / 0.2), transparent 60%),
+    linear-gradient(160deg, #e0f2fe 0%, #f0f9ff 60%, #ffffff 100%);
+  border-color: rgb(125 211 252 / 0.8);
+}
+.dark .aq-card.aq-sky,
+.dark .aq-card.aq-aqua,
+.dark .aq-card.aq-azure {
+  background: linear-gradient(160deg, rgb(12 52 84 / 0.75), var(--surface) 70%);
+  border-color: rgb(56 189 248 / 0.18);
+}
+
+/* Latest analysis: hovering the card (or focusing it) plays its figures in again, as on the
+   page's first load: the lines settle from above one after another and the bar fills. */
+@keyframes aq-bar-fill {
+  from {
+    clip-path: inset(0 100% 0 0 round 9999px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .aq-replay > * {
+    animation: aq-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aq-replay > *:nth-child(2) { animation-delay: 0.05s; }
+  .aq-replay > *:nth-child(3) { animation-delay: 0.1s; }
+  .aq-replay > *:nth-child(4) { animation-delay: 0.15s; }
+  .aq-replay > *:nth-child(5) { animation-delay: 0.2s; }
+  .aq-replay .aq-bar {
+    animation: aq-bar-fill 0.7s 0.15s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .aq-bar {
+    animation: aq-bar-fill 0.7s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}

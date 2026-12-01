@@ -1,5 +1,6 @@
 "use client";
 
+import { SWIM_TYPE_OPTIONS, swimTypeOf } from "@/app/lib/videos";
 import {
   useEffect,
   useRef,
@@ -180,6 +181,7 @@ export default function AnalyzePage() {
           camera,
           distance: String(form.get("distance")),
           poolLength: String(form.get("pool_length")),
+          swimType: swimTypeOf(form.get("swim_type")) || undefined,
           timeSeconds,
           sessionDate: sessionDate || undefined,
           durationSeconds: duration
@@ -505,6 +507,23 @@ export default function AnalyzePage() {
                   <option key={d}>{d}</option>
                 ))}
               </select>
+            </div>
+            <div className="col-span-2 space-y-1">
+              <label htmlFor="swim_type" className={labelClass}>
+                What kind of swim is this?{" "}
+                <span className="font-normal text-slate-500">(optional)</span>
+              </label>
+              <select id="swim_type" name="swim_type" className={inputClass} defaultValue="">
+                {SWIM_TYPE_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-slate-500">
+                Progress only compares swims of the same kind: a sprint and an easy distance
+                swim are different tasks.
+              </p>
             </div>
             <div className="min-w-0 space-y-1">
               <label htmlFor="session_date" className={labelClass}>

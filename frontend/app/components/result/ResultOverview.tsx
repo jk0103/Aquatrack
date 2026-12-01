@@ -44,7 +44,7 @@ export function ResultOverview({
   const pose = analysis.quality.swimValidPosePct ?? analysis.quality.validPosePct;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return (
-    <section aria-label="Analysis overview" className="aq-enter mb-4 rounded-2xl glass p-4 sm:p-5">
+    <section aria-label="Analysis overview" className="aq-enter aq-tint mb-4 rounded-3xl p-4 sm:p-5">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4 lg:grid-cols-4">
         <Tile label="Stroke rate">
           {rate && rate.value !== null ? (

@@ -20,7 +20,7 @@ export function SetupCard({ profile }: { profile: Profile }) {
   return (
     <Link
       href="/profile"
-      className="aq-card aq-lift group flex h-full flex-col p-4 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none sm:p-5"
+      className="aq-card aq-sky aq-lift group flex h-full flex-col p-4 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none sm:p-5"
     >
       <span className="mb-3 flex items-start justify-between gap-3">
         <span className="block text-lg leading-tight font-semibold text-slate-900">Your profile</span>

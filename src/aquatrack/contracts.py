@@ -516,6 +516,10 @@ class SessionInfo(BaseModel):
     camera: str = ""
     distance: str = ""
     pool_length: str = ""
+    # What kind of swim it was (Phase 10F, optional): "sprint", "endurance", "technique" or ""
+    # when the swimmer did not say (every earlier record). Only used to keep different kinds
+    # of swim off one progress line; never read as a measurement or a judgement.
+    swim_type: str = ""
 
 
 class ArtifactRef(BaseModel):
@@ -1053,6 +1057,7 @@ class SessionSummary(BaseModel):
     view_status: str = ""
     stroke_rate: float | None = None
     synthetic: bool = False
+    swim_type: str = ""  # as the swimmer gave it at upload; "" when not given
 
 
 class SessionComparisonResult(BaseModel):
@@ -1110,6 +1115,7 @@ class ProgressSeries(BaseModel):
     stroke: str = ""
     camera: str = ""
     distance: str = ""
+    swim_type: str = ""  # the kind of swim the series' sessions share ("" when not given)
     sessions: list[SessionSummary] = []
     metrics: list[ProgressMetric] = []
 

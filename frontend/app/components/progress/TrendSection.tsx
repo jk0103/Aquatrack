@@ -10,11 +10,13 @@ import { SwimMeasurements } from "@/app/components/progress/SwimMeasurements";
 import { Badge } from "@/app/components/ui";
 import { formatMetric, gradeLabel, gradeTone, unitLabel } from "@/app/lib/analysisV1";
 import {
+  SWIM_KIND,
+  indicators,
+  missingIndicators,
   sessionLabels,
   shortMetricLabel,
   stateLabel,
   statusCounts,
-  tileGrid,
   withUnit,
   type ProgressMetric,
   type ProgressSeries,
@@ -62,8 +64,13 @@ export function TrendSection({
   onSelect: (videoId: string) => void;
 }) {
   const [metricKey, setMetricKey] = useState<string | null>(null);
+  // Phase 10F: three indicators lead (lib/history.ts, indicators); the rest of the group's
+  // measurements stay one click away. The chosen one opens first.
+  const lead = indicators(series.metrics);
+  const others = series.metrics.filter((m) => !lead.some((x) => x.metric === m));
+  const missing = missingIndicators(series.metrics);
   const metric =
-    series.metrics.find((m) => m.metricKey === metricKey) ?? series.metrics[0];
+    series.metrics.find((m) => m.metricKey === metricKey) ?? lead[0]?.metric ?? series.metrics[0];
   const labels = sessionLabels(series.sessions);
   const groupLabel = groups.find((g) => g.id === series.key)?.label ?? "";
   const one = series.sessions.length === 1;
@@ -105,6 +112,7 @@ export function TrendSection({
         <p className="text-sm text-slate-500">
           {series.camera ? `${series.camera} · ` : ""}
           {series.sessions.length} swims filmed the same way
+          {SWIM_KIND[series.swimType] ? `, all ${SWIM_KIND[series.swimType].toLowerCase()}` : ""}
         </p>
       </div>
       {groupSwitch}
@@ -140,7 +148,6 @@ export function TrendSection({
   const activeFacts = facts[activeId] ?? null;
   const counts = statusCounts(activeFacts);
   const overall = metric.overall;
-  const grid = tileGrid(series.metrics.length);
 
   return (
     <>
@@ -149,59 +156,115 @@ export function TrendSection({
         <div
           role="radiogroup"
           aria-label="Measurement"
-          className={`grid gap-3 ${grid.grid}`}
-        >
-          {series.metrics.map((m, i) => {
-            const last = m.points[m.points.length - 1];
-            const on = m === metric;
-            const own = new Map(m.points.map((p) => [p.videoId, p.value]));
-            const state = m.overall ? stateLabel[m.overall.state] : "Measured once";
-            return (
-              <button
-                key={m.metricKey}
-                type="button"
-                role="radio"
-                aria-checked={on}
-                aria-label={`${shortMetricLabel(m)}: latest ${valueOf(m, last.value)}, ${state.toLowerCase()}${m.overall && m.overall.change !== null ? `, first to latest ${signed(m, m.overall.change)}` : ""}`}
-                onClick={() => setMetricKey(m.metricKey)}
-                className={`aq-card aq-lift flex min-w-0 flex-col p-4 text-left focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none ${grid.span(i)} ${
-                  on ? "ring-2 ring-sky-600" : ""
-                }`}
-              >
-                <span
-                  className={`text-xs font-medium ${on ? "text-sky-800" : "text-slate-500"}`}
-                >
-                  {shortMetricLabel(m)}
-                </span>
-                <span className="mt-1 font-[family-name:var(--font-display)] text-3xl leading-none font-semibold text-slate-900 tabular-nums">
-                  {formatMetric(last.value, m.unit)}
-                  {unitOf(m).length <= 2 && (
-                    <span className="ml-0.5 text-lg font-medium text-slate-500">
-                      {unitOf(m)}
-                    </span>
-                  )}
-                </span>
-                <span className="mt-0.5 block h-4 text-xs leading-4 text-slate-500">
-                  {unitOf(m).length > 2 ? unitOf(m) : ""}
-                </span>
-                <span className="mt-2 block h-8">
-                  <Sparkline
-                    values={series.sessions.map((s) => own.get(s.videoId) ?? null)}
-                    minSpan={(m.overall?.threshold ?? 0) * 2}
-                    active={on}
-                  />
-                </span>
-                <span className="mt-2 block text-[11px] leading-tight text-slate-500">
-                  {m.overall && m.overall.change !== null && (
-                    <span className="block font-medium text-slate-700 tabular-nums">
-                      {signed(m, m.overall.change)} since first
-                    </span>
-                  )}
-                  <span className="block">{state}</span>
-                </span>
-              </button>
+          onKeyDown={(e) => {
+            // arrow keys move the choice, as in any radio group
+            if (!["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)) return;
+            e.preventDefault();
+            const all = [...lead.map((x) => x.metric), ...others];
+            const at = all.indexOf(metric!);
+            const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+            const next = all[(at + step + all.length) % all.length];
+            setMetricKey(next.metricKey);
+            requestAnimationFrame(() =>
+              document.querySelector<HTMLElement>(`[data-metric-card="${next.metricKey}"]`)?.focus(),
             );
-          })}
+          }}
+          className="space-y-3"
+        >
+          <div className={`grid gap-3 ${lead.length + missing.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            {lead.map(({ metric: m, title, about }) => {
+              const last = m.points[m.points.length - 1];
+              const on = m === metric;
+              const own = new Map(m.points.map((p) => [p.videoId, p.value]));
+              const state = m.overall ? stateLabel[m.overall.state] : "Measured once";
+              return (
+                <button
+                  key={m.metricKey}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  tabIndex={on ? 0 : -1}
+                  data-metric-card={m.metricKey}
+                  data-active={on}
+                  aria-label={`${title}, ${shortMetricLabel(m)}: latest ${valueOf(m, last.value)}, ${state.toLowerCase()}${m.overall && m.overall.change !== null ? `, first to latest ${signed(m, m.overall.change)}` : ""}`}
+                  onClick={() => setMetricKey(m.metricKey)}
+                  className="aq-card aq-metric flex min-w-0 flex-col p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className={`text-sm font-semibold ${on ? "text-sky-800 dark:text-[#bae6fd]" : "text-slate-800"}`}>
+                      {title}
+                    </span>
+                    {on && (
+                      <span className="rounded-full bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white">
+                        Shown below
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-xs text-slate-500">{shortMetricLabel(m)}</span>
+                  <span className="mt-2 font-[family-name:var(--font-display)] text-3xl leading-none font-semibold text-slate-900 tabular-nums">
+                    {formatMetric(last.value, m.unit)}
+                    <span className="ml-1 text-base font-medium text-slate-500">{unitOf(m)}</span>
+                  </span>
+                  <span className="mt-2 block h-8">
+                    <Sparkline
+                      values={series.sessions.map((s) => own.get(s.videoId) ?? null)}
+                      minSpan={(m.overall?.threshold ?? 0) * 2}
+                      active={on}
+                    />
+                  </span>
+                  <span className="mt-2 block text-[11px] leading-tight text-slate-500">
+                    {m.overall && m.overall.change !== null && (
+                      <span className="block font-medium text-slate-700 tabular-nums">
+                        {signed(m, m.overall.change)} since first
+                      </span>
+                    )}
+                    <span className="block">{state}</span>
+                  </span>
+                  <span className="mt-2 block text-xs text-slate-600">{about}</span>
+                </button>
+              );
+            })}
+            {missing.map((x) => (
+              <div
+                key={x.title}
+                data-indicator-missing={x.title}
+                className="flex min-w-0 flex-col rounded-[1.25rem] border border-dashed border-sky-200 bg-white/50 p-4 dark:border-white/15 dark:bg-white/5"
+              >
+                <span className="text-sm font-semibold text-slate-800">{x.title}</span>
+                <span className="mt-2 font-[family-name:var(--font-display)] text-xl font-semibold text-slate-400">
+                  No value yet
+                </span>
+                <span className="mt-2 text-xs text-slate-600">{x.why}</span>
+              </div>
+            ))}
+          </div>
+          {others.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium text-slate-500">Other measurements</span>
+              {others.map((m) => {
+                const on = m === metric;
+                return (
+                  <button
+                    key={m.metricKey}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    tabIndex={on ? 0 : -1}
+                    data-metric-card={m.metricKey}
+                    data-active={on}
+                    onClick={() => setMetricKey(m.metricKey)}
+                    className={`min-h-9 rounded-full px-3 text-xs font-medium ring-1 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${
+                      on
+                        ? "bg-sky-600 text-white ring-sky-600"
+                        : "bg-white/80 text-slate-700 ring-slate-200 hover:bg-sky-50 hover:ring-sky-300 dark:bg-white/10 dark:text-[#e2e8f0] dark:ring-white/15"
+                    }`}
+                  >
+                    {shortMetricLabel(m)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
