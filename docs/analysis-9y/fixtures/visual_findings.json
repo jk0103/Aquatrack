@@ -151,6 +151,189 @@
    "Checked against synthetic swimmers and a few clips only; not validated for accuracy on real swimmers."
   ],
   "model": "fake-model",
+  "model_answer": {
+   "area_review": [
+    {
+     "area": "body_alignment",
+     "frames": [
+      "F01",
+      "F11"
+     ],
+     "seen": "Example: the trunk lies close to level in the sequences.",
+     "visibility": "clear"
+    },
+    {
+     "area": "head_position",
+     "frames": [],
+     "seen": "Example: the head is partly behind the arm.",
+     "visibility": "partial"
+    },
+    {
+     "area": "kick_leg_position",
+     "frames": [
+      "F02"
+     ],
+     "seen": "Example: the legs sit below the line of the trunk.",
+     "visibility": "clear"
+    },
+    {
+     "area": "arm_technique",
+     "frames": [],
+     "seen": "",
+     "visibility": "clear"
+    },
+    {
+     "area": "stroke_rhythm",
+     "frames": [],
+     "seen": "",
+     "visibility": "not_visible"
+    }
+   ],
+   "consistent": [
+    {
+     "evidence_refs": [
+      "rhythm_variation"
+     ],
+     "statement": "The rhythm repeats from cycle to cycle.",
+     "times_s": []
+    }
+   ],
+   "data_quality": [
+    {
+     "affects": "depth",
+     "problem": "One side-on camera only."
+    }
+   ],
+   "observations": [
+    {
+     "evidence_refs": [
+      "cycle_duration"
+     ],
+     "statement": "Cycle time stayed the same.",
+     "times_s": []
+    }
+   ],
+   "suggestions": [
+    {
+     "body_part": "hips and legs",
+     "category": "legs",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 3,
+     "domain": "kick_leg_position",
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [],
+     "evidence_source": "visual",
+     "frames": [
+      "F02",
+      "F12",
+      "F22"
+     ],
+     "limitations": "",
+     "measurement_agreement": "no_measurement",
+     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+     "pattern": "posture",
+     "times_s": [],
+     "title": "Legs stay below the line of the trunk through the stroke",
+     "try_this": "Keep the kick compact and let the heels come near the surface.",
+     "why_it_may_matter": "A lower leg position may add drag."
+    },
+    {
+     "body_part": "head",
+     "category": "head",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 3,
+     "domain": "body_position",
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [
+      "head_height"
+     ],
+     "evidence_source": "both",
+     "frames": [
+      "F03",
+      "F13"
+     ],
+     "limitations": "The head is partly behind the arm in these frames.",
+     "measurement_agreement": "agrees",
+     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+     "pattern": "posture",
+     "times_s": [],
+     "title": "Head lifts ahead of the shoulders",
+     "try_this": "Keep the kick compact and let the heels come near the surface.",
+     "why_it_may_matter": "A lower leg position may add drag."
+    },
+    {
+     "body_part": "left arm",
+     "category": "arm_path",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 3,
+     "domain": "arm_technique",
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [],
+     "evidence_source": "visual",
+     "frames": [
+      "F09",
+      "F10"
+     ],
+     "limitations": "",
+     "measurement_agreement": "no_measurement",
+     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+     "pattern": "movement",
+     "times_s": [],
+     "title": "The left elbow straightens early in the pull",
+     "try_this": "Keep the kick compact and let the heels come near the surface.",
+     "why_it_may_matter": "A lower leg position may add drag."
+    },
+    {
+     "body_part": "knees",
+     "category": "legs",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 3,
+     "domain": "kick_leg_position",
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [],
+     "evidence_source": "visual",
+     "frames": [
+      "F01"
+     ],
+     "limitations": "",
+     "measurement_agreement": "no_measurement",
+     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
+     "pattern": "posture",
+     "times_s": [],
+     "title": "One picture of the knees",
+     "try_this": "Keep the kick compact and let the heels come near the surface.",
+     "why_it_may_matter": "A lower leg position may add drag."
+    },
+    {
+     "category": "timing",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 4,
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [
+      "cycle_duration"
+     ],
+     "noticed": "The elbow angle at mid-pull alternates between strokes.",
+     "times_s": [
+      1.0,
+      2.2
+     ],
+     "title": "Example rhythm",
+     "try_this": "Aim to feel the same pressure on the forearm at the start of each pull.",
+     "why_it_may_matter": "A pull that changes shape may make the stroke harder to repeat."
+    }
+   ],
+   "summary": "A steady rhythm with a pull that changes shape."
+  },
   "noted": [],
   "observations": [
    {
@@ -552,10 +735,10 @@
    "frames": [
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0973,
+      0.1186,
+      0.88,
+      0.823
      ],
      "cycle": 1,
      "frame_index": 8,
@@ -567,10 +750,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.1006,
+      0.1542,
+      0.8622,
+      0.8396
      ],
      "cycle": 1,
      "frame_index": 13,
@@ -585,7 +768,7 @@
       0.0,
       0.0,
       1.0,
-      1.0
+      0.9856
      ],
      "cycle": 1,
      "frame_index": 17,
@@ -597,10 +780,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0445,
+      0.067,
+      0.8864,
+      0.8247
      ],
      "cycle": 1,
      "frame_index": 22,
@@ -612,10 +795,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0945,
+      0.0854,
+      0.8951,
+      0.8059
      ],
      "cycle": 1,
      "frame_index": 26,
@@ -627,10 +810,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0874,
+      0.0419,
+      0.9337,
+      0.8036
      ],
      "cycle": 1,
      "frame_index": 31,
@@ -645,7 +828,7 @@
       0.0,
       0.0,
       1.0,
-      1.0
+      0.9243
      ],
      "cycle": 1,
      "frame_index": 32,
@@ -687,10 +870,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0848,
+      0.1089,
+      0.9478,
+      0.8855
      ],
      "cycle": 1,
      "frame_index": 44,
@@ -702,10 +885,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0973,
+      0.1186,
+      0.88,
+      0.823
      ],
      "cycle": 3,
      "frame_index": 68,
@@ -717,10 +900,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.1006,
+      0.1542,
+      0.8622,
+      0.8396
      ],
      "cycle": 3,
      "frame_index": 73,
@@ -735,7 +918,7 @@
       0.0,
       0.0,
       1.0,
-      1.0
+      0.9856
      ],
      "cycle": 3,
      "frame_index": 77,
@@ -747,10 +930,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0445,
+      0.067,
+      0.8864,
+      0.8247
      ],
      "cycle": 3,
      "frame_index": 82,
@@ -762,10 +945,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0945,
+      0.0854,
+      0.8951,
+      0.8059
      ],
      "cycle": 3,
      "frame_index": 86,
@@ -777,10 +960,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0874,
+      0.0419,
+      0.9337,
+      0.8036
      ],
      "cycle": 3,
      "frame_index": 91,
@@ -795,7 +978,7 @@
       0.0,
       0.0,
       1.0,
-      1.0
+      0.9243
      ],
      "cycle": 3,
      "frame_index": 92,
@@ -822,10 +1005,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0848,
+      0.1089,
+      0.9478,
+      0.8855
      ],
      "cycle": 3,
      "frame_index": 104,
@@ -867,10 +1050,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0838,
+      0.1126,
+      0.9533,
+      0.8952
      ],
      "cycle": 6,
      "frame_index": 162,
@@ -882,10 +1065,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0932,
+      0.1398,
+      0.9022,
+      0.8679
      ],
      "cycle": 6,
      "frame_index": 166,
@@ -927,10 +1110,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0926,
+      0.057,
+      0.9053,
+      0.7884
      ],
      "cycle": null,
      "frame_index": 176,
@@ -942,10 +1125,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0858,
+      0.0504,
+      0.9428,
+      0.8217
      ],
      "cycle": 6,
      "frame_index": 178,
@@ -957,10 +1140,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0894,
+      0.0477,
+      0.9232,
+      0.7982
      ],
      "cycle": null,
      "frame_index": 179,
@@ -972,10 +1155,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0985,
+      0.0888,
+      0.8734,
+      0.7861
      ],
      "cycle": 6,
      "frame_index": 180,
@@ -989,8 +1172,8 @@
      "crop": [
       0.0,
       0.0,
-      1.0,
-      1.0
+      0.9778,
+      0.88
      ],
      "cycle": null,
      "frame_index": 181,
@@ -1032,10 +1215,10 @@
     },
     {
      "crop": [
-      0.0,
-      0.0,
-      1.0,
-      1.0
+      0.0951,
+      0.1238,
+      0.8922,
+      0.8412
      ],
      "cycle": 6,
      "frame_index": 191,
@@ -1103,10 +1286,10 @@
       "cycle_start_s": null,
       "finding_id": "",
       "focus": [
-       0.0,
-       0.0,
-       1.0,
-       1.0
+       0.1006,
+       0.1542,
+       0.8622,
+       0.8396
       ],
       "frame_id": "s1-13",
       "frame_index": 13,
@@ -1132,10 +1315,10 @@
       "cycle_start_s": null,
       "finding_id": "",
       "focus": [
-       0.0,
-       0.0,
-       1.0,
-       1.0
+       0.1006,
+       0.1542,
+       0.8622,
+       0.8396
       ],
       "frame_id": "s1-73",
       "frame_index": 73,
@@ -1161,10 +1344,10 @@
       "cycle_start_s": null,
       "finding_id": "",
       "focus": [
-       0.0,
-       0.0,
-       1.0,
-       1.0
+       0.0838,
+       0.1126,
+       0.9533,
+       0.8952
       ],
       "frame_id": "s1-162",
       "frame_index": 162,
@@ -1205,7 +1388,7 @@
        0.0,
        0.0,
        1.0,
-       1.0
+       0.9856
       ],
       "frame_id": "s2-17",
       "frame_index": 17,
@@ -1234,7 +1417,7 @@
        0.0,
        0.0,
        1.0,
-       1.0
+       0.9856
       ],
       "frame_id": "s2-77",
       "frame_index": 77,
@@ -1301,10 +1484,10 @@
       "cycle_start_s": null,
       "finding_id": "",
       "focus": [
-       0.0,
-       0.0,
-       1.0,
-       1.0
+       0.0848,
+       0.1089,
+       0.9478,
+       0.8855
       ],
       "frame_id": "s3-44",
       "frame_index": 44,
@@ -1342,10 +1525,10 @@
       "cycle_start_s": null,
       "finding_id": "",
       "focus": [
-       0.0,
-       0.0,
-       1.0,
-       1.0
+       0.0973,
+       0.1186,
+       0.88,
+       0.823
       ],
       "frame_id": "s4-8",
       "frame_index": 8,

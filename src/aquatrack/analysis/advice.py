@@ -58,7 +58,7 @@ PROMPT_VERSION = "2026.12-1"
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
-DEFAULT_TIMEOUT_S = 300
+DEFAULT_TIMEOUT_S = 600  # a request with pictures and high reasoning effort takes longer
 DEFAULT_MAX_CALLS_PER_DAY = 100
 MIN_CYCLES_FOR_PATTERN = 2
 MIN_USABLE_SHARE = 0.6  # of frames, for the joints a suggestion is about
@@ -90,6 +90,9 @@ PROFILE_ROOTS = ("motion", "stroke_cycles", "tracking_quality", "clip", "session
 NUMBER = re.compile(r"(?<![A-Za-z_])-?\d+(?:\.\d+)?")
 UNSAFE = re.compile(r"breath[- ]?hold|hold(ing)? (your|the) breath|hypoxic|no[- ]breath", re.I)
 PROMISE = re.compile(r"\b(will|guarantee[ds]?) (make you|be) (faster|quicker)|guaranteed?\b", re.I)
+# What a side-on underwater picture and the pose data cannot show, stated as if observed.
+# In "why it may matter" these may be named as a possibility; as an observation they may not.
+NOT_OBSERVABLE = re.compile(r"\b(propulsion|propulsive|thrust|efficien(?:t|cy))\b", re.I)
 IDEAL = re.compile(
     r"\b(ideal|optimal|correct|proper|should be)\b[^.]{0,40}\b(angle|degrees?|°)", re.I
 )
@@ -815,6 +818,12 @@ class Checker:
             )
         ]
         reasons = self.common(texts, item["evidence_refs"], item["times_s"])
+        claimed = NOT_OBSERVABLE.search(f"{item['title']} {item['noticed']}")
+        if claimed:
+            reasons.append(
+                f'states something about "{claimed.group(0).lower()}" as observed: it is '
+                "neither visible in the frames nor measured"
+            )
         if self.source(item) != "measured":
             # Seen in the frames: checked against the frames. No measurement is demanded,
             # and the pose tracking's own trouble with a joint does not hide what a picture
@@ -1162,6 +1171,8 @@ def build_advice(
             answer, usage = interpreter.interpret(payload, shown)
         else:
             answer, usage = interpreter.interpret(payload)
+        # As it came: the checks below settle references in place.
+        raw_answer = json.loads(json.dumps(answer))
         kept = check(answer, profile, refs)
     except AdviceError as e:
         log.warning("advice model failed: %s", e)
@@ -1176,6 +1187,7 @@ def build_advice(
             result, analysis_id, profile, goals, level, "nothing in the AI answer passed the checks"
         )
         fallback.rejected = kept["rejected"]
+        fallback.model_answer = raw_answer
         return fallback
     quality = [
         f"{q['problem']} ({q['affects']})" if q.get("affects") else q["problem"]
@@ -1219,6 +1231,7 @@ def build_advice(
         noted=noted,
         findings=findings(kept["suggestions"], noted),
         rejected=kept["rejected"],
+        model_answer=raw_answer,
         limitations=[
             SEEN_FRAMES.format(n=len(shown)) if shown and x == SEEN_NOTHING else x
             for x in LIMITATIONS

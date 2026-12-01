@@ -671,3 +671,115 @@ if __name__ == "__main__":
     EXAMPLE.parent.mkdir(parents=True, exist_ok=True)
     EXAMPLE.write_text(json.dumps(made, indent=1, sort_keys=True) + "\n")
     print("wrote", EXAMPLE)
+
+
+# ---------- the scenarios checked before the first real request (Phase 9Z) ----------
+
+
+def test_repeated_visible_patterns_in_head_legs_and_arm_are_kept_without_any_number(swim):
+    pack = package(swim)
+    seqs = list(by_sequence(pack).values())
+    profile = json.loads(json.dumps(swim["profile"]))
+    for m in profile["metrics"]:  # no measurement stands behind any of them
+        if m["key"] in ("head_height", "leg_line_angle", "body_line_angle"):
+            m["status"] = "limited"
+    profile["motion"]["tracking_of_followed_side"] = {
+        j: {"usable_share": 0.2} for j in ("shoulder", "elbow", "wrist", "hip", "knee", "ankle")
+    }  # the pose tracker missed the joints most of the time
+    reply = answer(
+        suggestions=[
+            seen(
+                title="Head stays lifted ahead of the shoulders",
+                body_part="head",
+                category="head",
+                domain="body_position",
+                frames=[seqs[0][1], seqs[1][1], seqs[-1][1]],
+            ),
+            seen(frames=[seqs[0][2], seqs[1][2], seqs[-1][2]]),
+            seen(
+                title="The left hand crosses under the body in the pull",
+                body_part="left arm",
+                category="arm_path",
+                domain="arm_technique",
+                pattern="movement",
+                frames=seqs[0][-3:],
+            ),
+        ]
+    )
+    made = advice.build_advice(swim["result"], "a1", profile, FakeInterpreter(reply), visual=pack)
+    assert [s.domain for s in made.suggestions] == [
+        "body_position",
+        "kick_leg_position",
+        "arm_technique",
+    ]
+    assert all(s.evidence_source == "visual" and s.metric_keys == [] for s in made.suggestions)
+    assert all(s.visual_confidence == "clear" for s in made.suggestions)
+    assert made.rejected == []
+    # the whole answer is kept as it came, for a replay without another request
+    assert [s["title"] for s in made.model_answer["suggestions"]] == [
+        s.title for s in made.suggestions
+    ]
+
+
+def test_claims_that_nothing_in_front_of_the_model_supports_are_refused(swim):
+    pack = package(swim)
+    seqs = list(by_sequence(pack).values())
+    two = [seqs[0][0], seqs[1][0]]
+    made = advise(
+        swim,
+        pack,
+        area_review=[
+            {"area": "arm_technique", "visibility": "not_visible", "seen": "", "frames": []},
+            {"area": "kick_leg_position", "visibility": "clear", "seen": "", "frames": []},
+        ],
+        suggestions=[
+            seen(title="Made-up frame", body_part="hips", frames=["F77"]),
+            seen(
+                title="The right hand slips outward in the recovery",
+                body_part="right arm",
+                category="arm_path",
+                domain="arm_technique",
+                frames=two,
+            ),
+            seen(
+                title="Knee angle",
+                body_part="knee",
+                noticed="The knee bends to 141 degrees.",
+                frames=two,
+            ),
+            seen(
+                title="The kick gives little propulsion",
+                body_part="feet",
+                noticed="The kick produces little propulsion.",
+                frames=two,
+            ),
+            seen(
+                title="Legs low",
+                body_part="legs",
+                why_it_may_matter="A lower leg position may add drag.",  # a possibility: allowed
+                frames=two,
+            ),
+        ],
+    )
+    assert [s.title for s in made.suggestions] == ["Legs low"]
+    why = refused(made)
+    assert "not sent: F77" in why["Made-up frame"]
+    assert "reported not to show" in why["The right hand slips outward in the recovery"]
+    assert "not in the measurements: 141" in why["Knee angle"]
+    assert 'about "propulsion" as observed' in why["The kick gives little propulsion"]
+    # every refused piece is kept as written, and the whole answer too
+    assert len(made.model_answer["suggestions"]) == 5
+    assert {r.piece["title"] for r in made.rejected} == set(why)
+
+
+def test_the_experimental_level_reference_is_not_given_to_the_model(swim):
+    pack = package(swim, max_images=6)
+    client = FakeClient()
+    advice.build_advice(
+        swim["result"], "a1", swim["profile"], advice.OpenAIInterpreter(client=client), visual=pack
+    )
+    sent = client.requests[0]["input"][0]["content"][0]["text"]
+    assert "surface_reference" not in sent and "vanishing" not in sent
+    assert "@" not in sent and ".mp4" not in sent and "uid" not in json.loads(sent)["data"]
+    assert client.requests[0]["store"] is False
+    assert client.requests[0]["reasoning"] == {"effort": "high"}

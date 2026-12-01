@@ -95,6 +95,34 @@
    "Checked against synthetic swimmers and a few clips only; not validated for accuracy on real swimmers."
   ],
   "model": "fake-model",
+  "model_answer": {
+   "consistent": [
+    {
+     "evidence_refs": [
+      "rhythm_variation"
+     ],
+     "statement": "The rhythm repeats from cycle to cycle.",
+     "times_s": []
+    }
+   ],
+   "data_quality": [
+    {
+     "affects": "depth",
+     "problem": "One side-on camera only."
+    }
+   ],
+   "observations": [
+    {
+     "evidence_refs": [
+      "cycle_duration"
+     ],
+     "statement": "Cycle time stayed the same.",
+     "times_s": []
+    }
+   ],
+   "suggestions": [],
+   "summary": "A steady rhythm with a pull that changes shape."
+  },
   "noted": [
    {
     "comparison": {

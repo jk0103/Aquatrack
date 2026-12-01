@@ -580,6 +580,11 @@ export default function AnalyzePage() {
           >
             {uploading ? `Uploading… ${percent}%` : "Upload and analyze"}
           </button>
+          <p className="text-xs text-slate-500" data-ai-disclosure>
+            AI coaching looks at your swim: a few dozen still frames of the video, cut out around
+            the swimmer, are sent with the measurements to the AI provider (OpenAI). Your name,
+            e-mail and notes are not sent.
+          </p>
         </div>
 
         <div className="min-w-0 lg:col-span-3 lg:self-start">

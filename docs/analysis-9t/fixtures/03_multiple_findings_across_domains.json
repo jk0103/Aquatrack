@@ -95,6 +95,75 @@
    "Checked against synthetic swimmers and a few clips only; not validated for accuracy on real swimmers."
   ],
   "model": "fake-model",
+  "model_answer": {
+   "consistent": [
+    {
+     "evidence_refs": [
+      "rhythm_variation"
+     ],
+     "statement": "The rhythm repeats from cycle to cycle.",
+     "times_s": []
+    }
+   ],
+   "data_quality": [
+    {
+     "affects": "depth",
+     "problem": "One side-on camera only."
+    }
+   ],
+   "observations": [
+    {
+     "evidence_refs": [
+      "cycle_duration"
+     ],
+     "statement": "Cycle time stayed the same.",
+     "times_s": []
+    }
+   ],
+   "suggestions": [
+    {
+     "category": "body_alignment",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 4,
+     "domain": "body_position",
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [
+      "body_line_angle"
+     ],
+     "noticed": "In cycle 5 the body line angle was 24 degrees against a typical 4.5.",
+     "times_s": [
+      1.0,
+      2.2
+     ],
+     "title": "One body line angle was larger than the others",
+     "try_this": "Aim to feel the same pressure on the forearm at the start of each pull.",
+     "why_it_may_matter": "A pull that changes shape may make the stroke harder to repeat."
+    },
+    {
+     "category": "arm_path",
+     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+     "confidence": "medium",
+     "cycles_supporting": 4,
+     "domain": "arm_technique",
+     "drill_id": "tech.catch_up",
+     "drill_note": "Swim it easily and notice the start of each pull.",
+     "evidence_refs": [
+      "motion.cycle_to_cycle.front_phase_s"
+     ],
+     "noticed": "In cycle 3 the catch began 0.83 s after reach against a typical 0.36 s.",
+     "times_s": [
+      1.0,
+      2.2
+     ],
+     "title": "One left reach-to-catch time was longer",
+     "try_this": "Aim to feel the same pressure on the forearm at the start of each pull.",
+     "why_it_may_matter": "A pull that changes shape may make the stroke harder to repeat."
+    }
+   ],
+   "summary": "A steady rhythm with a pull that changes shape."
+  },
   "noted": [
    {
     "comparison": {

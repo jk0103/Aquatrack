@@ -1562,6 +1562,10 @@ class Advice(BaseModel):
     # Advice 1.7: the frames the model was shown, and what it reported area by area.
     visual: AdviceVisual | None = None
     area_review: list[AdviceAreaReview] = []
+    # 1.7: the model's whole structured answer as it came, kept in this owner-only
+    # document so that every check can be replayed later without asking again. Never
+    # shown: only what passed the checks (the fields above) is.
+    model_answer: dict = {}
     created_at: str = Field(default_factory=_now)
 
     def to_firestore(self) -> dict:

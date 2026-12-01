@@ -42,7 +42,6 @@ KICK_FRAMES = 5
 KICK_STEP_S = 1 / 15
 OVERVIEWS = 4
 BODY = slice(0, 17)  # the body's own points among the 133
-MIN_CONFIDENCE = 3.0  # as the cleanup's own cut-off for a usable point
 CROP_ASPECT = 16 / 9
 
 
@@ -215,15 +214,21 @@ def _crop(view: PoseView, i: int, whole: bool) -> tuple[float, float, float, flo
     if whole:
         return (0.0, 0.0, 1.0, 1.0)
     pts = view.xy[i, BODY]
-    ok = (view.confidence[i, BODY] >= MIN_CONFIDENCE) & ~np.isnan(pts[:, 0])
+    # the pose model's own points that the cleanup kept (`confidence` here is on another
+    # scale than the raw scores, so it is not what decides)
+    ok = view.observed[i, BODY] & ~np.isnan(pts[:, 0])
     if ok.sum() < 4:
         return (0.0, 0.0, 1.0, 1.0)
     x0, y0 = pts[ok].min(axis=0)
     x1, y1 = pts[ok].max(axis=0)
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     aspect = CROP_ASPECT * (view.height / view.width if view.width and view.height else 9 / 16)
-    w = min(1.0, max((x1 - x0) * 1.7, 0.45))
-    h = min(1.0, max((y1 - y0) * 2.6, w / aspect if aspect else w))
+    # Wide enough for hands and feet beyond the wrists and ankles, and never a tight box:
+    # the water around the swimmer (and the surface above) is part of what is judged.
+    # (at least 0.7 of the picture: an arm that the tracker lost at full reach is not
+    # among the points, and a tighter window cut it off on the pool clip)
+    w = min(1.0, max((x1 - x0) * 1.45, 0.7))
+    h = min(1.0, max((y1 - y0) * 2.2, w / aspect if aspect else w))
     w = min(1.0, max(w, h * aspect))
     left = min(max(cx - w / 2, 0.0), 1.0 - w)
     top = min(max(cy - h * 0.55, 0.0), 1.0 - h)  # a little more above than below
