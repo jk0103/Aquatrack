@@ -12,7 +12,7 @@ here uses what already exists; there is no administrator screen and none is plan
 | API | https://aquatrack-api.vercel.app (Vercel project `aquatrack-api`) |
 | Firebase | `aquaproject-ac6ab`: Auth (e-mail and password, open sign-up), Firestore and Storage in `us-central1`, bucket `aquaproject-ac6ab.firebasestorage.app`, the ordinary per-owner rules (`firebase/*.rules`) |
 | Worker | Cloud Run job `aquatrack-worker-cpu`, project `aquatrack-9b-test-516210`, `us-central1`: 4 vCPU, 16 GiB, no GPU, 0 retries, 90 minutes |
-| Worker image | `worker@sha256:237079a1d48121fff501c2cd8699b88f93544ed3f29493ab6cbd1360ffdd7620` (`cpu-9z`, commit `5bb0816`, engine 0.5.0, advice 1.7: frames of the video go to the AI provider with the measurements; `docs/PHASE_9Z_MULTIMODAL_VALIDATION.md`). Before it: `cpu-9x`, `sha256:c8d2d4f8fdb1e51b045ed3af95819e145966752e04e8e5b1584924a740894364` |
+| Worker image | `worker@sha256:3cf75ba1517271095296849b74a5f6fb5e81e0ed9f82dc82804da4627270a9f1` (`cpu-10b`, commit `bb775f6`, engine 0.5.0, advice 1.8, prompt 2026.12-2; `docs/PHASE_10B_RELEASE.md`). Before it: `cpu-9z`, `sha256:237079a1d48121fff501c2cd8699b88f93544ed3f29493ab6cbd1360ffdd7620` |
 | Rollback image | `worker@sha256:96e86c319ae350e0a6d5a7052303ffe869be3951ddb213a405598d68ea0653f1` (`cpu`, commit `8605363`), kept for now |
 | Scheduler | `aquatrack-sweep`, every 2 minutes, enabled |
 | Source | https://github.com/jk0103/Aquatrack/tree/feature/aquatrack-production |

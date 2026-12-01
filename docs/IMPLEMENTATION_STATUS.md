@@ -324,3 +324,9 @@ card's headline comparison is about the claim's own cycles; frames named in the 
 the ones shown; how sure a finding is is stored in four parts. Checked on the real 9Z
 answer by a local recheck (no model call). Online is still advice 1.7 (`cpu-9z`).
 
+## Phase 10B: advice 1.8 deployed (2026-12-01)
+
+`docs/PHASE_10B_RELEASE.md`. Worker `cpu-10b` and the web app from `bb775f6`. Stored results
+(9Z, 9X, 9Q) read correctly on the deployed page. A 1.8 document from the deployed worker
+and an answer to prompt `2026.12-2` have not been produced yet.
+

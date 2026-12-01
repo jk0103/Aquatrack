@@ -250,8 +250,8 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   (`docs/PHASE_9Z_MULTIMODAL_VALIDATION.md`): 36 frames sent, three suggestions (arm, rhythm,
   body position) and an area review, all kept; the cited frames were compared with the
   claims by one reader only. A finding from pictures alone and a refusal have not occurred
-  on real data. Advice 1.8 (`docs/PHASE_10A_CLAIM_EVIDENCE.md`, local, not
-  deployed): a measurement supports a seen claim only when it measures the same body part at
+  on real data. Advice 1.8 (`docs/PHASE_10A_CLAIM_EVIDENCE.md`; deployed in
+  `cpu-10b`, `docs/PHASE_10B_RELEASE.md`, no analysis run with it yet): a measurement supports a seen claim only when it measures the same body part at
   the same moment, the card's headline is the claim's own cycles, and certainty is stored in
   four parts (visibility, strength of what was seen, measurement, interpretation). Model `gpt-6.2-astra`, reasoning high; off unless
   `AQUATRACK_ADVICE_PROVIDER=openai` and `OPENAI_API_KEY` are set. One call per analysis,
