@@ -2,7 +2,7 @@
  "_case": "Insufficient tracking: all twelve measurements unavailable.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.9",
+  "advice_version": "1.10",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],

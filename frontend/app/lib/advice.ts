@@ -60,6 +60,11 @@ export type AdviceSuggestion = {
   comparisonRole: "" | "primary" | "supplementary";
   focusCycles: number[];
   assessment: AdviceAssessment | null;
+  // Advice 1.10: what the card leads with, written for the swimmer and checked by the
+  // backend. "" on earlier records: the card then uses title, noticed and tryThis as stored.
+  headline: string;
+  observed: string;
+  cue: string;
 };
 
 export type AdviceAssessment = {
@@ -348,6 +353,9 @@ export function parseAdvice(raw: unknown): Advice | null {
         : "") as AdviceSuggestion["comparisonRole"],
       focusCycles: numbers(s.focus_cycles),
       assessment: parseAssessment(s.assessment),
+      headline: str(s.headline).trim(),
+      observed: str(s.observed).trim(),
+      cue: str(s.cue).trim(),
     }))
     // Every suggestion that passed the backend's checks: there is no fixed number.
     .filter((s) => s.title && s.noticed);

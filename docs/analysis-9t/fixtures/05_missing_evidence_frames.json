@@ -2,7 +2,7 @@
  "_case": "The same findings with no usable frame: every group is empty and says why.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.9",
+  "advice_version": "1.10",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],
@@ -413,7 +413,7 @@
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.12-3",
+  "prompt_version": "2026.12-4",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
@@ -785,7 +785,7 @@
   "advice_id": "example-advice",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "created_at": "2026-11-30T00:00:00+00:00",
-  "frames_version": "1.5",
+  "frames_version": "1.6",
   "kind": "advice",
   "suggestions": [
    {

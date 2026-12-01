@@ -179,13 +179,12 @@ export function buildTopics(
   return topics;
 }
 
-// The topic shown when the page opens, or when the chosen one is gone: a measured priority
-// that has frames, else the first topic that has frames, else the first topic.
+// The topic shown when the page opens, or when the chosen one is gone (Phase 10E): the
+// first recommendation, in the order the analysis ranks them (measured priorities, then the
+// AI's). A measured difference with nothing recommended is never opened by itself: with no
+// recommendation nothing is chosen, and the page says so.
 export function defaultTopicId(topics: StageTopic[]): string | null {
-  const withFrames = topics.filter((t) => t.frames.length > 0);
-  return (
-    withFrames.find((t) => t.kind === "measured")?.id ?? withFrames[0]?.id ?? topics[0]?.id ?? null
-  );
+  return topics.find((t) => t.kind !== "noted")?.id ?? null;
 }
 
 export function currentTopic(topics: StageTopic[], chosen: string | null): StageTopic | null {
@@ -219,6 +218,8 @@ export function evidenceNote(topic: StageTopic): string {
 // points, said plainly. Earlier records have nothing drawn on them.
 export function seenNote(frames: StageTopic["frames"]): string {
   const kinds = new Set(frames.map((f) => f.skeleton?.source ?? "").filter(Boolean));
+  if (!kinds.size && frames.some((f) => f.highlight))
+    return "No body point could be placed reliably: the part of the swimmer is outlined";
   if (!kinds.size)
     return frames.some((f) => f.callout)
       ? "What the AI coach pointed out, on your video"

@@ -106,15 +106,15 @@ test("each topic only ever has its own frames and its own kind", () => {
   );
 });
 
-test("the stage opens on a measured priority with frames, else on frames, else on the first", () => {
+test("the page opens on the first recommendation, in the analysis's own order (10E)", () => {
   const p = priority();
   const s = advice([suggestion("s1")]);
   const withAi = adviceFrames([{ suggestion_id: "s1", frames: [frame("s1", 1)] }]);
   const both = buildTopics([p], problemFrames([p.id]), s, withAi);
   assert.equal(defaultTopicId(both), `p:${p.id}`);
-  // the priority has no frame it can trust: the suggestion that has frames is shown first
+  // the highest-ranked recommendation opens, frames or not (its card says why there are none)
   const aiOnly = buildTopics([p], problemFrames([]), s, withAi);
-  assert.equal(defaultTopicId(aiOnly), "s:s1");
+  assert.equal(defaultTopicId(aiOnly), `p:${p.id}`);
   // no measured priority at all, AI suggestions with frames: those frames, not an empty stage
   const noPriority = buildTopics([], null, s, withAi);
   assert.equal(currentTopic(noPriority, null)?.id, "s:s1");
@@ -300,7 +300,8 @@ test("a measured difference is an observation of its own, with frames and no rec
     assert.deepEqual(topic.frames.map((f) => f.cycleIndex), [2, 3]);
     assert.equal(topic.evidence, "estimated");
     assert.equal(hasRecommendation(topics), false); // the header still says nothing is recommended
-    assert.equal(defaultTopicId(topics), topic.id); // and the stage shows the observation
+    // 10E: a measurement note is never opened by itself; with nothing recommended, nothing is
+    assert.equal(defaultTopicId(topics), null);
     const copy = coachCopy(topic);
     assert.equal(copy.lead, ""); // no instruction: none is made up
     assert.equal(copy.drill, null);

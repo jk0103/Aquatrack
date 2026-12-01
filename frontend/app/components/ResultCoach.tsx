@@ -2,15 +2,19 @@
 
 import { useState, type ReactNode } from "react";
 
-import { labelTone } from "@/app/components/ProblemFrameStage";
 import { Badge } from "@/app/components/ui";
 import { formatMeasure, type AdviceAssessment, type AdviceComparison } from "@/app/lib/advice";
+import {
+  cardCopy,
+  measurementNotes,
+  recommendations,
+  stepTopic,
+} from "@/app/lib/coachCard";
 import { DOMAIN_LABEL } from "@/app/lib/domains";
 import { formatDifference } from "@/app/lib/measureFormat";
 import { formatClock, type ProblemFrame } from "@/app/lib/problemFrames";
 import {
   LABEL_HELP,
-  LABEL_TEXT,
   SOURCE_HELP,
   coachCopy,
   evidenceSourceText,
@@ -21,11 +25,11 @@ import {
 //   ResultHeader  above it: which swim this is (stroke, distance, date, camera). It names
 //                 the session and never changes with the topic. With nothing to coach it
 //                 also says so, briefly.
-//   FindingCards  below it: every finding of the result on a card of its own
-//                 (recommendations, then observations; no fixed number). The open card
-//                 is the one whose frames the stage shows. It gives its kind of evidence,
-//                 what was measured with the numbers, what it may mean, and, only for a
-//                 recommendation, what to try and the drill.
+//   CoachPanel    below it (Phase 10E): one recommendation at a time, with Previous / Next
+//                 and a chip per recommendation; the card leads with the area, a short title,
+//                 what was seen, the one thing to try, one word on how sure it is and a number
+//                 only when it is the point; the rest is under "View detailed analysis".
+//   MeasurementNotes  measured differences with nothing recommended, compact and apart.
 //   CoachingPending  in the card's place while the coaching is still being written.
 //   PlayFromFrame the heading of the original video: the one button that plays the
 //                 swimmer's footage from the frame chosen on the stage.
@@ -75,19 +79,15 @@ export function ResultHeader({
   );
 }
 
-// What kind of finding a card is, in the words on its first line.
-const KIND_TEXT: Record<StageTopic["kind"], string> = {
-  ai: "AI recommendation",
-  noted: "Movement observation",
-  measured: "Measured finding",
-};
-
-// Every finding of the result, each on a card of its own, in the order the analysis gives
-// them: recommendations, then observations. There is no fixed number. One card is open at a
-// time, and it is the one whose frames the stage shows: choosing a card chooses its frames.
-// A closed card still says what it is about and gives its numbers, so nothing has to be
-// opened to see what was found.
-export function FindingCards({
+// The coaching (Phase 10E): one recommendation at a time, like a coach showing one
+// correction. A navigator above the card (Previous · Recommendation 2 of 3 · Next, and a
+// numbered chip per recommendation) moves between recommendations; the stage above follows
+// the same shared selection, so the frames, the drawn points, the callout and the words
+// always belong together. The card leads with the area, a short title, one sentence on what
+// was seen, the one thing to try, at most one word on how sure it is and a number only when
+// it is the point (lib/coachCard.ts); everything else is under "View detailed analysis".
+// Measured differences with nothing recommended are listed apart, as measurement notes.
+export function CoachPanel({
   topics,
   selectedId,
   onSelect,
@@ -99,279 +99,363 @@ export function FindingCards({
   topics: StageTopic[];
   selectedId: string | null;
   onSelect: (id: string) => void;
-  framesLoading?: boolean; // frames are still being read: say nothing about them yet
-  // The frame chosen on the stage, and how to choose another: a card's numbers point at the
-  // frames that show them.
+  framesLoading?: boolean;
   frame?: number;
   onFrame?: (i: number) => void;
-  onShowFrames?: () => void; // bring the stage into view
+  onShowFrames?: () => void;
 }) {
-  const recommendations = topics.filter((t) => t.kind !== "noted").length;
-  const observations = topics.length - recommendations;
-  const counts = [
-    recommendations && `${recommendations} recommendation${recommendations === 1 ? "" : "s"}`,
-    observations && `${observations} observation${observations === 1 ? "" : "s"}`,
-  ].filter(Boolean);
+  const recs = recommendations(topics);
+  if (!recs.length) return null;
+  const at = recs.findIndex((t) => t.id === selectedId);
+  const topic = at >= 0 ? recs[at] : null;
+  const go = (step: -1 | 1) => {
+    const id = stepTopic(topics, selectedId, step);
+    if (id) onSelect(id);
+  };
+  const prev = stepTopic(topics, selectedId, -1);
+  const next = stepTopic(topics, selectedId, 1);
   return (
-    <section aria-label="Findings">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 className="text-lg font-semibold tracking-tight text-slate-900">Findings</h2>
-        <p className="text-sm text-slate-500">{counts.join(" · ")}</p>
-      </div>
-      <ol className="space-y-3">
-        {topics.map((topic) => (
-          <li key={topic.id}>
-            <FindingCard
-              topic={topic}
-              open={topic.id === selectedId}
-              onOpen={() => onSelect(topic.id)}
-              framesLoading={framesLoading}
-              frame={frame}
-              onFrame={onFrame}
-              onShowFrames={onShowFrames}
-            />
-          </li>
-        ))}
-      </ol>
+    <section aria-label="Coaching" data-coaching>
+      <nav
+        aria-label="Recommendations"
+        data-navigator
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") go(-1);
+          if (e.key === "ArrowRight") go(1);
+        }}
+        className="mb-2 flex items-center justify-between gap-2"
+      >
+        <NavButton label="Previous" disabled={!prev} onClick={() => go(-1)} dir={-1} />
+        <p className="text-center text-sm font-semibold text-slate-700" aria-live="polite" data-position>
+          {topic ? `Recommendation ${at + 1} of ${recs.length}` : `${recs.length} recommendation${recs.length === 1 ? "" : "s"}`}
+        </p>
+        <NavButton label="Next" disabled={!next} onClick={() => go(1)} dir={1} />
+      </nav>
+      {recs.length > 1 && (
+        <ol aria-label="Findings" className="mb-3 flex flex-wrap justify-center gap-1.5">
+          {recs.map((t, i) => {
+            const active = t.id === selectedId;
+            const name = t.domain ? (DOMAIN_LABEL[t.domain] ?? t.title) : t.title;
+            return (
+              <li key={t.id} data-finding={t.findingId ?? t.id} data-topic-chip={t.id}>
+                <button
+                  type="button"
+                  data-open-finding
+                  onClick={() => onSelect(t.id)}
+                  aria-current={active ? "true" : undefined}
+                  title={t.title}
+                  className={`tap-target inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 transition focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none ${
+                    active
+                      ? "bg-sky-700 text-white ring-sky-700"
+                      : "bg-white/70 text-slate-700 ring-slate-200 hover:ring-sky-400 dark:bg-white/10 dark:text-[#e2e8f0] dark:ring-white/20"
+                  }`}
+                >
+                  <span className="tabular-nums">{i + 1}</span>
+                  <span className="max-w-[10rem] truncate">{name}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {topic ? (
+        <CoachCard
+          key={topic.id}
+          topic={topic}
+          framesLoading={framesLoading}
+          frame={frame}
+          onFrame={onFrame}
+          onShowFrames={onShowFrames}
+        />
+      ) : (
+        <p className="rounded-2xl glass p-4 text-sm text-slate-600">
+          You are looking at a measurement note. Use Next to go to the recommendations.
+        </p>
+      )}
     </section>
   );
 }
 
-function FindingCard({
+function NavButton({
+  label,
+  disabled,
+  onClick,
+  dir,
+}: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  dir: -1 | 1;
+}) {
+  // At either end the button stays in place and focusable (the keyboard focus is not thrown
+  // away) but is marked disabled and does nothing.
+  return (
+    <button
+      type="button"
+      onClick={disabled ? undefined : onClick}
+      aria-disabled={disabled}
+      aria-label={`${label} recommendation`}
+      className={`tap-target inline-flex min-h-10 items-center gap-1 rounded-full px-3.5 text-sm font-semibold ring-1 transition focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none ${
+        disabled
+          ? "cursor-not-allowed bg-slate-100 text-slate-400 ring-slate-200 dark:bg-white/5 dark:text-[#64748b] dark:ring-white/10"
+          : "bg-white text-sky-800 ring-sky-200 hover:bg-sky-50 dark:bg-white/10 dark:text-[#bae6fd] dark:ring-white/20"
+      }`}
+    >
+      {dir < 0 && <span aria-hidden="true">‹</span>}
+      {label}
+      {dir > 0 && <span aria-hidden="true">›</span>}
+    </button>
+  );
+}
+
+function CoachCard({
   topic,
-  open,
-  onOpen,
   framesLoading,
   frame,
   onFrame,
   onShowFrames,
 }: {
   topic: StageTopic;
-  open: boolean;
-  onOpen: () => void;
   framesLoading: boolean;
   frame: number;
   onFrame?: (i: number) => void;
   onShowFrames?: () => void;
 }) {
-  const copy = coachCopy(topic);
-  const [help, setHelp] = useState(false);
-  // A suggestion and an observation open with what was seen; a measured priority with
-  // what was found.
-  const ai = Boolean(topic.suggestion) || topic.kind === "noted";
-  const rows = Boolean(copy.saw || copy.drill || copy.means || copy.comparison);
-  const shownCycle = open ? (topic.frames[frame]?.cycleIndex ?? 0) : 0;
-  // The frame that pictures a cycle's value: the last one of that cycle.
-  const frameOfCycle = (cycle: number) =>
-    topic.frames.reduce((found, f, i) => (f.cycleIndex === cycle ? i : found), -1);
-  const note = !framesLoading && topic.frames.length === 0 && Boolean(topic.note);
-  const c = copy.comparison;
-  // The outlier leads the closed card only when the claim is about that cycle (1.8).
-  const outlierIsClaim =
-    copy.comparisonRole !== "supplementary" &&
-    (!copy.focusCycles.length ||
-      (c?.flaggedCycle != null && copy.focusCycles.includes(c.flaggedCycle)));
-  const flagged =
-    c && outlierIsClaim && c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null
-      ? c
-      : null;
-  const focusValues =
-    c && copy.comparisonRole === "primary" && !flagged
-      ? c.values.filter((v) => copy.focusCycles.includes(v.cycle)).slice(0, 3)
-      : [];
-  const domain = topic.domain ? DOMAIN_LABEL[topic.domain] : "";
+  const card = cardCopy(topic);
+  const [open, setOpen] = useState(false);
+  const current = topic.frames[frame];
   return (
     <section
-      aria-label={open ? "About this focus" : `Finding: ${topic.title}`}
+      aria-label="About this focus"
       data-finding={topic.findingId ?? topic.id}
       data-topic={topic.id}
-      className={`rounded-2xl glass transition-shadow ${
-        open ? "ring-2 ring-sky-500/70" : "hover:ring-1 hover:ring-sky-400/50"
-      }`}
+      className="feedback-enter rounded-2xl glass p-4 ring-2 ring-sky-500/60 sm:p-5"
     >
-      <div className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="font-semibold tracking-wide text-sky-700 uppercase">
-            {KIND_TEXT[topic.kind]}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        {card.area && <Badge tone="slate">{card.area}</Badge>}
+        {topic.suggestion && (
+          <span title={SOURCE_HELP} data-evidence-source={topic.suggestion.evidenceSource}>
+            <Badge tone="indigo">AI coach</Badge>
           </span>
+        )}
+        {card.uncertainty && (
           <button
             type="button"
-            onClick={() => setHelp(!help)}
-            aria-expanded={help}
-            title={LABEL_HELP[topic.label]}
+            data-uncertainty
+            title={card.uncertainty.why}
+            onClick={() => setOpen(true)}
             className="rounded-full focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
           >
-            <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>
+            <Badge tone="amber">{card.uncertainty.text}</Badge>
           </button>
-          {domain && <Badge tone="slate">{domain}</Badge>}
-          {topic.suggestion && (
-            <span title={SOURCE_HELP} data-evidence-source={topic.suggestion.evidenceSource}>
-              <Badge tone={topic.suggestion.evidenceSource === "measured" ? "slate" : "teal"}>
-                {evidenceSourceText(topic.suggestion)}
-              </Badge>
-            </span>
-          )}
-        </div>
-        {help && (
-          <p className="mt-1.5 text-xs text-slate-600" role="note">
-            {LABEL_HELP[topic.label]}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-expanded={open}
-          data-open-finding
-          className="mt-2 block w-full text-left focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
-        >
-          <h3 className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">
-            {topic.title}
-          </h3>
-          {!open && (
-            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
-              {flagged && c && (
-                <span className="tabular-nums">
-                  {c.label}: typical {formatMeasure(c.typical, c.unit)}, cycle {flagged.flaggedCycle}{" "}
-                  <strong className="font-semibold text-slate-900">
-                    {formatMeasure(flagged.flaggedValue as number, c.unit)}
-                  </strong>
-                </span>
-              )}
-              {!flagged && c && focusValues.length > 0 && (
-                <span className="tabular-nums">
-                  {c.label}:{" "}
-                  {focusValues
-                    .map((v) => `cycle ${v.cycle} ${formatMeasure(v.value, c.unit)}`)
-                    .join(", ")}
-                </span>
-              )}
-              {!flagged && !focusValues.length && copy.lead && (
-                <span className="line-clamp-1">{copy.lead}</span>
-              )}
-              <span className="text-slate-500">
-                {framesLoading
-                  ? ""
-                  : topic.frames.length
-                    ? `${topic.frames.length} frame${topic.frames.length === 1 ? "" : "s"}`
-                    : "no frames"}
-              </span>
-              <span className="font-medium text-sky-700">Open</span>
-            </span>
-          )}
-        </button>
-        {open && (
-          <div className="feedback-enter">
-            {!ai && <p className="mt-1.5 text-base text-slate-800">{copy.lead}</p>}
-            {ai && copy.saw && <p className="mt-1.5 text-base text-slate-800">{copy.saw}</p>}
-            {copy.assessment && <Certainty a={copy.assessment} />}
-            {(rows || note || copy.more.length > 0) && (
-              <div className="mt-4">
-                {copy.comparison && copy.comparisonRole !== "supplementary" && (
-                  <Comparison
-                    c={copy.comparison}
-                    said={copy.saw}
-                    shownCycle={shownCycle}
-                    frameOfCycle={frameOfCycle}
-                    onFrame={onFrame}
-                    focus={copy.focusCycles}
-                  />
-                )}
-                <dl className="space-y-3 text-sm">
-                  {!ai && copy.saw && <Row label="What we saw">{copy.saw}</Row>}
-                  {copy.means && <Row label="What it may mean">{copy.means}</Row>}
-                  {copy.caveats.length > 0 && (
-                    <Row label="Keep in mind">{copy.caveats.join(" ")}</Row>
-                  )}
-                  {ai && !framesLoading && topic.frames.length > 0 && topic.shows && (
-                    <Row label="In the frames">{topic.shows}</Row>
-                  )}
-                  {copy.verdict && (
-                    <div className="rounded-xl bg-slate-100 px-3.5 py-3 dark:bg-white/10">
-                      <dt className="text-xs font-semibold tracking-wide text-slate-600 uppercase dark:text-[#cbd5e1]">
-                        Recommendation
-                      </dt>
-                      <dd className="mt-0.5 text-base text-slate-900">{copy.verdict}</dd>
-                    </div>
-                  )}
-                  {ai && copy.lead && (
-                    <div className="rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-400/10">
-                      <dt className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-[#bae6fd]">
-                        What to try
-                      </dt>
-                      <dd className="mt-0.5 text-base text-slate-900">{copy.lead}</dd>
-                    </div>
-                  )}
-                  {copy.drill && (
-                    <Row label="Drill">
-                      {copy.drill.name && (
-                        <span className="font-medium text-slate-900">{copy.drill.name}. </span>
-                      )}
-                      {copy.drill.how}
-                    </Row>
-                  )}
-                </dl>
-                {note && (
-                  <p className={`text-sm text-slate-600 ${rows ? "mt-3" : ""}`}>{topic.note}.</p>
-                )}
-                {!framesLoading && topic.frames.length > 0 && onShowFrames && (
-                  <button
-                    type="button"
-                    onClick={onShowFrames}
-                    className="mt-3 text-sm font-medium text-sky-700 underline-offset-2 hover:text-sky-900 hover:underline focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none lg:hidden"
-                  >
-                    Show its {topic.frames.length} frame{topic.frames.length === 1 ? "" : "s"}
-                  </button>
-                )}
-                {copy.comparison && copy.comparisonRole === "supplementary" && (
-                  <details
-                    data-supplementary-measurement
-                    className="mt-4 rounded-xl border border-dashed border-slate-300/80 px-3.5 py-2.5 text-sm dark:border-white/15"
-                  >
-                    <summary className="cursor-pointer font-medium text-slate-700 dark:text-[#cbd5e1]">
-                      Related measurement · context, not confirmation
-                    </summary>
-                    <p className="mt-2 text-xs text-slate-600">
-                      {copy.comparison.label}: it does not measure the moment or the cycles
-                      described above, so it is shown for context only.
-                    </p>
-                    <div className="mt-2">
-                      <Comparison
-                        c={copy.comparison}
-                        said={copy.saw}
-                        shownCycle={shownCycle}
-                        frameOfCycle={frameOfCycle}
-                        onFrame={onFrame}
-                        plain
-                      />
-                    </div>
-                  </details>
-                )}
-                {copy.more.length > 0 && (
-                  <details
-                    className={`text-sm ${rows || note ? "mt-4 border-t border-slate-200/70 pt-3" : ""}`}
-                  >
-                    <summary className="cursor-pointer font-medium text-sky-700 hover:text-sky-900">
-                      Why this{" "}
-                      {topic.kind === "ai"
-                        ? "suggestion"
-                        : topic.kind === "noted"
-                          ? "observation"
-                          : "focus"}
-                    </summary>
-                    <dl className="mt-3 space-y-3">
-                      {copy.more.map((m) => (
-                        <Row key={m.label} label={m.label}>
-                          {m.text}
-                        </Row>
-                      ))}
-                    </dl>
-                  </details>
-                )}
-              </div>
-            )}
-          </div>
         )}
       </div>
+      <h3 className="mt-2 text-lg font-semibold tracking-tight text-slate-900 sm:text-xl" data-card-title>
+        {card.headline}
+      </h3>
+      {card.observed && (
+        <p className="mt-1.5 text-base text-slate-700" data-observed>
+          {card.observed}
+        </p>
+      )}
+      {!framesLoading && current && (
+        <p className="mt-2 text-xs text-slate-500">
+          <button
+            type="button"
+            onClick={onShowFrames}
+            className="font-medium text-sky-700 underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+          >
+            On your video
+          </button>{" "}
+          at <span className="tabular-nums">{formatClock(current.t)}</span>
+          {current.cycleIndex > 0 && <> · stroke {current.cycleIndex}</>}
+          {topic.frames.length > 1 && (
+            <>
+              {" "}
+              · frame {frame + 1} of {topic.frames.length}
+            </>
+          )}
+        </p>
+      )}
+      {!framesLoading && !topic.frames.length && topic.note && (
+        <p className="mt-2 text-xs text-slate-500">{topic.note}.</p>
+      )}
+      {card.cue && (
+        <div className="mt-3 rounded-xl bg-sky-50 px-3.5 py-3 dark:bg-sky-400/10" data-cue>
+          <p className="text-xs font-semibold tracking-wide text-sky-800 uppercase dark:text-[#bae6fd]">
+            Try this
+          </p>
+          <p className="mt-0.5 text-base font-medium text-slate-900">{card.cue}</p>
+        </div>
+      )}
+      {card.numbers && (
+        <dl className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm" data-main-numbers>
+          <dt className="w-full text-xs text-slate-500">{card.numbers.label}</dt>
+          {card.numbers.items.map((x) => (
+            <div key={x.label} className="flex items-baseline gap-1.5">
+              <dt className="text-slate-500">{x.label}</dt>
+              <dd className="font-display text-lg font-semibold text-slate-900 tabular-nums">{x.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <details
+        className="mt-4 border-t border-slate-200/70 pt-3 text-sm"
+        data-details
+        open={open}
+        onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}
+      >
+        <summary className="cursor-pointer font-medium text-sky-700 hover:text-sky-900">
+          View detailed analysis
+        </summary>
+        <Details topic={topic} frame={frame} onFrame={onFrame} />
+      </details>
+    </section>
+  );
+}
+
+// Everything the analysis stored about one finding, as before Phase 10E: nothing is lost by
+// being folded away, and nothing is said twice.
+function Details({
+  topic,
+  frame,
+  onFrame,
+}: {
+  topic: StageTopic;
+  frame: number;
+  onFrame?: (i: number) => void;
+}) {
+  const copy = coachCopy(topic);
+  const s = topic.suggestion;
+  const shownCycle = topic.frames[frame]?.cycleIndex ?? 0;
+  const frameOfCycle = (cycle: number) =>
+    topic.frames.reduce((found, f, i) => (f.cycleIndex === cycle ? i : found), -1);
+  const cited = s?.visualFrames ?? [];
+  return (
+    <div className="mt-3 space-y-4">
+      <dl className="space-y-3">
+        {s && (
+          <Row label="Evidence">
+            {evidenceSourceText(s)}. {LABEL_HELP[topic.label]}
+          </Row>
+        )}
+        {(s ? copy.saw : copy.lead) && <Row label="What was seen">{s ? copy.saw : copy.lead}</Row>}
+        {copy.means && <Row label="What it may mean">{copy.means}</Row>}
+        {copy.verdict && <Row label="Recommendation">{copy.verdict}</Row>}
+        {s?.tryThis && <Row label="What to try, in full">{s.tryThis}</Row>}
+        {copy.drill && (
+          <Row label="Drill">
+            {copy.drill.name && <span className="font-medium text-slate-900">{copy.drill.name}. </span>}
+            {copy.drill.how}
+          </Row>
+        )}
+      </dl>
+      {copy.assessment && (
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">How sure it is</p>
+          <Certainty a={copy.assessment} />
+        </div>
+      )}
+      {copy.caveats.length > 0 && (
+        <dl>
+          <Row label="Keep in mind">{copy.caveats.join(" ")}</Row>
+        </dl>
+      )}
+      {copy.comparison && (
+        <div>
+          {copy.comparisonRole === "supplementary" && (
+            <p className="mb-1.5 text-xs text-slate-600" data-supplementary-measurement>
+              Related measurement · context, not confirmation: {copy.comparison.label} does not
+              measure the moment or the cycles described above.
+            </p>
+          )}
+          <Comparison
+            c={copy.comparison}
+            said={copy.saw}
+            shownCycle={shownCycle}
+            frameOfCycle={frameOfCycle}
+            onFrame={onFrame}
+            focus={copy.focusCycles}
+            plain={copy.comparisonRole === "supplementary"}
+          />
+        </div>
+      )}
+      <dl className="space-y-3">
+        {topic.frames.length > 0 && topic.shows && <Row label="In the frames">{topic.shows}</Row>}
+        {cited.length > 0 && (
+          <Row label="Frames the coach cited">
+            <span className="tabular-nums">{cited.join(", ")}</span>
+          </Row>
+        )}
+        {copy.more.map((m) => (
+          <Row key={m.label} label={m.label}>
+            {m.text}
+          </Row>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+// Measured differences between the swimmer's own cycles with no technique change recommended:
+// kept, with their numbers and frames, but apart from the coaching and compact. Choosing one
+// shows its frames on the stage.
+export function MeasurementNotes({
+  topics,
+  selectedId,
+  onSelect,
+  frame = 0,
+  onFrame,
+}: {
+  topics: StageTopic[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  frame?: number;
+  onFrame?: (i: number) => void;
+}) {
+  const notes = measurementNotes(topics);
+  if (!notes.length) return null;
+  return (
+    <section aria-label="Measurement notes" className="mt-4 rounded-2xl glass p-4 sm:p-5" data-notes>
+      <h2 className="text-base font-semibold text-slate-900">
+        Measurement notes{" "}
+        <span className="font-normal text-slate-500">
+          differences between your own strokes; no technique change is recommended from them
+        </span>
+      </h2>
+      <ul className="mt-2 divide-y divide-slate-200/70 dark:divide-white/10">
+        {notes.map((t) => {
+          const card = cardCopy(t);
+          const active = t.id === selectedId;
+          return (
+            <li key={t.id} data-topic={t.id} data-finding={t.findingId ?? t.id} className="py-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-sm font-medium text-slate-900">{t.title}</p>
+                {t.frames.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(t.id)}
+                    aria-pressed={active}
+                    className="text-xs font-medium text-sky-700 hover:text-sky-900 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+                  >
+                    {active ? "Shown on your video" : "Show on video"}
+                  </button>
+                )}
+              </div>
+              {card.numbers && (
+                <p className="mt-0.5 text-xs text-slate-600 tabular-nums">
+                  {card.numbers.label}:{" "}
+                  {card.numbers.items.map((x) => `${x.label.toLowerCase()} ${x.value}`).join(", ")}
+                </p>
+              )}
+              <details className="mt-1 text-sm">
+                <summary className="cursor-pointer text-xs text-sky-700 hover:text-sky-900">Details</summary>
+                <Details topic={t} frame={active ? frame : 0} onFrame={active ? onFrame : undefined} />
+              </details>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

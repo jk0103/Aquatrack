@@ -244,3 +244,12 @@ seen, no unknown frame or cycle, short). A mark that fails is dropped on its own
 the finding down. A measured finding carries no marks. Stored as `AdviceSuggestion.annotations`
 with `source` "gpt_generated". Frames: `docs/ADVICE_FRAMES.md`, "Frames 1.5".
 
+## Advice 1.10 (2026-12-02): short texts for the card
+
+Prompt `2026.12-4`. Each suggestion also has `headline` (at most 12 words, as it appears),
+`observed` (one sentence, no frame ids, no repeated numbers) and `cue` (the one thing to do,
+one or two short sentences), with no disclaimers in them; the longer fields stay as the
+detailed analysis. Checked like the finding's sentences and for length (`advice.short_texts`);
+one that fails is left empty and the page uses the stored title, noticed and try_this.
+Earlier records are not changed: the page picks whole stored sentences (`lib/coachCard.ts`).
+

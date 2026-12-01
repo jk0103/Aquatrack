@@ -25,7 +25,7 @@ const topics = buildTopics([], null, advice, frames);
 const by = (title: string) => topics.find((t) => t.title.startsWith(title))!;
 
 test("the evidence source of every finding is read and named apart", () => {
-  assert.equal(advice.version, "1.9");
+  assert.equal(advice.version, "1.10");
   assert.ok(advice.framesShown > 0);
   assert.deepEqual(
     advice.suggestions.map((s) => s.evidenceSource),

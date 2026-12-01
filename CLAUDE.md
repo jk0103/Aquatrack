@@ -270,11 +270,22 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   the model's own points where the pose has none (advice 1.9 `annotations`, checked; one limb
   from one source), each point naming its source ("pose_estimator" / "gpt_generated", the frame
   "hybrid" when mixed), drawn alike on the page, with a short callout from the model or the
-  finding's own text. No angle, distance or value is ever read from a generated point. The stage shows one topic at a time and keeps the labels apart (Measured /
+  finding's own text. No angle, distance or value is ever read from a generated point. Frames
+  1.6 (`analysis/joint_checks.py`): every drawn point, from either source, passes anatomy and
+  time checks against the clip's own lengths and track (usable / suspect / unavailable, reasons
+  kept); disagreeing candidates are resolved only when one has better support, else left out;
+  when no point holds, the part of the swimmer is outlined (or the whole swimmer, or a callout
+  that points nowhere): never a made-up body point. The stage shows one topic at a time and keeps the labels apart (Measured /
   AI suggestion / tentative / exploratory). Stored once at
   `videos/{id}/frames/advice-{adviceId}`; opening a result generates nothing.
-- Coaching card (owner's instruction, 2026-11-30, replaces "numbers folded away" for AI
-  suggestions): the card states what was measured. Stored observation in full, the
+- Coaching card (owner's instruction, 2026-12-02, Phase 10E, `docs/PHASE_10E_COACHING_CARDS.md`,
+  supersedes the 2026-11-30 "everything on the card"): one recommendation at a time with
+  Previous / Next (shared selection with the stage); the card leads with the area, a short
+  title, one sentence on what was seen, the one thing to try, at most one uncertainty word and
+  a number only when it is the point (`lib/coachCard.ts`; advice 1.10 `headline` / `observed`
+  / `cue`, else whole stored sentences); everything below is kept under "View detailed
+  analysis". Measured differences with nothing recommended are "Measurement notes", apart and
+  compact, never opened by default. The details hold: stored observation in full, the
   code-computed comparison (`analysis/advice_evidence.py`: values by cycle, typical, the
   cycle that stands out, difference), what it may mean, reasons to doubt it on the card,
   what the frames show, what to try, the drill; a cycle with a frame is a button to it. An

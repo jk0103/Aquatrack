@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aquatrack.analysis import advice_evidence, frame_annotations, motion_profile
+from aquatrack.analysis import advice_evidence, frame_annotations, joint_checks, motion_profile
 from aquatrack.analysis.problem_frames import (
     MAX_SHIFT,
     PARTS,
@@ -321,6 +321,12 @@ def _numbers_stand(spec: Spec, step: int, sk) -> bool:
     return all(j.verified for j in sk.joints)
 
 
+def _checks_pass(view: PoseView, i: int, side: str, sk) -> bool:
+    """Frames 1.6: none of the drawn points is suspect by the anatomy and time checks."""
+    names = [j.name for j in sk.joints]
+    return all(c.status == "usable" for c in joint_checks.check_pose(view, i, side, names).values())
+
+
 def _frame(
     view: PoseView,
     spec: Spec,
@@ -352,7 +358,7 @@ def _frame(
             trail_of=spec.trail_of,
             trail_from=max(int(trail_from), 0) if spec.trail_of else None,
         )
-        if sk is not None and _numbers_stand(spec, step, sk):
+        if sk is not None and _numbers_stand(spec, step, sk) and _checks_pass(view, i, side, sk):
             break
         sk = None
     if sk is None:
@@ -646,6 +652,8 @@ SEEN_SHOWS = {
     "the body.",
     "hybrid": "Frames in which this was seen, marked from the pose model and the coaching "
     "model together.",
+    "highlight": "Frames in which this was seen. No body point could be placed reliably: the "
+    "part of the swimmer it is about is outlined.",
     "": "Frames of your video in which this was seen.",
 }
 
@@ -670,9 +678,21 @@ def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
         where = f"stroke cycle {f.cycle}" if f.cycle is not None else ""
         mark = marks.get(f.id)
         sk = frame_annotations.skeleton_for(view, f.frame_index, finding, mark)
-        callout = frame_annotations.callout_for(finding, f.id, f.cycle, sk, mark, list(f.crop))
-        if sk is not None:
+        drawn = sk is not None and (len(sk.joints) >= 2 or bool(sk.regions))
+        # Neither source gave points that pass the checks: a band of the swimmer instead
+        # (frames 1.6), never a made-up body point.
+        highlight = (
+            None
+            if drawn
+            else frame_annotations.highlight_for(view, f.frame_index, finding, list(f.crop))
+        )
+        callout = frame_annotations.callout_for(
+            finding, f.id, f.cycle, sk if drawn else None, mark, list(f.crop), highlight
+        )
+        if drawn:
             kinds.add(sk.source)
+        elif highlight is not None:
+            kinds.add("highlight")
         out.frames.append(
             ProblemFrame(
                 item_id=finding.id,
@@ -680,13 +700,19 @@ def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
                 frame_index=f.frame_index,
                 cycle_index=f.cycle or 0,
                 caption=", ".join(x for x in (where, f.phase) if x),
-                plain=sk is None and callout is None,
+                plain=not drawn and highlight is None and callout is None,
                 focus=list(f.crop),
                 skeleton=sk,
                 callout=callout,
+                highlight=highlight,
             )
         )
-    whole = "hybrid" if len(kinds) > 1 or "hybrid" in kinds else next(iter(kinds), "")
+    marked = kinds - {"highlight"}
+    whole = (
+        "hybrid"
+        if len(marked) > 1 or "hybrid" in marked
+        else next(iter(marked), "highlight" if kinds else "")
+    )
     out.shows = SEEN_SHOWS[whole]
     if not out.frames:
         out.empty_reason = "no_trusted_frame"

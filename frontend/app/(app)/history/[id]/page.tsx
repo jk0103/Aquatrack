@@ -16,7 +16,8 @@ import {
   ResultPills,
 } from "@/app/components/ProblemFrameStage";
 import {
-  FindingCards,
+  CoachPanel,
+  MeasurementNotes,
   CoachingPending,
   PlayFromFrame,
   ResultHeader,
@@ -42,6 +43,7 @@ import {
   hasRecommendation,
   looksForDifferences,
 } from "@/app/lib/stageTopics";
+import { startFrame } from "@/app/lib/coachCard";
 import type { Feedback } from "@/app/lib/feedback";
 import { loadFeedback } from "@/app/lib/feedbackLoad";
 import type { Interpretation } from "@/app/lib/interpretation";
@@ -274,10 +276,14 @@ export default function UploadPage() {
   const topics = buildTopics(priorities, loadedFrames, advice, loadedAdviceFrames);
   const [chosenTopic, setChosenTopic] = useState<string | null>(null);
   const topic = currentTopic(topics, chosenTopic);
-  // The frame chosen within a topic; another topic starts at its first frame.
+  // The frame chosen within a topic. Choosing another topic (Previous / Next, a chip, a
+  // technique area, a note) starts at that topic's first frame with something drawn on it;
+  // the filmstrip moves within the topic and never changes it.
   const [pick, setPick] = useState<{ topic: string; i: number }>({ topic: "", i: 0 });
   const frameIndex =
-    topic && pick.topic === topic.id ? Math.min(pick.i, Math.max(topic.frames.length - 1, 0)) : 0;
+    topic && pick.topic === topic.id
+      ? Math.min(pick.i, Math.max(topic.frames.length - 1, 0))
+      : startFrame(topic);
   const frameUrls = { ...(loadedFrames?.urls ?? {}), ...(loadedAdviceFrames?.urls ?? {}) };
   const framesLoading =
     loadedFrames === undefined ||
@@ -477,13 +483,13 @@ export default function UploadPage() {
           <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
             {topic && (
               <div className={`min-w-0 ${hasFrames ? "lg:col-span-2" : "lg:col-span-5"}`}>
-                <FindingCards
+                <CoachPanel
                   topics={topics}
                   selectedId={topic.id}
                   onSelect={setChosenTopic}
                   framesLoading={framesLoading}
                   frame={frameIndex}
-                  onFrame={(i) => setPick({ topic: topic.id, i })}
+                  onFrame={(i: number) => setPick({ topic: topic.id, i })}
                   onShowFrames={showStage}
                 />
               </div>
@@ -506,6 +512,13 @@ export default function UploadPage() {
             )}
           </div>
         )}
+        <MeasurementNotes
+          topics={topics}
+          selectedId={topic?.id ?? null}
+          onSelect={setChosenTopic}
+          frame={frameIndex}
+          onFrame={(i: number) => topic && setPick({ topic: topic.id, i })}
+        />
         {/* Saved pose data is not a model run on this upload: said on the page itself, not
             only inside the folded details. */}
         {analysis.poseSource === "precomputed" && (

@@ -31,11 +31,22 @@ export type FrameRegion = { label: string; kind: "line" | "area"; points: [numbe
 
 // Frames 1.5: one short sentence on the frame, pointing at the body part it is about.
 // "model": the coaching model wrote it for this frame; "finding": the finding's own text.
+export type CalloutTarget = "joint" | "line" | "region" | "swimmer" | "none";
 export type FrameCallout = {
   text: string;
   to: [number, number];
   joint: string;
   source: "model" | "finding";
+  // Frames 1.6: what it points at; "none" (the swimmer was not found): it points nowhere.
+  pointsTo: CalloutTarget;
+};
+
+// Frames 1.6: a wide band of the swimmer ("region") or the whole swimmer ("swimmer"),
+// outlined when no body point passed the checks. Never a body point.
+export type FrameHighlight = {
+  kind: "region" | "swimmer";
+  box: [number, number, number, number];
+  part: string;
 };
 
 export type FrameSkeleton = {
@@ -75,6 +86,7 @@ export type ProblemFrame = {
   plain: boolean;
   focus: [number, number, number, number] | null;
   callout: FrameCallout | null; // frames 1.5
+  highlight: FrameHighlight | null; // frames 1.6
 };
 
 export type EmptyReason = "" | "no_issue" | "no_frame_rule" | "no_trusted_frame";
@@ -186,7 +198,24 @@ function parseCallout(raw: unknown): FrameCallout | null {
   const to = point(o?.to);
   const text = str(o?.text).trim();
   if (!o || !to || !text) return null;
-  return { text, to, joint: str(o.joint), source: o.source === "model" ? "model" : "finding" };
+  const targets: CalloutTarget[] = ["joint", "line", "region", "swimmer", "none"];
+  const pointsTo = targets.find((x) => x === o.points_to) ?? (str(o.joint) ? "joint" : "line");
+  return {
+    text,
+    to,
+    joint: str(o.joint),
+    source: o.source === "model" ? "model" : "finding",
+    pointsTo,
+  };
+}
+
+function parseHighlight(raw: unknown): FrameHighlight | null {
+  const o = obj(raw);
+  const b = list(o?.box).map(num);
+  if (!o || (o.kind !== "region" && o.kind !== "swimmer") || b.length !== 4) return null;
+  if (!b.every((v) => v !== null && v >= 0 && v <= 1) || b[2]! <= b[0]! || b[3]! <= b[1]!)
+    return null;
+  return { kind: o.kind, box: b as [number, number, number, number], part: str(o.part) };
 }
 
 function parseFrame(raw: unknown): ProblemFrame[] {
@@ -201,8 +230,9 @@ function parseFrame(raw: unknown): ProblemFrame[] {
   const plain = o.plain === true;
   const skeleton = parseSkeleton(o.skeleton);
   const callout = parseCallout(o.callout);
+  const highlight = parseHighlight(o.highlight);
   // Frames 1.5: a frame of a seen finding is marked (points and a callout) instead of plain.
-  const marked = Boolean(skeleton?.source) || callout !== null;
+  const marked = Boolean(skeleton?.source) || callout !== null || highlight !== null;
   if (!arrows.length && !plain && !marked) return [];
   const f = list(o.focus).map((v) => num(v));
   const focus =
@@ -230,6 +260,7 @@ function parseFrame(raw: unknown): ProblemFrame[] {
       // The part of the picture the coaching model was shown (frames of a seen finding).
       focus: plain || marked ? focus : null,
       callout,
+      highlight,
     },
   ];
 }

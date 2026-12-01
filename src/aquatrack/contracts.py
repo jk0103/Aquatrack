@@ -1216,6 +1216,34 @@ class FrameSkeleton(BaseModel):
     source: Literal["", "pose_estimator", "gpt_generated", "hybrid"] = ""
     # Lines or areas the coaching model marked when a point alone does not show it.
     regions: list["AnnotationRegion"] = []
+    # Frames 1.6: how each candidate point was judged before drawing (analysis/joint_checks):
+    # for local review and debugging; not a claim of accuracy.
+    checks: list["JointCheckRecord"] = []
+
+
+class JointCheckRecord(BaseModel):
+    """One decision about a body point or a line of a frame: whose candidate it was
+    ("pose_estimator", "gpt_generated", or "conflict" / "limb" / "line" for a decision
+    between them), what became of it ("usable", "suspect", "unavailable", "suppressed", or
+    the source that was drawn), and why."""
+
+    name: str
+    source: str
+    status: str
+    reasons: list[str] = []
+
+
+class FrameHighlight(BaseModel):
+    """Frames 1.6: a wide band of the swimmer ("region": the part of the body a finding is
+    about, by where it lies along the swimmer) or the swimmer as a whole ("swimmer"), drawn
+    when no body point can be. 0-1 of the picture; never a body point. `basis`: what located
+    the swimmer ("pose_box": the pose model's points in that frame, "crop": the cut-out the
+    coaching model was shown)."""
+
+    kind: Literal["region", "swimmer"]
+    box: list[float]
+    part: str = ""
+    basis: str = ""
 
 
 class AnnotationRegion(BaseModel):
@@ -1237,6 +1265,8 @@ class FrameCallout(BaseModel):
     to: tuple[float, float]  # the body point, 0-1 of the stored image
     joint: str = ""  # e.g. "left elbow"
     source: Literal["model", "finding"] = "finding"
+    # Frames 1.6: what it points at. "none": the swimmer was not found; it points nowhere.
+    points_to: Literal["joint", "line", "region", "swimmer", "none"] = "joint"
 
 
 class ProblemFrame(BaseModel):
@@ -1271,6 +1301,8 @@ class ProblemFrame(BaseModel):
     focus: list[float] = []
     # Frames 1.5: what a frame of a seen finding says, on the frame itself.
     callout: FrameCallout | None = None
+    # Frames 1.6: drawn when no body point can be (both pose sources failed the checks).
+    highlight: FrameHighlight | None = None
 
 
 class ProblemFrames(BaseModel):
@@ -1297,7 +1329,9 @@ class ProblemFrames(BaseModel):
 # 1.4: a finding that rests on what was seen has the frames the model cited, as filmed.
 # 1.5: those frames are annotated: the pose model's points where it has usable ones, the
 # coaching model's own points where it does not (each point names its source), a callout.
-ADVICE_FRAMES_VERSION = "1.5"
+# 1.6: every drawn point passes anatomy and time checks against the clip (joint_checks);
+# disagreeing candidates are resolved or left out; a band of the swimmer when nothing else.
+ADVICE_FRAMES_VERSION = "1.6"
 
 
 class SuggestionFrames(BaseModel):
@@ -1361,7 +1395,8 @@ class AdviceFrames(BaseModel):
 # sure a finding is is stored in four parts (`assessment`).
 # 1.9: the model marks the body on the frames it cites (`annotations`), so that what it saw
 # can be drawn where the pose model has no usable point. Checked like the rest of the answer.
-ADVICE_VERSION = "1.9"
+# 1.10: a short headline, observation and cue for the card (`headline`, `observed`, `cue`).
+ADVICE_VERSION = "1.10"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1500,6 +1535,13 @@ class AdviceSuggestion(BaseModel):
     # Advice 1.9: where the coaching model marked the body on the frames it cited, so that
     # the finding can be shown on the frame even where the pose model has no usable point.
     annotations: list["AdviceAnnotation"] = []
+    # Advice 1.10: what the card leads with, written by the model for the swimmer and checked
+    # like its other sentences: a short headline, one sentence on what was seen, the one cue
+    # to try. "" when not given or refused (older records: the page uses title, noticed and
+    # try_this as stored).
+    headline: str = ""
+    observed: str = ""
+    cue: str = ""
 
 
 class AnnotationPoint(BaseModel):
@@ -1677,3 +1719,4 @@ class Advice(BaseModel):
 
 AdviceSuggestion.model_rebuild()
 FrameSkeleton.model_rebuild()
+ProblemFrame.model_rebuild()

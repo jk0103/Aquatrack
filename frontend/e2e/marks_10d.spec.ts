@@ -1,3 +1,7 @@
+// NOTE (Phase 10E, 2026-12-02): the result page now shows one recommendation at a time with
+// Previous / Next, and measured differences under "Measurement notes" (e2e/coach_10e.spec.ts).
+// Assertions here about stacked finding cards were written for the earlier page and need
+// updating before this spec is run again; it was not run in 10E (its seed is not at hand).
 // Frames 1.5 on the result page with the real 9Z result, seeded into the emulator: as stored
 // (advice 1.7, frames shown plain), checked again with the pose model's marks, and with
 // hand-placed marks in the model's answer format (a fixture, not a model output) on real

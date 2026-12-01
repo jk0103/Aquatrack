@@ -1,3 +1,7 @@
+// NOTE (Phase 10E, 2026-12-02): the result page now shows one recommendation at a time with
+// Previous / Next, and measured differences under "Measurement notes" (e2e/coach_10e.spec.ts).
+// Assertions here about stacked finding cards were written for the earlier page and need
+// updating before this spec is run again; it was not run in 10E (its seed is not at hand).
 // A result whose findings rest on what was seen in frames of the video, on what was
 // measured, or on both (advice 1.7). Runs only when asked for, against an emulator account
 // seeded beforehand:

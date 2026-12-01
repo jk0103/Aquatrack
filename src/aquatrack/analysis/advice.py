@@ -64,7 +64,9 @@ log = logging.getLogger("aquatrack.advice")
 # the same moment; what is seen in pictures is worded as it appears, with a cue to check.
 # 2026.12-3: for what it saw, the model marks the body points on the frames it cites, with a
 # short callout per frame, so the finding can be drawn where the pose model has no point.
-PROMPT_VERSION = "2026.12-3"
+# 2026.12-4: each suggestion also has a short headline, a one-sentence observation and the
+# one cue to try, written for the swimmer; the longer fields stay as the detailed analysis.
+PROMPT_VERSION = "2026.12-4"
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
@@ -123,6 +125,8 @@ POINT_NAMES = ["head", "shoulder", "elbow", "wrist", "hand", "hip", "knee", "ank
 MAX_ANNOTATED_FRAMES = 6  # per finding: the most a stage shows (advice_frames.MAX_SEEN_FRAMES)
 MAX_CALLOUT_WORDS = 24
 MAX_REGIONS = 3
+# Advice 1.10: the short texts a card leads with (word limits a little above the prompt's).
+SHORT_LIMITS = {"headline": 16, "observed": 32, "cue": 40}
 
 SYSTEM = """Act as an experienced freestyle swimming coach reviewing a swimmer's actual \
 underwater video, filmed from the side. You are given:
@@ -183,6 +187,13 @@ as fact something that was neither seen nor measured (lost propulsion, a dropped
 weak kick, poor efficiency).
   - try_this: one practical cue for that movement, saying what to keep and what not to \
 overcorrect. Not a general instruction that would fit any swimmer.
+  - headline, observed, cue: what the swimmer reads first, in plain swimming words, short \
+and friendly. headline: the movement in one short sentence of at most 12 words, as it \
+appears ("Your left arm appears nearly straight during the pull"). observed: one sentence \
+of at most 25 words on what is seen, without frame ids and without repeating numbers. cue: \
+the one thing to do in the water, one or two short sentences, at most 30 words ("Keep your \
+long reach, then let the elbow bend as the catch begins"). No disclaimers in these three: \
+the uncertainty is stated elsewhere. Do not turn a possible reading into a fault.
   - drill_id from the drill list when one fits, otherwise empty; drill_note: how to do it \
 for this point.
   - check_next_time: what to look for in the next video.
@@ -295,6 +306,9 @@ SCHEMA = _obj(
                 "enum": ["agrees", "disagrees", "no_measurement"],
             },
             limitations=_STR,
+            headline=_STR,
+            observed=_STR,
+            cue=_STR,
             annotations={
                 "type": "array",
                 "items": _obj(
@@ -971,6 +985,20 @@ def callout_problems(text: str, checker: "Checker") -> list[str]:
     return reasons
 
 
+def short_texts(item: dict, checker: "Checker") -> dict[str, str]:
+    """The headline, observation and cue of a suggestion (advice 1.10), each kept only when
+    it passes the checks of the finding's own sentences and is short; "" otherwise (the page
+    then uses the longer stored fields). A failing one never takes the finding down."""
+    out = {}
+    for key, words in SHORT_LIMITS.items():
+        text = " ".join(str(item.get(key) or "").split())
+        bad = callout_problems(text, checker) if text else []
+        if FRAME_ID.search(text) or len(text.split()) > words:
+            bad.append("not short")
+        out[key] = "" if bad else text
+    return out
+
+
 def annotations_of(item: dict, checker: "Checker") -> list[AdviceAnnotation]:
     """The model's marks on the frames a finding cites, kept where they hold: the frame was
     sent and is cited by this finding, points lie in the picture and are named from the list,
@@ -1294,6 +1322,7 @@ def check(answer: dict, profile: dict, frames: list[dict] | None = None) -> dict
                 focus_cycles=placement.focus,
                 assessment=AdviceAssessment(**assessment) if assessment else None,
                 annotations=annotations_of(item, checker),
+                **short_texts(item, checker),
             )
         )
     # Measured evidence first: an exploratory suggestion never leads the list.

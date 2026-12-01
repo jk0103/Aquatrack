@@ -345,3 +345,12 @@ has none, or both (one limb from one source), and a callout. Implemented and tes
 browser, on the real 9Z result and hand-placed marks in the model's format). Not deployed; no
 model has answered prompt `2026.12-3` yet, so model-placed marks have not been seen.
 
+## Phase 10E: checked joint marks, short coaching cards, Previous / Next (2026-12-02, local)
+
+`docs/PHASE_10E_COACHING_CARDS.md`. Frames 1.6 (joint checks for both sources, conflict
+resolution, outlined area as the last resort), advice 1.10 / prompt `2026.12-4` (short
+headline, observation and cue), the result page's one-card coaching with Previous / Next and
+measurement notes. Implemented and tested (unit, browser on the real 9Z result with
+hand-placed marks). Not deployed; no model has answered prompt `2026.12-4`; no stored record
+was changed.
+

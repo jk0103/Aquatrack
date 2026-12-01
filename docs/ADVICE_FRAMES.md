@@ -227,3 +227,32 @@ pose model measures, and the swimmer must be able to see it on the picture.
 
 `docs/PHASE_10D_VISUAL_FINDINGS.md`.
 
+## Frames 1.6 (2026-12-02): checked points, conflicts, and an outline when nothing holds
+
+`analysis/joint_checks.py`. Every point considered for a seen finding's frame is classified
+"usable", "suspect" or "unavailable" with its reasons (`FrameSkeleton.checks`):
+
+- pose model: its own point, kept, confident, inside the picture (as before); then each segment
+  against the same segment's median length over this clip (at most 1.7×, at least 0.25×: a
+  limb can look much shorter side-on, not much longer); a wrist nearer the shoulder than the
+  elbow with a stretched forearm; a one-frame excursion in body-relative coordinates (origin
+  the same shoulder or hip in every frame compared, scale the clip's trunk, so the camera's
+  movement drops out); a landing on the other side's same joint (a possible swap). Left and
+  right points on top of each other are not a fault side-on. On the pool clip 0-3.5% of the
+  points present are suspect.
+- coaching model: the same anatomy against the clip's lengths and the usable pose roots; where
+  along the body the point lies (a knee is not at the head end); how far it is from the pose
+  model's own track in the neighbouring frames. There is no confidence to read.
+- both for one point and more than 0.25 trunk apart: the one that passes is drawn; when both
+  pass (or both fail), neither is drawn and the disagreement is recorded.
+- a limb the coaching model marked with two usable points where the pose model lacks one is
+  drawn from the coaching model; a single gap may be filled; a hand or foot only on its limb;
+  every line is checked against the clip's segment length before it is drawn.
+- when fewer than two points and no line are left: `ProblemFrame.highlight`, the band of the
+  swimmer the finding is about (by where it lies along the swimmer, from the pose model's
+  points in that frame or the cut-out), or the whole swimmer when the direction is unknown,
+  dashed and labelled as an area; the callout points at it. When the swimmer cannot be found,
+  the callout points nowhere (`points_to` "none"). No body point is ever made up.
+- measured findings: a frame whose drawn points include a suspect one is passed over for a
+  neighbouring frame, as for a joint that is not usable.
+

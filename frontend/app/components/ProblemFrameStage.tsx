@@ -16,7 +16,6 @@ import { Badge } from "@/app/components/ui";
 import type { AnalysisV1, MetricV1 } from "@/app/lib/analysisV1";
 import { formatClock, type FrameSkeleton, type ProblemFrame } from "@/app/lib/problemFrames";
 import {
-  LABEL_TEXT,
   currentTopic,
   evidenceNote,
   stageNote,
@@ -147,7 +146,7 @@ export function ProblemFrameStage({
                         {current.measure}
                       </span>
                     )}
-                    <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>
+                    <Badge tone={labelTone[topic.label]}>{stageLabel(topic)}</Badge>
                   </span>
                 </div>
                 <div className="relative min-h-0 flex-1">
@@ -174,7 +173,7 @@ export function ProblemFrameStage({
               <div className="flex h-full flex-col gap-2">
                 {(note || topic) && (
                   <span className="flex flex-wrap items-center gap-1.5 self-start">
-                    {topic && <Badge tone={labelTone[topic.label]}>{LABEL_TEXT[topic.label]}</Badge>}
+                    {topic && <Badge tone={labelTone[topic.label]}>{stageLabel(topic)}</Badge>}
                     {note && (
                       <span className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-[#0f172a]">
                         {note}
@@ -272,6 +271,11 @@ export function ProblemFrameStage({
       </div>
     </>
   );
+}
+
+// One word on the stage for what the frames belong to (the card says the rest).
+function stageLabel(topic: StageTopic): string {
+  return topic.kind === "noted" ? "Measurement note" : topic.kind === "ai" ? "AI coach" : "Measured";
 }
 
 export const labelTone = {
@@ -385,10 +389,14 @@ function AnnotatedFrame({
       {overlay && frame.skeleton?.source && (
         <MarkedOverlay skeleton={frame.skeleton} w={w} h={h} k={k} delayMs={delayMs / 2} />
       )}
+      {overlay && frame.highlight && (
+        <HighlightBox highlight={frame.highlight} w={w} h={h} k={k} delayMs={delayMs / 2} />
+      )}
       {overlay && frame.callout && (
         <Callout
           callout={frame.callout}
           skeleton={frame.skeleton}
+          highlight={frame.highlight}
           box={box}
           unit={unit}
           w={w}
@@ -690,12 +698,67 @@ function MarkedOverlay({
   );
 }
 
+const PART_TEXT: Record<string, string> = {
+  arm: "Arm area",
+  legs: "Legs area",
+  body: "Body area",
+  head: "Head area",
+};
+
+// Frames 1.6: the part of the swimmer a finding is about, outlined when no body point passed
+// the checks. Dashed and labelled as an area, so it never reads as a tracked joint.
+function HighlightBox({
+  highlight,
+  w,
+  h,
+  k,
+  delayMs,
+}: {
+  highlight: NonNullable<ProblemFrame["highlight"]>;
+  w: number;
+  h: number;
+  k: number;
+  delayMs: number;
+}) {
+  const [x0, y0, x1, y1] = highlight.box;
+  const label = highlight.kind === "swimmer" ? "Swimmer" : (PART_TEXT[highlight.part] ?? "Area");
+  return (
+    <g className="feedback-enter" style={{ animationDelay: `${delayMs}ms` }} data-highlight={highlight.kind}>
+      <rect
+        x={x0 * w}
+        y={y0 * h}
+        width={(x1 - x0) * w}
+        height={(y1 - y0) * h}
+        rx={14 * k}
+        fill="#fbbf24"
+        fillOpacity={0.12}
+        stroke="#fbbf24"
+        strokeWidth={2 * k}
+        strokeDasharray={`${7 * k} ${5 * k}`}
+      />
+      <text
+        x={x0 * w + 8 * k}
+        y={y1 * h - 8 * k}
+        fontSize={10.5 * k}
+        fontWeight={700}
+        fill="#fde68a"
+        stroke="#0c4a6e"
+        strokeWidth={2.4 * k}
+        paintOrder="stroke"
+      >
+        {label}
+      </text>
+    </g>
+  );
+}
+
 const CALLOUT_CHARS = 30; // characters per line before wrapping
 const CALLOUT_LINES = 4;
 
 function Callout({
   callout,
   skeleton,
+  highlight,
   box,
   unit,
   w,
@@ -705,6 +768,7 @@ function Callout({
 }: {
   callout: NonNullable<ProblemFrame["callout"]>;
   skeleton: FrameSkeleton | null;
+  highlight: ProblemFrame["highlight"];
   box: { x: number; y: number; w: number; h: number };
   unit: number; // picture units per screen pixel (0 before it is measured)
   w: number;
@@ -731,11 +795,18 @@ function Callout({
   const ys = [
     ...(skeleton?.joints ?? []).map((j) => j.at[1] * h),
     ...(skeleton?.regions ?? []).flatMap((r) => r.points.map((p) => p[1] * h)),
+    ...(highlight ? [highlight.box[1] * h, highlight.box[3] * h] : []),
     anchor[1],
   ];
-  const body = { y0: Math.min(...ys), y1: Math.max(...ys) };
+  // Pointing nowhere (the swimmer was not found): the box sits at the top of the view.
+  const body =
+    callout.pointsTo === "none"
+      ? { y0: box.y + box.h, y1: box.y + box.h }
+      : { y0: Math.min(...ys), y1: Math.max(...ys) };
   const at = placeCallout(box, body, anchor, size, 14 * k);
-  const pointer = callout.joint !== "" || (skeleton?.regions.length ?? 0) > 0;
+  // A line to the body point, the marked line or the outlined part; the whole swimmer's
+  // outline needs none, and nothing is pointed at when the swimmer was not found.
+  const pointer = ["joint", "line", "region"].includes(callout.pointsTo);
   const fromY = at.above ? at.y + size.h : at.y;
   const fromX = Math.min(Math.max(anchor[0], at.x + 10 * k), at.x + size.w - 10 * k);
   return (

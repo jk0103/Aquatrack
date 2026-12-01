@@ -47,6 +47,28 @@ def mark(frame, **over):
     return base | over
 
 
+def true_mark(swim, pack, frame, names=("shoulder", "elbow", "wrist", "hand"), **over):  # noqa: F811
+    """A mark placed where the synthetic swimmer's joints really are in that frame, in the
+    0-1 coordinates of the cut-out the model was shown (as a model that sees well would)."""
+    sent = {f.id: f for f in pack.frames}[frame]
+    view = swim["view"]
+    i = int(np.flatnonzero(np.asarray(view.frame_indices) == sent.frame_index)[0])
+    x0, y0, x1, y1 = sent.crop
+
+    def crop_of(p):
+        return (float((p[0] - x0) / (x1 - x0)), float((p[1] - y0) / (y1 - y0)))
+
+    true = {n: view.xy[i, SIDE_JOINTS["left"][n]] for n in ("shoulder", "elbow", "wrist")}
+    true["hand"] = true["wrist"] + (true["wrist"] - true["elbow"]) * 0.3
+    points = []
+    for n in names:
+        x, y = crop_of(true[n])
+        points.append(
+            {"name": n, "x": x, "y": y, "note": "nearly straight" if n == "elbow" else ""}
+        )
+    return mark(frame, points=points, **over)
+
+
 def frames_of(swim, made, view=None):  # noqa: F811
     chosen = advice_frames.select(
         made, swim["result"], view or swim["view"], swim["strokes"], swim["profile"]["motion"]
@@ -88,14 +110,18 @@ def test_pose_estimator_points_are_used_where_they_are_usable(swim):  # noqa: F8
 def test_gpt_points_are_drawn_where_the_pose_has_none(swim):  # noqa: F811
     pack, frames = cited(swim)
     sent = {f.id: f for f in pack.frames}
-    made = advise(swim, pack, suggestions=[arm_finding(frames, annotations=[mark(frames[0])])])
+    made = advise(
+        swim,
+        pack,
+        suggestions=[arm_finding(frames, annotations=[true_mark(swim, pack, frames[0])])],
+    )
     (s,) = made.suggestions
     (a,) = s.annotations
-    crop = sent[frames[0]].crop
     elbow = next(p for p in a.points if p.name == "elbow")
-    # mapped from the cut-out the model was shown to the whole picture
-    assert elbow.x == pytest.approx(crop[0] + 0.5 * (crop[2] - crop[0]), abs=1e-4)
-    assert elbow.y == pytest.approx(crop[1] + 0.55 * (crop[3] - crop[1]), abs=1e-4)
+    # mapped from the cut-out the model was shown back onto the whole picture: the joint
+    i = int(np.flatnonzero(swim["view"].frame_indices == sent[frames[0]].frame_index)[0])
+    real = swim["view"].xy[i, SIDE_JOINTS["left"]["elbow"]]
+    assert (elbow.x, elbow.y) == pytest.approx(tuple(real), abs=2e-4)
     view = hidden(swim["view"], sent[frames[0]].frame_index, ["shoulder", "elbow", "wrist"])
     group = frames_of(swim, made, view)[s.id]
     first = next(f for f in group.frames if f.frame_index == sent[frames[0]].frame_index)
@@ -113,7 +139,11 @@ def test_gpt_points_are_drawn_where_the_pose_has_none(swim):  # noqa: F811
 def test_hybrid_keeps_each_points_source(swim):  # noqa: F811
     pack, frames = cited(swim)
     sent = {f.id: f for f in pack.frames}
-    made = advise(swim, pack, suggestions=[arm_finding(frames, annotations=[mark(frames[0])])])
+    made = advise(
+        swim,
+        pack,
+        suggestions=[arm_finding(frames, annotations=[true_mark(swim, pack, frames[0])])],
+    )
     (s,) = made.suggestions
     view = hidden(swim["view"], sent[frames[0]].frame_index, ["elbow"])
     group = frames_of(swim, made, view)[s.id]
@@ -221,7 +251,7 @@ def test_the_schema_asks_for_marks_and_the_prompt_says_they_are_not_measurements
         "certainty",
     }
     assert "not measurements" in advice.SYSTEM
-    assert advice.PROMPT_VERSION == "2026.12-3"
+    assert advice.PROMPT_VERSION == "2026.12-4"
 
 
 @pytest.mark.parametrize(
@@ -260,3 +290,28 @@ def test_a_single_point_the_pose_lacks_is_added_to_the_pose_models_limb(swim):  
         "hand": "gpt_generated",
     }
     assert first.skeleton.source == "hybrid" and "wrist-hand" in first.skeleton.segments
+
+
+def test_the_short_texts_are_kept_when_they_pass_and_dropped_when_not(swim):  # noqa: F811
+    """Advice 1.10: the card's headline, observation and cue are the model's, checked."""
+    pack, frames = cited(swim)
+    good = arm_finding(
+        frames,
+        headline="Your left arm appears nearly straight during the pull",
+        observed="The elbow stays fairly open as the hand passes under the shoulder.",
+        cue="Keep your long reach, then let the elbow bend as the catch begins.",
+    )
+    bad = seen(
+        frames=frames[1:],
+        headline="In F02 the elbow is at 35 degrees",  # a frame id and a number not in the input
+        observed=" ".join(["word"] * 40),  # too long
+        cue="Hold your breath for the whole length.",  # unsafe
+    )
+    made = advise(swim, pack, suggestions=[good, bad])
+    assert made.rejected == []
+    first, second = made.suggestions
+    assert first.headline.startswith("Your left arm appears")
+    assert first.observed and first.cue.startswith("Keep your long reach")
+    assert (second.headline, second.observed, second.cue) == ("", "", "")
+    item = advice.SCHEMA["properties"]["suggestions"]["items"]
+    assert {"headline", "observed", "cue"} <= set(item["required"])

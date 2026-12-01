@@ -2,7 +2,7 @@
  "_case": "The model suggested nothing; three observations in three domains remain.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.9",
+  "advice_version": "1.10",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],
@@ -413,7 +413,7 @@
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.12-3",
+  "prompt_version": "2026.12-4",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
@@ -785,7 +785,7 @@
   "advice_id": "example-advice",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "created_at": "2026-11-30T00:00:00+00:00",
-  "frames_version": "1.5",
+  "frames_version": "1.6",
   "kind": "advice",
   "suggestions": [
    {
@@ -819,6 +819,7 @@
       "frame_id": "n1-91",
       "frame_index": 91,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/91.jpg",
       "item_id": "n1",
       "joint_confidence": 1.0,
@@ -830,6 +831,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -938,6 +940,7 @@
       "frame_id": "n1-92",
       "frame_index": 92,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/92.jpg",
       "item_id": "n1",
       "joint_confidence": 1.0,
@@ -949,6 +952,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1020,6 +1024,7 @@
       "frame_id": "n1-120",
       "frame_index": 120,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/120.jpg",
       "item_id": "n1",
       "joint_confidence": 1.0,
@@ -1031,6 +1036,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1127,6 +1133,7 @@
       "frame_id": "n2-38",
       "frame_index": 38,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/38.jpg",
       "item_id": "n2",
       "joint_confidence": 1.0,
@@ -1138,6 +1145,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1209,6 +1217,7 @@
       "frame_id": "n2-128",
       "frame_index": 128,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/128.jpg",
       "item_id": "n2",
       "joint_confidence": 1.0,
@@ -1220,6 +1229,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1291,6 +1301,7 @@
       "frame_id": "n2-158",
       "frame_index": 158,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/158.jpg",
       "item_id": "n2",
       "joint_confidence": 1.0,
@@ -1302,6 +1313,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1385,6 +1397,7 @@
       "frame_id": "n3-68",
       "frame_index": 68,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/68.jpg",
       "item_id": "n3",
       "joint_confidence": 1.0,
@@ -1396,6 +1409,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1467,6 +1481,7 @@
       "frame_id": "n3-98",
       "frame_index": 98,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/98.jpg",
       "item_id": "n3",
       "joint_confidence": 1.0,
@@ -1478,6 +1493,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
@@ -1549,6 +1565,7 @@
       "frame_id": "n3-188",
       "frame_index": 188,
       "height": 400,
+      "highlight": null,
       "image": "analysis/EXAMPLE_UID/EXAMPLE_VIDEO/EXAMPLE_ANALYSIS/frames/advice-example-advice/188.jpg",
       "item_id": "n3",
       "joint_confidence": 1.0,
@@ -1560,6 +1577,7 @@
       "skeleton": {
        "angle_at": "",
        "angle_deg": null,
+       "checks": [],
        "joints": [
         {
          "at": [
