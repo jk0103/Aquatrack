@@ -378,3 +378,12 @@ videos only. Implemented and tested (pytest, emulator rules, unit, browser with 
 emulator account and the public test clip's saved pose data). Not deployed: the deployed
 Firestore rules and API do not have it yet, and uploads from the deployed web app would need
 both to be deployed together.
+
+## Phase 10G deployed (2026-12-01 UTC)
+
+`docs/PHASE_10G_DEPLOYMENT.md`. API `aquatrack-e71q8e8fq` (`c291036`), web `aquatrack-1whrbvcxs`
+(`ff34c92`), Firestore rules at `ff34c92`, worker `cpu-10g` `sha256:008d3ad7…`. Checked online:
+manual logging, History, record page, edit, delete, Progress groups and privacy with two QA
+accounts; one real analysis of the pool clip with advice 1.10 / frames 1.6 / prompt `2026.12-4`
+(three suggestions kept, seven model marks all usable, no fallback needed). Its distance and time
+were form-test values, not a real result.

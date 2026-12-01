@@ -268,9 +268,11 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   on real data. Advice 1.8 (`docs/PHASE_10A_CLAIM_EVIDENCE.md`; deployed in
   `cpu-10b`, `docs/PHASE_10B_RELEASE.md`, no analysis run with it yet): a measurement supports a seen claim only when it measures the same body part at
   the same moment, the card's headline is the claim's own cycles, and certainty is stored in
-  four parts (visibility, strength of what was seen, measurement, interpretation). Advice 1.9,
-  prompt `2026.12-3` (`docs/PHASE_10D_VISUAL_FINDINGS.md`, local only, not deployed, no model
-  answer to it yet): the model marks body points and a callout on the frames it cites. Model `gpt-6.2-astra`, reasoning high; off unless
+  four parts (visibility, strength of what was seen, measurement, interpretation). Advice 1.9 /
+  1.10, prompt `2026.12-4` (`docs/PHASE_10D_VISUAL_FINDINGS.md`, `docs/PHASE_10E_COACHING_CARDS.md`):
+  the model marks body points and a callout on the frames it cites, and writes short card texts.
+  Deployed in image `cpu-10g` and run once on the pool clip on 2026-12-01 UTC
+  (`docs/PHASE_10G_DEPLOYMENT.md`): three suggestions, seven marks, all usable; no fallback needed. Model `gpt-6.2-astra`, reasoning high; off unless
   `AQUATRACK_ADVICE_PROVIDER=openai` and `OPENAI_API_KEY` are set. One call per analysis,
   stored once (`videos/{id}/advice/{id}`); opening a result never calls a model. The app
   must stay useful when the API is unavailable (deterministic fallback). Bump

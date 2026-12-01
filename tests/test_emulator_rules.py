@@ -7,6 +7,7 @@ through the same REST endpoints the web app's SDK uses, so the rules really are 
 
 import secrets
 import urllib.parse
+import uuid
 
 import httpx
 import pytest
@@ -410,7 +411,8 @@ def test_advice_is_read_only_and_private_to_its_owner(alice, bob, video):
 
 
 def test_a_new_upload_needs_the_swim_distance_and_time(alice):
-    assert create_video(alice, "swim-ok", strokeCount=40).status_code == 200
+    run = uuid.uuid4().hex[:8]  # the emulator keeps documents between runs
+    assert create_video(alice, f"swim-ok-{run}", strokeCount=40).status_code == 200
     for bad in (
         {"swimDistanceM": None},  # missing
         {"swimTimeS": None},
@@ -420,7 +422,7 @@ def test_a_new_upload_needs_the_swim_distance_and_time(alice):
         {"swimTimeS": "48.20"},  # a string is not read as a time
         {"strokeCount": 0},
     ):
-        video_id = f"swim-bad-{len(str(bad))}-{list(bad)[0]}"
+        video_id = f"swim-bad-{run}-{len(str(bad))}-{list(bad)[0]}"
         assert create_video(alice, video_id, **bad).status_code == 403, bad
 
 
