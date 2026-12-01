@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 
 import { statusNote, swimDate, swimFigures, StatusDot, SwimTile } from "@/app/components/history/SwimTile";
 import { useSwimThumb } from "@/app/components/history/useSwimThumb";
@@ -33,16 +32,9 @@ export function LatestAnalysis({ video }: { video: VideoRecord }) {
   // The picture side is wide when the swim has a stored frame to show, and a narrow labelled
   // tile when it has none (the same read SwimTile makes; answers are shared).
   const { tile, thumb } = useSwimThumb(video);
-  // Phase 10F: the figures settle in again each time the pointer (or the keyboard focus)
-  // comes onto the card, like they did when the page opened. The key restarts the CSS
-  // animations; nothing moves for anyone who prefers reduced motion (globals.css).
-  const [replay, setReplay] = useState(0);
-  const again = () => setReplay((n) => n + 1);
   return (
     <Link
       href={`/history/${video.id}`}
-      onPointerEnter={(e) => e.pointerType === "mouse" && again()}
-      onFocus={again}
       data-latest-analysis
       className="aq-card aq-azure aq-lift group flex h-full flex-col overflow-hidden focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none sm:flex-row"
     >
@@ -54,11 +46,7 @@ export function LatestAnalysis({ video }: { video: VideoRecord }) {
       >
         <SwimTile video={video} className="h-full w-full sm:min-h-60" />
       </div>
-      <span
-        key={replay}
-        data-replay={replay}
-        className={`flex min-w-0 flex-1 flex-col justify-between gap-4 p-4 sm:p-5 ${replay ? "aq-replay" : ""}`}
-      >
+      <span className="flex min-w-0 flex-1 flex-col justify-between gap-4 p-4 sm:p-5">
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
             <span className="block text-lg leading-tight font-semibold text-slate-900">Latest analysis</span>

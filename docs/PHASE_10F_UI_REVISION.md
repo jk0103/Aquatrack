@@ -88,8 +88,10 @@ camera, distance, effort, tracking) are unchanged.
 Blue card tones used for hierarchy (`aq-card aq-azure` for the latest analysis, `aq-aqua` for
 the week, `aq-sky` for progress and setup; `aq-tint` / `aq-tint-strong` for the result overview,
 the practice note and the week's practice); recent swims and the measurement cards stay white.
-The latest analysis replays its entrance (lines settle in, the measurement bar fills) each time
-the pointer or the keyboard focus comes onto it; no motion when reduced motion is preferred.
+The latest analysis keeps its entrance when the page opens (the page's panels settle in, the
+measurement bar fills); no motion when reduced motion is preferred. A replay on hover and focus
+was tried and removed at the owner's request (2026-12-02): hovering or focusing the card plays
+nothing.
 
 ## 5. Tested
 
@@ -100,7 +102,7 @@ the pointer or the keyboard focus comes onto it; no motion when reduced motion i
   and video aligned, Next moving stage and card, the measured difference with "Look for", View
   detail landing on the right open detail (also for a finding seen in the frames), keyboard,
   hybrid and outlined marks, markings toggle, plan above the details, legend, practice cards,
-  progress indicators and the persistent selected card, Home's replay on hover, 390 and 1440 px
+  progress indicators and the persistent selected card, Home's card not animating on hover or focus, 390 and 1440 px
   without sideways scroll. `e2e/coach_10e.spec.ts` is superseded and not run.
 
 ## 6. Not verified

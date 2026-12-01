@@ -661,24 +661,13 @@ h3 {
   border-color: rgb(56 189 248 / 0.18);
 }
 
-/* Latest analysis: hovering the card (or focusing it) plays its figures in again, as on the
-   page's first load: the lines settle from above one after another and the bar fills. */
+/* Latest analysis: the measurement bar fills once as the page opens. */
 @keyframes aq-bar-fill {
   from {
     clip-path: inset(0 100% 0 0 round 9999px);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .aq-replay > * {
-    animation: aq-enter 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .aq-replay > *:nth-child(2) { animation-delay: 0.05s; }
-  .aq-replay > *:nth-child(3) { animation-delay: 0.1s; }
-  .aq-replay > *:nth-child(4) { animation-delay: 0.15s; }
-  .aq-replay > *:nth-child(5) { animation-delay: 0.2s; }
-  .aq-replay .aq-bar {
-    animation: aq-bar-fill 0.7s 0.15s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
   .aq-bar {
     animation: aq-bar-fill 0.7s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
   }

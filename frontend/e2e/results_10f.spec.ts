@@ -207,21 +207,30 @@ test("Phase 10F: one finding sequence, View detail, plan, practice, progress, ho
   await page.keyboard.press("ArrowLeft");
   await expect(page.locator('[data-metric-card="rhythm_variation"]')).toHaveAttribute("data-active", "true");
 
-  // ---------- home: blue cards, and the latest analysis plays in again on hover ----------
+  // ---------- home: blue cards; the latest analysis animates on load only ----------
   await page.goto("/");
   const latest = page.locator("[data-latest-analysis]");
   await expect(latest).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(1500);
   await shot(page, "11-home-blue-cards-1440");
-  const before = await latest.locator("[data-replay]").getAttribute("data-replay");
+  const body = latest.locator(":scope > span").last();
+  const marker = await body.evaluate((el) => {
+    (el as HTMLElement).dataset.probe = "same";
+    return el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation && a.playState === "running").length;
+  });
+  expect(marker).toBe(0); // the entrance has finished
   await latest.hover();
-  await expect(latest.locator("[data-replay]")).not.toHaveAttribute("data-replay", before ?? "0");
-  await page.waitForTimeout(250);
+  await latest.focus();
+  await page.waitForTimeout(100);
+  // nothing replays: the same element, no keyframe animation running (the existing hover
+  // colour and lift transitions are not animations of the content)
+  await expect(body).toHaveAttribute("data-probe", "same");
+  expect(
+    await body.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a instanceof CSSAnimation && a.playState === "running").length),
+  ).toBe(0);
+  await expect(page.locator(".aq-replay")).toHaveCount(0);
   await latest.screenshot({ path: path.join(OUT, "12-home-latest-hover-1440.png") });
   await page.mouse.move(5, 5);
-  const once = await latest.locator("[data-replay]").getAttribute("data-replay");
-  await latest.hover(); // again, without a reload
-  await expect(latest.locator("[data-replay]")).not.toHaveAttribute("data-replay", once ?? "");
 
   // ---------- phone width ----------
   await page.setViewportSize({ width: 390, height: 844 });

@@ -363,7 +363,7 @@ once in words; kept in the detail and the data), the card and the original video
 "View detail" to the finding's own detail in "What was measured" (with a label legend), the
 week's practice above it with its sessions listed. Practice cards show their own description.
 Progress leads with three indicators and keeps sprint, endurance and technique swims apart
-(optional kind of swim at upload, `SessionInfo.swim_type`). Blue card tones and a replayed
-animation on Home. Implemented and tested (unit, pytest, browser on the real 9Z result at 390
+(optional kind of swim at upload, `SessionInfo.swim_type`). Blue card tones on Home (the
+hover replay was removed at the owner's request). Implemented and tested (unit, pytest, browser on the real 9Z result at 390
 and 1440 px). Not deployed; the deployed worker does not yet store the kind of swim with an
 analysis (the progress API reads it from the video record, so it works without that).
