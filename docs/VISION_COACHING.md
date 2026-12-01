@@ -292,3 +292,10 @@ document, `e2e/visual_9y.spec.ts` on a seeded emulator result at 1440 and 390 px
 dark. **The frames in these tests are drawn placeholders and the answers are written by
 hand.** They show that the package is built and the checks behave; they say nothing about
 a model's eyes.
+
+## Advice 1.8 (Phase 10A)
+
+What a seen claim is shown with now relates to it: `docs/PHASE_10A_CLAIM_EVIDENCE.md`.
+Sections 7 to 9 above describe 1.7; the confidence rule there is replaced by the four-part
+assessment of 1.8.
+

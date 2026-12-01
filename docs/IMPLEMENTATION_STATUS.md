@@ -316,3 +316,11 @@ pipeline works end to end, and, by one reader's comparison of frames and claims,
 answer described what the frames show. Not verified: accuracy beyond that one review, a
 finding from pictures alone, a refusal under 1.7, another swimmer.
 
+## Phase 10A: claims and their evidence (2026-12-01)
+
+`docs/PHASE_10A_CLAIM_EVIDENCE.md`. Advice 1.8 (local, not deployed): a measurement counts as
+support for a seen claim only when it measures the same body part at the same moment; the
+card's headline comparison is about the claim's own cycles; frames named in the text are
+the ones shown; how sure a finding is is stored in four parts. Checked on the real 9Z
+answer by a local recheck (no model call). Online is still advice 1.7 (`cpu-9z`).
+
