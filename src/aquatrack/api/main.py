@@ -313,6 +313,14 @@ def log_swim(body: Annotated[dict, Body()], user: CurrentUser, runner: Runner) -
     return _perf(lambda perf: perf.create_log(runner.store, user.uid, body))
 
 
+@app.get("/swims")
+def list_swims(user: CurrentUser, runner: Runner) -> dict:
+    """The caller's own logged swims, oldest first (History reads them here, so it does not
+    depend on which Firestore rules are published)."""
+    limits.check(user.uid, "read")
+    return _perf(lambda perf: {"swims": perf.list_logs(runner.store, user.uid)})
+
+
 @app.get("/swims/{log_id}")
 def get_swim(log_id: str, user: CurrentUser, runner: Runner) -> dict:
     limits.check(user.uid, "read")

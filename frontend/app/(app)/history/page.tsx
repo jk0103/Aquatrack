@@ -63,7 +63,7 @@ export default function HistoryPage() {
   useEffect(() => {
     if (!uid) return;
     let live = true;
-    listSwimLogs(uid)
+    listSwimLogs()
       .then((l) => live && setLogs(l))
       .catch(() => live && setLogs([]));
     return () => {

@@ -151,6 +151,14 @@ def test_a_logged_swim_is_its_owners_only(client):
     assert client.get(f"/swims/{doc['id']}", headers={}).status_code == 401
 
 
+def test_the_list_holds_the_callers_swims_only(client):
+    client.post("/swims", json={"distance_m": 50, "time": "48.20"}, headers=ME)
+    client.post("/swims", json={"distance_m": 50, "time": "47.00"}, headers=OTHER)
+    mine = client.get("/swims", headers=ME).json()["swims"]
+    assert [s["time_s"] for s in mine] == [48.2]
+    assert client.get("/swims", headers={}).status_code == 401
+
+
 def test_a_logged_swim_can_be_edited_and_deleted(client, store):
     doc = client.post("/swims", json={"distance_m": 100, "time": "1:45.00"}, headers=ME).json()
     edited = client.put(

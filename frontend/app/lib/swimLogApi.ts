@@ -1,12 +1,9 @@
-// Swims logged without a video (Phase 10G): written through the backend (which checks every
-// field; clients can't write swim_logs), read straight from Firestore like the videos (owner
-// only), and performance across swims from GET /performance. None of this uploads a file,
+// Swims logged without a video (Phase 10G): written and read through the backend, which
+// checks every field and the owner (clients can't write swim_logs), and performance across
+// swims from GET /performance. None of this uploads a file,
 // starts a job or calls a model.
 
-import { collection, getDocs, query, where } from "firebase/firestore";
-
 import { api, type ApiResult } from "@/app/lib/api";
-import { db } from "@/app/lib/firebase";
 import { parsePerformance, parseSwimLog, type PerfGroup, type SwimLog } from "@/app/lib/swimLog";
 
 export type SwimLogInput = {
@@ -46,12 +43,13 @@ export async function deleteSwim(id: string): Promise<ApiResult<unknown>> {
   return api<unknown>(`/swims/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-// The swimmer's own logged swims, newest swim first.
-export async function listSwimLogs(uid: string): Promise<SwimLog[]> {
-  const snap = await getDocs(query(collection(db, "swim_logs"), where("uid", "==", uid)));
-  return snap.docs
+// The swimmer's own logged swims, newest swim first, from the API (owner checked there).
+export async function listSwimLogs(): Promise<SwimLog[]> {
+  const res = await api<{ swims?: unknown[] }>("/swims");
+  if (!res.ok) throw new Error(res.error);
+  return (res.data.swims ?? [])
     .flatMap((d) => {
-      const log = parseSwimLog(d.id, d.data());
+      const log = parseSwimLog("", d);
       return log ? [log] : [];
     })
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
