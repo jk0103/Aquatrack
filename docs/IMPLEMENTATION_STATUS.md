@@ -394,3 +394,11 @@ were form-test values, not a real result.
 with priorities, same-day swims numbered on the pace chart, Docker build order and a registry
 layer cache (not built). Deployed revisions differ from `32ec66d` only where the worker does
 not run the code. Not deployed.
+
+## Post-10G fixes deployed (2026-12-01 UTC)
+
+`docs/POST_10G_RELEASE.md`. Web `aquatrack-hnkrjndwj`, API `aquatrack-539u8kjv5`, worker
+`cpu-post10g` `sha256:c6808985…` (frames 1.7), source `98b4bed`. First cache-enabled build: 33 min,
+of which 14 min loading the image into Docker; cache written. Labels, same-day labels and the
+filmstrip checked online, read only; the filmstrip change gave no measurable gain (the slow part
+is before the frames).

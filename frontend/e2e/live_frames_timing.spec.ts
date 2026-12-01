@@ -30,10 +30,13 @@ test("frame loading on the live result", async ({ page }) => {
     const res = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
     const storage = res.filter((r) => r.name.includes("firebasestorage"));
     const imgs = [...document.querySelectorAll('section[aria-label="Your swim"] img')] as HTMLImageElement[];
+    const thumbs = [...document.querySelectorAll("[data-thumb]")].map((t) => (t as HTMLElement).dataset.thumb);
     return {
       timeOrigin: nav,
       requests: storage.map((r) => ({
         kind: r.name.includes("alt=media") ? "image" : "link",
+        // the object's folder and file name only (no token): which picture it is
+        what: decodeURIComponent(r.name.split("/o/")[1]?.split("?")[0] ?? "").split("/").slice(-2).join("/"),
         initiator: r.initiatorType,
         start: Math.round(r.startTime),
         end: Math.round(r.responseEnd),
@@ -46,8 +49,14 @@ test("frame loading on the live result", async ({ page }) => {
         shown: `${Math.round(i.getBoundingClientRect().width)}x${Math.round(i.getBoundingClientRect().height)}`,
         x: Math.round(i.getBoundingClientRect().x),
       })),
+      thumbs,
       firestore: res.filter((r) => r.name.includes("firestore")).map((r) => [Math.round(r.startTime), Math.round(r.responseEnd)]),
     };
   });
-  writeFileSync(path.join(REPO, "docs/private/validation/live_10g/frames_timing.json"), JSON.stringify({ wall: Date.now() - t0, ...out }, null, 2));
+  // the pace chart's axis: same-day swims must read apart
+  await page.goto(`${BASE}/progress`);
+  await page.locator("[data-performance] svg").first().waitFor({ timeout: 60_000 });
+  const axis = await page.locator("[data-performance] svg text").evaluateAll((ts) => ts.map((t) => t.textContent));
+  (out as Record<string, unknown>).axis = axis;
+  writeFileSync(path.join(REPO, `docs/private/validation/live_10g/frames_timing${process.env.TIMING_TAG ? `_${process.env.TIMING_TAG}` : ""}.json`), JSON.stringify({ wall: Date.now() - t0, ...out }, null, 2));
 });

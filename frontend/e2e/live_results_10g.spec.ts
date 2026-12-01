@@ -90,6 +90,9 @@ test("the live result, clicked through", async ({ page }) => {
       (seen[seen.length - 1].perFrame as unknown[]).push({
         at: await thumbs.nth(k).getAttribute("aria-label"),
         marks: await frameSvg(page).locator("[data-marks]").getAttribute("data-marks").catch(() => null),
+        note: await page.locator("[data-marks-note]").innerText().catch(() => ""),
+        joints: await frameSvg(page).locator("circle[data-source]").evaluateAll((cs) => cs.map((c) => c.getAttribute("data-source"))),
+        outline: await frameSvg(page).locator("[data-marks] polyline, [data-marks] polygon").count(),
         callout: ((await frameSvg(page).locator("[data-callout]").textContent().catch(() => "")) ?? "").slice(0, 120),
         highlight: await frameSvg(page).locator("[data-highlight]").count(),
       });
@@ -123,7 +126,8 @@ test("the live result, clicked through", async ({ page }) => {
   const perf = page.locator("[data-performance]");
   await expect(perf).toBeVisible({ timeout: 60_000 });
   const metrics: string[] = await perf.locator("[data-metric-tabs] [role=radio]").allInnerTexts().catch(() => []);
-  seen.push({ progressContext: await perf.locator("[data-context]").innerText(), metrics });
+  const axis = await perf.locator("svg text").allInnerTexts();
+  seen.push({ progressContext: await perf.locator("[data-context]").innerText(), metrics, axis });
   await shot(page, "23-progress-with-video-1440");
   if (metrics.includes("Rhythm")) {
     await perf.getByRole("radio", { name: "Rhythm" }).click();
@@ -132,6 +136,14 @@ test("the live result, clicked through", async ({ page }) => {
   await page.goto(`${BASE}/training`);
   await page.waitForTimeout(3000);
   await shot(page, "25-training-1440");
+
+  // an older stored result (advice of 2026-11-29) still reads
+  if (process.env.LIVE_OLDER) {
+    await page.goto(`${BASE}/history/${process.env.LIVE_OLDER}`);
+    await expect(page.locator('section[aria-label="Measurements by technique area"]')).toBeVisible({ timeout: 90_000 });
+    seen.push({ older: process.env.LIVE_OLDER, areas: await page.locator("article[id^=domain-]").count() });
+    await shot(page, "29-older-result-1440");
+  }
 
   // phone width
   await page.setViewportSize({ width: 390, height: 844 });
@@ -148,6 +160,6 @@ test("the live result, clicked through", async ({ page }) => {
   await page.locator("[data-change]").click().catch(() => {});
   await shot(page, "28-progress-selector-390");
 
-  writeFileSync(path.join(OUT, "result_walkthrough.json"), JSON.stringify({ seen, errors }, null, 2));
+  writeFileSync(path.join(OUT, `result_walkthrough${process.env.TIMING_TAG ? `_${process.env.TIMING_TAG}` : ""}.json`), JSON.stringify({ seen, errors }, null, 2));
   expect(errors).toEqual([]);
 });
