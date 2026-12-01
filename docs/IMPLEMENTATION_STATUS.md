@@ -330,3 +330,9 @@ answer by a local recheck (no model call). Online is still advice 1.7 (`cpu-9z`)
 (9Z, 9X, 9Q) read correctly on the deployed page. A 1.8 document from the deployed worker
 and an answer to prompt `2026.12-2` have not been produced yet.
 
+## Phase 10C: validation on another swimmer, prepared (2026-12-01)
+
+`docs/PHASE_10C_VALIDATION_PLAN.md`. No suitable recording of a different swimmer is on this
+Mac; the plan says what recording is needed, the review checklist, the one-run procedure and
+its cost. `scripts/review_sheet.py` writes a reviewer's worksheet from a saved result.
+
