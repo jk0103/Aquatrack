@@ -18,6 +18,17 @@ service cloud.firestore {
       return value is number && value >= lo && value <= hi;
     }
 
+    // The completed swim entered with a video (Phase 10G): distance in meters and time in
+    // seconds, both required, at a pace between 40 s and 15 min per 100 m; an optional whole
+    // stroke count. Same limits as src/aquatrack/performance.py.
+    function validSwim(d) {
+      return inRange(d.swimDistanceM, 10, 10000)
+        && inRange(d.swimTimeS, 0.01, 21600)
+        && d.swimTimeS * 100 >= 40 * d.swimDistanceM
+        && d.swimTimeS * 100 <= 900 * d.swimDistanceM
+        && (!('strokeCount' in d) || (d.strokeCount is int && d.strokeCount >= 1 && d.strokeCount <= 20000));
+    }
+
     // Survey answers, one document per user. Ranges match frontend/app/lib/profile.ts.
     match /profiles/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
@@ -86,7 +97,8 @@ service cloud.firestore {
         && !beingDeleted(request.auth.uid)
         && request.resource.data.status == 'uploaded'
         && request.resource.data.storagePath.matches('videos/' + request.auth.uid + '/.*')
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        && validSwim(request.resource.data);
       // Job state and analysis results are written by the backend, which bypasses these
       // rules. Clients can never change a video's status or forge a result.
       allow update, delete: if false;
@@ -124,6 +136,13 @@ service cloud.firestore {
 
     // Training plans and sessions. Written only by the backend, which checks the owner and
     // validates every edit; the swimmer can read their own and nobody else's.
+    // Swims logged without a video (Phase 10G). Written only by the backend, which checks
+    // every field; the swimmer reads their own and nobody else's.
+    match /swim_logs/{logId} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     match /training_plans/{planId} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
       allow write: if false;

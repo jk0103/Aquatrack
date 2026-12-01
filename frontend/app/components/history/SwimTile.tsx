@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDistance, formatPace, formatTime, pacePer100 } from "@/app/lib/swimLog";
 import { useState } from "react";
 
 import { useSwimThumb } from "@/app/components/history/useSwimThumb";
@@ -81,6 +82,11 @@ export type Figure = { label: string; value: string; unit?: string };
 // analysis finished, plus the time the swimmer typed in (labelled as theirs).
 export function swimFigures(v: VideoRecord): Figure[] {
   const out: Figure[] = [];
+  // The swim as entered with the video (Phase 10G), first: it is the swimmer's own result.
+  if (v.swimDistanceM && v.swimTimeS) {
+    out.push({ label: "Time", value: formatTime(v.swimTimeS).replace(/ s$/, ""), unit: formatDistance(v.swimDistanceM) });
+    out.push({ label: "Pace", value: formatPace(pacePer100(v.swimDistanceM, v.swimTimeS)), unit: "/ 100m" });
+  }
   const s = v.status === "ready" ? v.summary : null;
   // A clip whose stroke could not be measured gets words (statusNote), not a row of dashes.
   if (s && s.cyclesPerMin !== null) {
@@ -88,7 +94,7 @@ export function swimFigures(v: VideoRecord): Figure[] {
     if (s.strokeCount !== null) out.push({ label: "Strokes", value: String(s.strokeCount) });
     if (s.grade) out.push({ label: "Tracking", value: gradeLabel[s.grade].replace(" tracking", "") });
   }
-  if (v.timeSeconds !== undefined)
+  if (v.timeSeconds !== undefined && !v.swimTimeS)
     out.push({ label: "Your time", value: formatSwimTime(v.timeSeconds) });
   return out;
 }

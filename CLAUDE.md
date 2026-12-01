@@ -95,6 +95,17 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   `AQUATRACK_LLM_PROVIDER=openai` and `OPENAI_API_KEY` are both set in the backend
   environment. Never call the paid API without the owner's approval, never ask the owner to
   paste a key, and check OpenAI's documentation before changing SDK calls or model names. Docs: `docs/FEEDBACK.md`, `docs/EVIDENCE_LIBRARY.md`.
+- Swim performance (Phase 10G, `src/aquatrack/performance.py`, `docs/PHASE_10G_SWIM_LOGGING.md`):
+  "Add a swim" (`/analyze`) has two tabs, Analyze video and Log swim. Every new swim needs its
+  distance (m) and time, entered by the swimmer, for the same completed swim; never taken from
+  the clip's length, the pose or a model. Logged swims are `swim_logs/{id}` (backend writes,
+  owner read; no video, no job, no model, no coaching); uploads carry `swimDistanceM`,
+  `swimTimeS`, optional `strokeCount` (every arm pull counts), required by the Firestore rules.
+  Pace = time × 100 / distance; distance per stroke only from a stroke count entered for that
+  swim; rhythm only from a video's own checked measurement. Progress compares swims of the same
+  stroke, distance, purpose and (where named differently) pool; no camera rule for pace, and
+  the technique comparison keeps its own rules. Earlier uploads without the entry are not in
+  pace and are never back-filled.
 - Kind of swim (Phase 10F): optional at upload (`swimType`: sprint / endurance / technique;
   `SessionInfo.swim_type`, "" when not given and on every earlier record). Sessions of two
   different given kinds never share a progress line or a comparison

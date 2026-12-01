@@ -1463,3 +1463,34 @@ class InlineRunner:
 
     def submit(self, video_id: str) -> None:
         run_job(self.store, self.source, video_id)
+
+
+def performance_for(store: Store, uid: str) -> dict:
+    """The swimmer's performance records (Phase 10G): swims logged without a video and videos
+    with the swim entered at upload, grouped by the swim. A video's rhythm is attached only when
+    it passed its checks in the technique comparison (its existing camera, clip and effort
+    rules); a logged swim never has one. Reads stored data only: no job, no model."""
+    from aquatrack import performance as perf
+
+    sessions, videos = load_sessions(store, uid)
+    rhythm: dict[str, tuple[float, str]] = {}
+    for series in comparison.build_progress(sessions, len(videos)).series:
+        for metric in series.metrics:
+            if metric.metric_key == "rhythm_variation":
+                for p in metric.points:
+                    rhythm[p.video_id] = (p.value, series.key)
+    records = []
+    for v in videos:
+        if v.status == Status.DELETING:
+            continue
+        r = perf.from_video(v)
+        if r is None:
+            continue
+        if v.id in rhythm:
+            r.rhythm, r.rhythm_series = rhythm[v.id]
+        records.append(r)
+    for doc in perf.list_logs(store, uid):
+        r = perf.from_log(doc)
+        if r is not None:
+            records.append(r)
+    return perf.build(records)

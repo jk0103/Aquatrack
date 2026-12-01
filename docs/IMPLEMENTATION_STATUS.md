@@ -367,3 +367,14 @@ Progress leads with three indicators and keeps sprint, endurance and technique s
 hover replay was removed at the owner's request). Implemented and tested (unit, pytest, browser on the real 9Z result at 390
 and 1440 px). Not deployed; the deployed worker does not yet store the kind of swim with an
 analysis (the progress API reads it from the video record, so it works without that).
+
+## Phase 10G: swim logging, performance progress and one history (2026-12-02, local)
+
+`docs/PHASE_10G_SWIM_LOGGING.md`. "Add a swim" with Analyze video and Log swim; distance and time
+required for every new swim (Firestore rules and backend); `swim_logs` written by the backend
+only; videos and logged swims in one History with a record page (edit, delete); Progress by
+comparable swims with pace, distance per stroke where strokes were counted and rhythm from
+videos only. Implemented and tested (pytest, emulator rules, unit, browser with a fresh
+emulator account and the public test clip's saved pose data). Not deployed: the deployed
+Firestore rules and API do not have it yet, and uploads from the deployed web app would need
+both to be deployed together.

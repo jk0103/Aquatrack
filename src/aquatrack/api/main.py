@@ -24,6 +24,7 @@ from aquatrack.api.jobs import (
     cancel_analysis,
     compare_videos,
     delete_video,
+    performance_for,
     progress_for,
     regenerate_advice,
     reinterpret,
@@ -291,6 +292,51 @@ def progress(user: CurrentUser, runner: Runner) -> dict:
     """The caller's sessions grouped into comparable series, with open checkpoints."""
     limits.check(user.uid, "read")
     return progress_for(runner.store, user.uid)
+
+
+# ---- Swims logged without a video, and performance across swims (Phase 10G). A logged swim
+# is one document written here: no upload, no job, no model.
+
+
+def _perf(call):
+    from aquatrack import performance as perf
+
+    try:
+        return call(perf)
+    except perf.PerformanceError as e:
+        raise HTTPException(e.status_code, e.detail) from e
+
+
+@app.post("/swims", status_code=201)
+def log_swim(body: Annotated[dict, Body()], user: CurrentUser, runner: Runner) -> dict:
+    _guard(runner, user.uid)
+    return _perf(lambda perf: perf.create_log(runner.store, user.uid, body))
+
+
+@app.get("/swims/{log_id}")
+def get_swim(log_id: str, user: CurrentUser, runner: Runner) -> dict:
+    limits.check(user.uid, "read")
+    return _perf(lambda perf: perf.get_log(runner.store, user.uid, log_id))
+
+
+@app.put("/swims/{log_id}")
+def edit_swim(
+    log_id: str, body: Annotated[dict, Body()], user: CurrentUser, runner: Runner
+) -> dict:
+    _guard(runner, user.uid)
+    return _perf(lambda perf: perf.update_log(runner.store, user.uid, log_id, body))
+
+
+@app.delete("/swims/{log_id}")
+def delete_swim(log_id: str, user: CurrentUser, runner: Runner) -> dict:
+    limits.check(user.uid, "write")
+    return _perf(lambda perf: perf.delete_log(runner.store, user.uid, log_id))
+
+
+@app.get("/performance")
+def performance(user: CurrentUser, runner: Runner) -> dict:
+    limits.check(user.uid, "read")
+    return performance_for(runner.store, user.uid)
 
 
 # ---- Training and calendar. Every route acts only on the caller's own data. Dates are the

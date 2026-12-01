@@ -60,6 +60,10 @@ class VideoRecord:
     file_name: str = ""
     interpretation_summary: dict[str, Any] = field(default_factory=dict)
     created_at: str = ""  # ISO time of the upload, for ordering a swimmer's sessions
+    # The completed swim as the swimmer entered it at upload (Phase 10G): distance_m, time_s and
+    # optionally stroke_count. Empty on earlier uploads. Never derived from the clip.
+    performance: dict[str, Any] = field(default_factory=dict)
+    session_date: str = ""  # YYYY-MM-DD, the day of the swim as entered; "" when not given
 
 
 # Given the current record (None if the video doesn't exist), return the fields to merge
@@ -180,6 +184,7 @@ TRAINING_COLLECTIONS = (
     "training_sessions",
     "training_state",  # one small document per swimmer: the revision of their schedule
     "account_deletions",  # a marker while an account is being deleted
+    "swim_logs",  # swims logged without a video (Phase 10G, performance.py)
 )
 
 
@@ -207,6 +212,8 @@ def _record(video_id: str, data: dict[str, Any]) -> VideoRecord:
         file_name=str(data.get("fileName") or ""),
         interpretation_summary=dict(data.get("interpretationSummary") or {}),
         created_at=_iso(data.get("createdAt")),
+        performance=_performance(data),
+        session_date=str(data.get("sessionDate") or ""),
         session=SessionInfo(
             stroke=str(data.get("stroke", "")),
             camera=str(data.get("camera", "")),
@@ -215,6 +222,19 @@ def _record(video_id: str, data: dict[str, Any]) -> VideoRecord:
             swim_type=swim_type(data.get("swimType")),
         ),
     )
+
+
+def _performance(data: dict[str, Any]) -> dict[str, Any]:
+    """The swim as entered with a video (Phase 10G): only positive numbers are read, and only
+    distance and time together; anything else reads as not given."""
+    d, t, n = data.get("swimDistanceM"), data.get("swimTimeS"), data.get("strokeCount")
+    ok = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0  # noqa: E731
+    if not (ok(d) and ok(t)):
+        return {}
+    out: dict[str, Any] = {"distance_m": float(d), "time_s": float(t)}
+    if ok(n) and float(n) == int(n):
+        out["stroke_count"] = int(n)
+    return out
 
 
 SWIM_TYPES = ("sprint", "endurance", "technique")

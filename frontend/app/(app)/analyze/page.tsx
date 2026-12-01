@@ -1,6 +1,5 @@
 "use client";
 
-import { SWIM_TYPE_OPTIONS, swimTypeOf } from "@/app/lib/videos";
 import {
   useEffect,
   useRef,
@@ -14,13 +13,21 @@ import type { UploadTask } from "firebase/storage";
 import { useUser } from "@/app/components/AppShell";
 import { DemoUploadNotice } from "@/app/components/DemoNotice";
 import { FilmingGuide } from "@/app/components/analyze/FilmingGuide";
+import { LogSwimForm } from "@/app/components/analyze/LogSwimForm";
+import {
+  inputClass,
+  labelClass,
+  MoreDetails,
+  StrokeCountField,
+  SwimFields,
+} from "@/app/components/analyze/SwimFields";
 import { FormError } from "@/app/components/fields";
 import { UploadIcon } from "@/app/components/icons";
-import { HeroPanel, PageIntro } from "@/app/components/kit";
+import { HeroPanel, PageIntro, Segmented } from "@/app/components/kit";
 import { ButtonLink } from "@/app/components/ui";
 import { DEMO } from "@/app/lib/access";
 import { describeFirebaseError } from "@/app/lib/firebase";
-import { parseSwimTime } from "@/app/lib/profile";
+import { checkSwim } from "@/app/lib/swimLog";
 import {
   CAMERAS,
   checkVideoFile,
@@ -31,6 +38,8 @@ import {
   POOL_LENGTHS,
   requestAnalysis,
   STROKES,
+  SWIM_TYPE_OPTIONS,
+  swimTypeOf,
   uploadVideo,
 } from "@/app/lib/videos";
 
@@ -38,9 +47,6 @@ import {
 // deployment says otherwise). A longer clip is refused there, so say it before the upload.
 const MAX_CLIP_SECONDS = 180;
 
-const inputClass =
-  "block min-h-11 w-full rounded-xl border border-slate-300 bg-surface px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-sky-600 focus:outline-none focus:ring-4 focus:ring-sky-600/15";
-const labelClass = "block text-xs font-medium text-slate-600";
 // Small controls that sit on the deep panel.
 const onDeepButton =
   "min-h-10 rounded-full border border-white/35 bg-white/5 px-4 text-sm font-medium text-white transition hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
@@ -61,7 +67,49 @@ function localIsoDay(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export default function AnalyzePage() {
+type Mode = "video" | "log";
+const readMode = (): Mode =>
+  new URLSearchParams(window.location.search).get("mode") === "log" ? "log" : "video";
+
+// "Add a swim" (Phase 10G): two ways in, one at a time. "Analyze video" uploads a clip with
+// the swim's distance and time and runs the technique analysis; "Log swim" saves the distance
+// and time only, with no video and no analysis. The URL keeps the choice (?mode=log).
+export default function AddSwimPage() {
+  // The mode in the address (?mode=log) until the swimmer picks one here.
+  const [chosen, setChosen] = useState<Mode | null>(null);
+  const fromUrl = useSyncExternalStore(noChange, readMode, () => "video" as Mode);
+  const mode = chosen ?? fromUrl;
+  const today = useSyncExternalStore(noChange, () => localIsoDay(), () => "");
+  function choose(next: Mode) {
+    setChosen(next);
+    const url = next === "log" ? "?mode=log" : window.location.pathname;
+    window.history.replaceState(null, "", url);
+  }
+  return (
+    <div className="aq-stagger">
+      <PageIntro title="Add a swim" />
+      <div className="mb-5" data-add-mode>
+        <Segmented
+          label="How to add the swim"
+          value={mode}
+          onChange={choose}
+          options={[
+            { id: "video", label: "Analyze video" },
+            { id: "log", label: "Log swim" },
+          ]}
+        />
+        <p className="mt-2 px-1 text-sm text-slate-600">
+          {mode === "video"
+            ? "Upload a clip for technique feedback, with your distance and time."
+            : "Save your distance and time without a video. No analysis is run."}
+        </p>
+      </div>
+      {mode === "video" ? <AnalyzeVideo /> : <LogSwimForm today={today} />}
+    </div>
+  );
+}
+
+function AnalyzeVideo() {
   const user = useUser();
   const input = useRef<HTMLInputElement>(null);
   const task = useRef<UploadTask | null>(null);
@@ -157,15 +205,13 @@ export default function AnalyzePage() {
       return input.current?.parentElement?.scrollIntoView({ block: "nearest", behavior: "smooth" });
 
     const form = new FormData(event.currentTarget);
-    const timeText = String(form.get("time") ?? "").trim();
-    const timeSeconds = timeText ? parseSwimTime(timeText) : undefined;
-    if (timeSeconds === null)
-      return setError(
-        "Enter the time like 28.45 or 1:02.30, or leave it blank.",
-      );
-    if (timeSeconds !== undefined && (timeSeconds < 5 || timeSeconds > 3600)) {
-      return setError("That time looks off. Check it or leave it blank.");
-    }
+    // The completed swim, as entered: required, and never taken from the clip's length.
+    const swim = checkSwim(
+      String(form.get("swim_distance") ?? ""),
+      String(form.get("swim_time") ?? ""),
+      String(form.get("stroke_count") ?? ""),
+    );
+    if (!swim.ok) return setError(swim.error);
     const sessionDate = String(form.get("session_date") ?? "");
     if (sessionDate && sessionDate > today)
       return setError("The swim date can't be in the future.");
@@ -182,7 +228,9 @@ export default function AnalyzePage() {
           distance: String(form.get("distance")),
           poolLength: String(form.get("pool_length")),
           swimType: swimTypeOf(form.get("swim_type")) || undefined,
-          timeSeconds,
+          swimDistanceM: swim.value.distanceM,
+          swimTimeS: swim.value.timeS,
+          strokeCount: swim.value.strokeCount ?? undefined,
           sessionDate: sessionDate || undefined,
           durationSeconds: duration
             ? Math.round(duration * 10) / 10
@@ -271,9 +319,7 @@ export default function AnalyzePage() {
   };
 
   return (
-    <div className="aq-stagger">
-      <PageIntro title="Analyze a swim" />
-
+    <div>
       {DEMO && (
         <div className="mb-6">
           <DemoUploadNotice />
@@ -436,6 +482,7 @@ export default function AnalyzePage() {
         </div>
 
         <div className="aq-card min-w-0 space-y-4 p-4 sm:p-5 lg:col-span-2 lg:row-span-2 lg:self-start">
+          <SwimFields note="For the whole swim the clip comes from, not the clip's length." />
           <fieldset>
             <legend className={`${labelClass} mb-1.5`}>Filming angle</legend>
             <div className="grid grid-cols-2 gap-2">
@@ -473,7 +520,7 @@ export default function AnalyzePage() {
           </fieldset>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
+            <div className="col-span-2 space-y-1">
               <label htmlFor="stroke" className={labelClass}>
                 Stroke
               </label>
@@ -483,13 +530,32 @@ export default function AnalyzePage() {
                 ))}
               </select>
             </div>
-            <div className="space-y-1">
-              <label htmlFor="distance" className={labelClass}>
-                Distance in clip
+          </div>
+
+          <MoreDetails>
+            <div className="min-w-0 space-y-1">
+              <label htmlFor="session_date" className={labelClass}>
+                Date of the swim
               </label>
-              <select id="distance" name="distance" className={inputClass} defaultValue="50 m">
-                {DISTANCES.map((d) => (
-                  <option key={d}>{d}</option>
+              <input
+                id="session_date"
+                name="session_date"
+                type="date"
+                key={today /* an uncontrolled field: remounted once when the date is known */}
+                defaultValue={today}
+                max={today || undefined}
+                className={inputClass}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="swim_type" className={labelClass}>
+                Purpose
+              </label>
+              <select id="swim_type" name="swim_type" className={inputClass} defaultValue="">
+                {SWIM_TYPE_OPTIONS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
                 ))}
               </select>
             </div>
@@ -508,54 +574,20 @@ export default function AnalyzePage() {
                 ))}
               </select>
             </div>
-            <div className="col-span-2 space-y-1">
-              <label htmlFor="swim_type" className={labelClass}>
-                What kind of swim is this?{" "}
-                <span className="font-normal text-slate-500">(optional)</span>
+            <div className="space-y-1">
+              <label htmlFor="distance" className={labelClass}>
+                Distance shown in the clip
               </label>
-              <select id="swim_type" name="swim_type" className={inputClass} defaultValue="">
-                {SWIM_TYPE_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
+              <select id="distance" name="distance" className={inputClass} defaultValue="50 m">
+                {DISTANCES.map((d) => (
+                  <option key={d}>{d}</option>
                 ))}
               </select>
-              <p className="text-xs text-slate-500">
-                Progress only compares swims of the same kind: a sprint and an easy distance
-                swim are different tasks.
-              </p>
             </div>
-            <div className="min-w-0 space-y-1">
-              <label htmlFor="session_date" className={labelClass}>
-                Date of the swim
-              </label>
-              <input
-                id="session_date"
-                name="session_date"
-                type="date"
-                key={today /* an uncontrolled field: remounted once when the date is known */}
-                defaultValue={today}
-                max={today || undefined}
-                className={inputClass}
-              />
-            </div>
-            <div className="col-span-2 space-y-1">
-              <label htmlFor="time" className={labelClass}>
-                Your time for that distance{" "}
-                <span className="font-normal text-slate-500">(optional)</span>
-              </label>
-              <input
-                id="time"
-                name="time"
-                inputMode="decimal"
-                autoComplete="off"
-                placeholder="31.80 or 1:05.20"
-                className={inputClass}
-              />
-            </div>
+            <StrokeCountField />
             <div className="col-span-2 space-y-1">
               <label htmlFor="comments" className={labelClass}>
-                Session notes <span className="font-normal text-slate-500">(optional)</span>
+                Session notes
               </label>
               <textarea
                 id="comments"
@@ -566,7 +598,7 @@ export default function AnalyzePage() {
                 className={`${inputClass} resize-y`}
               />
             </div>
-          </div>
+          </MoreDetails>
 
           <fieldset>
             <legend className={`${labelClass} mb-1`}>What would you like back?</legend>

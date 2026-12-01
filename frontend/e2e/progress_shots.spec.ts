@@ -212,5 +212,5 @@ test("no analyses: the starting state", async ({ page }) => {
   await signUp(page, newSwimmer());
   await onboard(page);
   await everyWidth(page, "zero");
-  await expect(page.getByRole("link", { name: "Analyze a swim" }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add a swim" }).first()).toBeVisible();
 });

@@ -28,6 +28,7 @@ export function SessionChart({
   onSelect,
   ariaLabel,
   height = 280,
+  tickFormat,
 }: {
   points: SessionPoint[];
   unit: string;
@@ -37,6 +38,7 @@ export function SessionChart({
   onSelect: (index: number) => void;
   ariaLabel: string;
   height?: number;
+  tickFormat?: (v: number) => string; // axis labels, when plain numbers would misread (pace)
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -160,9 +162,11 @@ export function SessionChart({
                 textAnchor="end"
                 className="fill-slate-400 text-[11px] tabular-nums"
               >
-                {Number(t.toFixed(decimals)) === 0
-                  ? (0).toFixed(decimals)
-                  : t.toFixed(decimals)}
+                {tickFormat
+                  ? tickFormat(t)
+                  : Number(t.toFixed(decimals)) === 0
+                    ? (0).toFixed(decimals)
+                    : t.toFixed(decimals)}
               </text>
             </g>
           ))}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useUser } from "@/app/components/AppShell";
 import {
@@ -15,15 +15,24 @@ import { useUploads } from "@/app/components/history/useUploads";
 import { HistoryIcon } from "@/app/components/icons";
 import { EmptyState, HeroPanel, Metric, PageIntro, Segmented } from "@/app/components/kit";
 import { LoadingState } from "@/app/components/ui";
+import {
+  formatDistance,
+  formatPace,
+  formatTime,
+  PURPOSE_LABEL,
+  type SwimLog,
+} from "@/app/lib/swimLog";
+import { listSwimLogs } from "@/app/lib/swimLogApi";
 import { statusLabel, videoDate, type VideoRecord } from "@/app/lib/videos";
 
-type Group = "all" | "done" | "pending" | "none" | "failed";
+type Group = "all" | "done" | "pending" | "none" | "failed" | "log";
 const groupLabel: Record<Group, string> = {
   all: "All",
   done: "Analyzed",
   pending: "In progress",
   none: "Not analyzed",
   failed: "Failed",
+  log: "No video",
 };
 function statusGroup(s: VideoRecord["status"]): Group {
   if (s === "ready") return "done";
@@ -33,8 +42,15 @@ function statusGroup(s: VideoRecord["status"]): Group {
 }
 const ALL_STROKES = "All strokes";
 
-// The swimmer's own uploads, newest first. A card is the link to its result. Filters appear
-// only when there is something to tell apart; comparing two analysed swims is a mode.
+// Every swim the swimmer added, by the day of the swim (Phase 10G): uploaded videos (a card
+// opens the analysis) and swims logged without a video (a card opens the record). Filters
+// appear only when there is something to tell apart; comparing two analysed swims is a mode,
+// and a swim without a video is never offered for it.
+type Item = { kind: "video"; video: VideoRecord; day: string } | { kind: "log"; log: SwimLog; day: string };
+const dayOf = (v: VideoRecord) => {
+  const d = videoDate(v);
+  return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : "";
+};
 export default function HistoryPage() {
   const user = useUser();
   const [stroke, setStroke] = useState(ALL_STROKES);
@@ -42,22 +58,40 @@ export default function HistoryPage() {
   const [comparing, setComparing] = useState(false);
   const [picked, setPicked] = useState<string[]>([]);
   const { uploads, loadError } = useUploads(user?.uid);
+  const [logs, setLogs] = useState<SwimLog[] | null>(null);
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!uid) return;
+    let live = true;
+    listSwimLogs(uid)
+      .then((l) => live && setLogs(l))
+      .catch(() => live && setLogs([]));
+    return () => {
+      live = false;
+    };
+  }, [uid]);
 
   const all = uploads ?? [];
-  const strokes = [...new Set(all.map((v) => v.stroke))];
-  const groups = (["done", "pending", "none", "failed"] as Group[]).filter((g) =>
-    all.some((v) => statusGroup(v.status) === g),
+  const items: Item[] = [
+    ...all.map((v): Item => ({ kind: "video", video: v, day: dayOf(v) })),
+    ...(logs ?? []).map((l): Item => ({ kind: "log", log: l, day: l.date })),
+  ].sort((a, b) => b.day.localeCompare(a.day));
+  const strokeOf = (i: Item) => (i.kind === "video" ? i.video.stroke : i.log.stroke);
+  const groupOf = (i: Item): Group => (i.kind === "log" ? "log" : statusGroup(i.video.status));
+  const strokes = [...new Set(items.map(strokeOf).filter(Boolean))];
+  const groups = (["done", "pending", "none", "failed", "log"] as Group[]).filter((g) =>
+    items.some((i) => groupOf(i) === g),
   );
-  const shown = all.filter(
-    (v) =>
-      (stroke === ALL_STROKES || v.stroke === stroke) &&
-      (group === "all" || statusGroup(v.status) === group),
+  const shown = items.filter(
+    (i) =>
+      (stroke === ALL_STROKES || strokeOf(i) === stroke) &&
+      (group === "all" || groupOf(i) === group) &&
+      (!comparing || i.kind === "video"),
   );
   const analyzed = all.filter((v) => v.status === "ready").length;
   const canCompare = analyzed >= 2;
-  const latest = all
-    .map(videoDate)
-    .reduce<Date | null>((a, d) => (d && (!a || d > a) ? d : a), null);
+  const latestDay = items[0]?.day ?? "";
+  const latest = latestDay ? new Date(`${latestDay}T00:00:00`) : null;
 
   function togglePick(id: string) {
     setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : [...now, id].slice(-2)));
@@ -72,7 +106,7 @@ export default function HistoryPage() {
       <PageIntro title="History" />
 
       {/* What is stored, counted from the uploads themselves, and the one action on them. */}
-      {all.length > 0 && (
+      {items.length > 0 && (
         <HeroPanel
           image="freestyle"
           side="right"
@@ -81,7 +115,7 @@ export default function HistoryPage() {
           className="mb-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-7 sm:px-7"
         >
           <div className="flex gap-7 sm:gap-10">
-            <Metric onDeep label={all.length === 1 ? "Swim" : "Swims"} value={all.length} />
+            <Metric onDeep label={items.length === 1 ? "Swim" : "Swims"} value={items.length} />
             <Metric onDeep label="Analyzed" value={analyzed} />
             {latest && (
               <Metric
@@ -162,15 +196,15 @@ export default function HistoryPage() {
         </div>
       )}
 
-      {uploads === null ? (
-        !loadError && <LoadingState label="Loading your uploads…" />
-      ) : all.length === 0 ? (
+      {uploads === null || logs === null ? (
+        !loadError && <LoadingState label="Loading your swims…" />
+      ) : items.length === 0 ? (
         <EmptyState
           icon={<HistoryIcon className="h-6 w-6" />}
           title="No swims yet"
-          lead="Every video you upload is kept here with its result."
+          lead="Every swim you add, with a video or without, is kept here."
           href="/analyze"
-          action="Analyze a swim"
+          action="Add a swim"
         />
       ) : shown.length === 0 ? (
         <p className="aq-card-tint px-5 py-8 text-center text-sm text-slate-600">
@@ -178,16 +212,22 @@ export default function HistoryPage() {
         </p>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2 lg:gap-4">
-          {shown.map((v) => (
-            <li key={v.id} className="min-w-0">
-              <SwimCard
-                video={v}
-                comparing={comparing}
-                picked={picked.includes(v.id)}
-                onPick={() => togglePick(v.id)}
-              />
-            </li>
-          ))}
+          {shown.map((i) =>
+            i.kind === "video" ? (
+              <li key={i.video.id} className="min-w-0">
+                <SwimCard
+                  video={i.video}
+                  comparing={comparing}
+                  picked={picked.includes(i.video.id)}
+                  onPick={() => togglePick(i.video.id)}
+                />
+              </li>
+            ) : (
+              <li key={`log-${i.log.id}`} className="min-w-0">
+                <SwimLogCard log={i.log} />
+              </li>
+            ),
+          )}
         </ul>
       )}
     </div>
@@ -258,6 +298,57 @@ function SwimCard({
   return (
     <Link href={`/history/${v.id}`} className={`aq-card aq-lift ${shape} ${focus}`}>
       {body}
+    </Link>
+  );
+}
+
+// A swim logged without a video: its result, and the way into the record. The picture side is
+// a plain lane tile with the distance, so it never looks like a frame of a video.
+function SwimLogCard({ log }: { log: SwimLog }) {
+  const date = new Date(`${log.date}T00:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+  const figures = [
+    { label: "Time", value: formatTime(log.timeS).replace(/ s$/, ""), unit: log.timeS < 60 ? "s" : "" },
+    { label: "Pace", value: formatPace(log.pace), unit: "/ 100m" },
+    ...(log.strokeCount ? [{ label: "Strokes", value: String(log.strokeCount), unit: "" }] : []),
+  ];
+  const meta = [log.stroke, log.purpose ? PURPOSE_LABEL[log.purpose] : "", log.poolLength ? `${log.poolLength} pool` : ""]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <Link
+      href={`/history/swim/${log.id}`}
+      data-swim-log={log.id}
+      className="aq-card aq-sky aq-lift flex h-full min-h-28 w-full overflow-hidden text-left focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none"
+    >
+      <span className="flex w-28 shrink-0 flex-col justify-between self-stretch bg-gradient-to-b from-sky-100 to-cyan-50 p-3 sm:w-40 dark:from-sky-900/40 dark:to-sky-950/40">
+        <span className="font-[family-name:var(--font-display)] text-2xl font-semibold text-sky-900 dark:text-[#bae6fd]">
+          {formatDistance(log.distanceM)}
+        </span>
+        <span aria-hidden="true" className="block border-t-2 border-dashed border-sky-300/80" />
+        <span className="text-[11px] font-medium text-sky-800 dark:text-[#bae6fd]">No video</span>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-2 p-3 sm:p-4">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-slate-900">{date}</span>
+          <span className="text-xs font-medium text-sky-800 dark:text-[#bae6fd]">Swim Record · No Video</span>
+        </span>
+        <span className="block truncate text-xs text-slate-500">{meta || "Swim logged without a video"}</span>
+        <span className="mt-auto flex flex-wrap gap-x-6 gap-y-1 border-t border-sky-100 pt-2">
+          {figures.map((f) => (
+            <span key={f.label} className="min-w-0">
+              <span className="block truncate text-[11px] text-slate-500">{f.label}</span>
+              <span className="block truncate font-[family-name:var(--font-display)] text-lg leading-tight font-semibold text-slate-900 tabular-nums">
+                {f.value}
+              </span>
+              {f.unit && <span className="block truncate text-[10px] text-slate-500">{f.unit}</span>}
+            </span>
+          ))}
+        </span>
+      </span>
     </Link>
   );
 }

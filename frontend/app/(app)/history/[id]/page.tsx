@@ -51,6 +51,7 @@ import { loadInterpretation } from "@/app/lib/interpretationLoad";
 import { describeFirebaseError } from "@/app/lib/firebase";
 import { deleteVideo } from "@/app/lib/historyApi";
 import { formatSwimTime } from "@/app/lib/profile";
+import { formatDistance, formatPace, formatTime, pacePer100 } from "@/app/lib/swimLog";
 import {
   loadAdviceFrames,
   loadProblemFrames,
@@ -747,10 +748,27 @@ function Fold({ title, children, id }: { title: string; children: ReactNode; id?
 }
 
 function SessionCard({ video }: { video: VideoRecord }) {
+  const swim =
+    video.swimDistanceM && video.swimTimeS
+      ? {
+          distance: formatDistance(video.swimDistanceM),
+          time: formatTime(video.swimTimeS),
+          pace: `${formatPace(pacePer100(video.swimDistanceM, video.swimTimeS))} / 100m`,
+        }
+      : null;
   const rows: [string, string | undefined][] = [
+    // The completed swim as entered with the video (Phase 10G), apart from the clip itself.
+    ...(swim
+      ? ([
+          ["Swim distance", swim.distance],
+          ["Swim time", swim.time],
+          ["Pace", swim.pace],
+          ["Strokes", video.strokeCount ? String(video.strokeCount) : undefined],
+        ] as [string, string | undefined][])
+      : []),
     ["Stroke", video.stroke],
     ["Filming angle", video.camera],
-    ["Distance in clip", video.distance || undefined],
+    ["Distance in the clip", video.distance || undefined],
     ["Pool length", video.poolLength],
     [
       "Time",
@@ -793,7 +811,7 @@ function SessionCard({ video }: { video: VideoRecord }) {
   return (
     <Card title="Session details">
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        {rows.map(([label, value]) => (
+        {rows.filter(([label]) => !(swim && label === "Time")).map(([label, value]) => (
           <div key={label}>
             <dt className="text-xs text-slate-500">{label}</dt>
             <dd

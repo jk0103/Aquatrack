@@ -256,7 +256,7 @@ export function SwimMeasurements({
           href="/analyze"
           className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
         >
-          Analyze a swim
+          Add a swim
         </Link>
       </div>
 

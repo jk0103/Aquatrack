@@ -127,6 +127,9 @@ export const SWIM_TYPE_LABEL: Record<SwimType, string> = {
   endurance: "Endurance",
   technique: "Technique practice",
 };
+const positive = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+
 export function swimTypeOf(v: unknown): SwimType | "" {
   return v === "sprint" || v === "endurance" || v === "technique" ? v : "";
 }
@@ -144,6 +147,11 @@ export type VideoDetails = {
   // swimmer did not say and on every earlier upload. Keeps different kinds of swim off one
   // progress line; never a measurement.
   swimType?: SwimType;
+  // The completed swim the clip comes from, as entered (Phase 10G): required on new uploads
+  // (the Firestore rules check it), absent on earlier ones. Never the clip's own length.
+  swimDistanceM?: number;
+  swimTimeS?: number;
+  strokeCount?: number; // every arm pull counted, for the whole swim
   timeSeconds?: number;
   sessionDate?: string; // YYYY-MM-DD, the day of the swim
   durationSeconds?: number; // clip length read from the file in the browser
@@ -347,6 +355,9 @@ function toRecord(id: string, v: DocumentData): VideoRecord {
     wantPlan: v.wantPlan ?? false,
     poolLength: typeof v.poolLength === "string" ? v.poolLength : undefined,
     swimType: swimTypeOf(v.swimType) || undefined,
+    swimDistanceM: positive(v.swimDistanceM),
+    swimTimeS: positive(v.swimTimeS),
+    strokeCount: positive(v.strokeCount),
     timeSeconds: typeof v.timeSeconds === "number" ? v.timeSeconds : undefined,
     sessionDate: typeof v.sessionDate === "string" ? v.sessionDate : undefined,
     durationSeconds:

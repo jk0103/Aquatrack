@@ -73,6 +73,11 @@ def bob():
 def fields(**values):
     out = {}
     for key, value in values.items():
+        if value is None:
+            continue
+        if isinstance(value, float):
+            out[key] = {"doubleValue": value}
+            continue
         kind = "integerValue" if isinstance(value, int) else "stringValue"
         out[key] = {kind: str(value) if isinstance(value, int) else value}
     return out
@@ -87,6 +92,8 @@ def create_video(user: User, video_id: str, **overrides) -> httpx.Response:
         "fileName": "swim.mp4",
         "contentType": "video/mp4",
         "sizeBytes": 1234,
+        "swimDistanceM": 50,
+        "swimTimeS": 48.2,
     } | overrides
     name = f"projects/{PROJECT}/databases/(default)/documents/videos/{video_id}"
     write = {
@@ -397,3 +404,33 @@ def test_advice_is_read_only_and_private_to_its_owner(alice, bob, video):
     # listing the collection as another user gives nothing away
     listed = httpx.get(f"{DOCS}/videos/{video['id']}/advice", headers=bob.firestore)
     assert listed.status_code == 403
+
+
+# ---------- Phase 10G: the swim entered with a video, and swims logged without one ----------
+
+
+def test_a_new_upload_needs_the_swim_distance_and_time(alice):
+    assert create_video(alice, "swim-ok", strokeCount=40).status_code == 200
+    for bad in (
+        {"swimDistanceM": None},  # missing
+        {"swimTimeS": None},
+        {"swimTimeS": 0},
+        {"swimDistanceM": -50},
+        {"swimTimeS": 5.0},  # 10 s per 100 m: not a swim
+        {"swimTimeS": "48.20"},  # a string is not read as a time
+        {"strokeCount": 0},
+    ):
+        video_id = f"swim-bad-{len(str(bad))}-{list(bad)[0]}"
+        assert create_video(alice, video_id, **bad).status_code == 403, bad
+
+
+def test_logged_swims_are_read_only_for_clients_and_private(alice, bob):
+    url = f"{DOCS}/swim_logs/log-rules-1"
+    body = {"fields": fields(uid=alice.uid, distance_m=50, time_s=48.2)}
+    assert httpx.patch(url, json=body, headers=alice.firestore).status_code == 403
+    # written by the backend (the emulator's owner bypasses the rules)
+    admin = {"Authorization": "Bearer owner"}
+    assert httpx.patch(url, json=body, headers=admin).status_code == 200
+    assert httpx.get(url, headers=alice.firestore).status_code == 200
+    assert httpx.get(url, headers=bob.firestore).status_code == 403
+    assert httpx.delete(url, headers=alice.firestore).status_code == 403

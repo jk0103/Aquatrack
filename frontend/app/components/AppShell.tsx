@@ -23,7 +23,7 @@ import { auth } from "@/app/lib/firebase";
 
 const nav = [
   { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/analyze", label: "Analyze a swim", Icon: VideoIcon },
+  { href: "/analyze", label: "Add a swim", Icon: VideoIcon },
   { href: "/training", label: "Training", Icon: PlanIcon },
   { href: "/calendar", label: "Calendar", Icon: CalendarIcon },
   { href: "/progress", label: "Progress", Icon: ChartIcon },
@@ -226,7 +226,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   }`}
                 >
                   <Icon className="h-5 w-5" />
-                  {label === "Analyze a swim" ? "Analyze" : label}
+                  {label === "Add a swim" ? "Add" : label}
                 </Link>
               );
             })}

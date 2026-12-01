@@ -46,7 +46,7 @@ test("A. a new swimmer signs up, completes the survey and reaches an honest empt
   await expect(page.getByText("No sessions planned.")).toBeVisible();
   // a new account sees its own (empty) dashboard: one action, and no example content
   await expect(page.getByText(/example (data|analys|feedback)|^example$|sample/i)).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Analyze a swim" })).not.toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Add a swim" })).not.toHaveCount(0);
 
   await page.goto("/training");
   await expect(page.getByText("Stroke consistency (main)")).toBeVisible();
@@ -210,6 +210,7 @@ test("B. a video is uploaded, analysed by the worker and its feedback shown (dev
   await page.goto("/analyze");
   await page.locator('input[type="file"]').setInputFiles(PUBLIC_CLIP);
   await page.locator("#stroke").selectOption("Freestyle");
+  await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
   await page.getByRole("button", { name: /Upload|Analyze|Save/ }).last().click();
   await expect(page.getByRole("link", { name: /result|analysis|video|View|Open/i }).first()).toBeVisible({ timeout: 90_000 });
   await page.getByRole("link", { name: /result|analysis|video|View|Open/i }).first().click();

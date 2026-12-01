@@ -17,6 +17,7 @@ No legal review has been done.
 | Comparisons, progress | not stored (computed on request) | — | — |
 | Training plans and sessions, notes, completion | `training_plans`, `training_sessions` | backend | session delete, account deletion |
 | Schedule revision counter | `training_state/{uid}` | backend | account deletion |
+| Swims logged without a video (distance, time, optional details) | `swim_logs/{id}` | backend (owner read) | the swimmer (record page) or account deletion |
 | Deletion marker | `account_deletions/{uid}` | backend | removed when deletion finishes |
 
 Sent outside Firebase: nothing by default. With OpenAI rewording switched on, structured

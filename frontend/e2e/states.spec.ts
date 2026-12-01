@@ -262,7 +262,7 @@ test("an account with nothing: Home and History", async ({ page }) => {
   await shots(page, "home-empty");
   await page.goto("/history");
   await expect(page.getByRole("heading", { name: "No swims yet" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Analyze a swim" }).last()).toBeVisible();
+  await expect(page.getByRole("link", { name: "Add a swim" }).last()).toBeVisible();
   await page.waitForTimeout(800);
   await shots(page, "history-empty");
 });
@@ -275,6 +275,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
   const alert = alerts(page);
 
   // real UI: no file at all
+  await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
   await page.getByRole("button", { name: "Upload and analyze" }).click();
   await expect(alert).toHaveText("Choose a video first.");
 
@@ -303,6 +304,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
     await expect(alert).toContainText("This clip is 3:20 long. Clips over 180 seconds aren't analyzed");
     await shots(page, "upload-too-long");
     // and it is not sent: the form stays, with the warning
+    await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
     await page.getByRole("button", { name: "Upload and analyze" }).click();
     await page.waitForTimeout(800);
     await expect(page.getByRole("heading", { name: "Video uploaded" })).toHaveCount(0);
@@ -329,6 +331,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
     if (command.includes("upload") && ++pieces >= 4) await gate;
     await route.continue().catch(() => {});
   });
+  await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
   await page.getByRole("button", { name: "Upload and analyze" }).click();
   const bar = page.getByRole("progressbar", { name: "Upload progress" });
   await expect(bar).toBeVisible();
@@ -354,6 +357,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
   test.skip(!short, "ffmpeg is not installed: no second video for the analysis states");
   await page.getByRole("button", { name: "Upload another" }).click();
   await input.setInputFiles(short!);
+  await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
   await page.getByRole("button", { name: "Upload and analyze" }).click();
   await expect(page.getByRole("heading", { name: "Video uploaded" })).toBeVisible({ timeout: 60_000 });
   unfinished = (await page.getByRole("link", { name: /See the analysis|Open your video/ }).getAttribute("href"))!

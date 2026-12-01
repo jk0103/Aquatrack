@@ -252,7 +252,7 @@ export function Start({ waiting }: { waiting: number }) {
           share a line.
         </p>
         <Link href="/analyze" className={`${heroButton} mt-5 min-h-11 px-6`}>
-          Analyze a swim
+          Add a swim
         </Link>
         {waiting > 0 && (
           <p className="mt-3 text-xs text-sky-100/80">

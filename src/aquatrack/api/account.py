@@ -21,7 +21,7 @@ from aquatrack.api.store import Store
 log = logging.getLogger("aquatrack.account")
 
 MARKERS = "account_deletions"
-OWNED = ("training_sessions", "training_plans", "training_state")
+OWNED = ("training_sessions", "training_plans", "training_state", "swim_logs")
 CONFIRM_PHRASE = "DELETE MY ACCOUNT"
 
 

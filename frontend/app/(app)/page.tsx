@@ -95,7 +95,7 @@ export default function HomePage() {
             className="mt-5 inline-flex min-h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#075985] shadow-md transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a4a7c] focus-visible:outline-none"
           >
             <UploadIcon className="h-4 w-4" />
-            Analyze a swim
+            Add a swim
           </Link>
         </div>
         {empty && (
