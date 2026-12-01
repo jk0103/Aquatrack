@@ -83,10 +83,24 @@ def seen(**over):
     return base | over
 
 
-def advise(swim, pack, **reply):
+def advise(swim, pack, profile=None, **reply):
     return advice.build_advice(
-        swim["result"], "a1", swim["profile"], FakeInterpreter(answer(**reply)), visual=pack
+        swim["result"],
+        "a1",
+        profile or swim["profile"],
+        FakeInterpreter(answer(**reply)),
+        visual=pack,
     )
+
+
+def measured_as(swim, **status) -> dict:
+    """The swim's profile with these measurements given a status (the synthetic swimmer
+    leaves some of them unavailable, and an unavailable one is never cited)."""
+    profile = json.loads(json.dumps(swim["profile"]))
+    for m in profile["metrics"]:
+        if m["key"] in status:
+            m["status"] = status[m["key"]]
+    return profile
 
 
 def refused(made) -> dict[str, str]:
@@ -250,7 +264,10 @@ def test_a_seen_posture_needs_no_measurement_and_no_difference_between_cycles(sw
     (s,) = made.suggestions
     assert s.evidence_source == "visual" and s.visual_frames == steady
     assert s.metric_keys == [] and s.comparison is None and s.evidence_refs == []
-    assert s.visual_confidence == "clear" and not s.tentative
+    # well shown, but a shape judged from pictures alone stays a possible reading (1.8)
+    assert s.assessment.visual_strength == "strong" and s.assessment.measurement == "none"
+    assert s.assessment.interpretation == "possible" and s.visual_confidence == "tentative"
+    assert any("side-on underwater view" in r for r in s.tentative_reasons)
     assert s.evidence_basis == "measured"  # not the pose-based "exploratory" leg label
     assert s.domain == "kick_leg_position" and s.body_part == "hips and legs"
     assert [f.kind for f in made.findings][:1] == ["recommendation"]
@@ -287,7 +304,9 @@ def test_a_limited_or_unavailable_measurement_does_not_silence_what_is_seen(swim
     # the measurement is limited: it is named beside the finding and does not make the
     # visual observation tentative
     assert hips.evidence_source == "both" and hips.metric_status == {"body_line_angle": "limited"}
-    assert hips.visual_confidence == "clear" and not hips.tentative
+    # the limited measurement is named as a limit, and is not why the reading is uncertain
+    assert hips.assessment.measurement == "direct_limited"
+    assert not any("limited" in r for r in hips.tentative_reasons)
     assert "marked limited" in " ".join(hips.limitations)
     assert made.rejected == []
 
@@ -713,7 +732,12 @@ def test_repeated_visible_patterns_in_head_legs_and_arm_are_kept_without_any_num
         "arm_technique",
     ]
     assert all(s.evidence_source == "visual" and s.metric_keys == [] for s in made.suggestions)
-    assert all(s.visual_confidence == "clear" for s in made.suggestions)
+    # head and legs in three cycles; the arm movement in one cycle's consecutive frames
+    assert [s.assessment.visual_strength for s in made.suggestions] == [
+        "strong",
+        "strong",
+        "moderate",
+    ]
     assert made.rejected == []
     # the whole answer is kept as it came, for a replay without another request
     assert [s["title"] for s in made.model_answer["suggestions"]] == [
@@ -783,3 +807,314 @@ def test_the_experimental_level_reference_is_not_given_to_the_model(swim):
     assert "@" not in sent and ".mp4" not in sent and "uid" not in json.loads(sent)["data"]
     assert client.requests[0]["store"] is False
     assert client.requests[0]["reasoning"] == {"effort": "high"}
+
+
+# ---------- advice 1.8: what is shown with a claim relates to the claim ----------
+
+
+def by_cycle(pack) -> dict[int, list[str]]:
+    out: dict[int, list[str]] = {}
+    for f in pack.frames:
+        if f.kind == "sequence" and f.cycle is not None:
+            out.setdefault(f.cycle, []).append(f.id)
+    return out
+
+
+def test_a_claim_seen_in_frames_and_named_with_an_unrelated_measurement_stands_on_the_frames(swim):
+    """9Z s3: a bend at the hips at the reach, cited with the legs' whole-cycle line."""
+    pack = package(swim)
+    cyc = by_cycle(pack)
+    a, b = sorted(cyc)[:2]
+    made = advise(
+        swim,
+        pack,
+        profile=measured_as(swim, leg_line_angle="reliable", catch_forearm_angle="limited"),
+        suggestions=[
+            seen(
+                title="Body line bends slightly at the hips during the forward reach",
+                body_part="trunk and hips",
+                category="body_alignment",
+                domain="body_position",
+                frames=[cyc[a][0], cyc[b][0], cyc[b][1]],
+                evidence_source="both",
+                evidence_refs=["leg_line_angle"],
+                measurement_agreement="agrees",
+            ),
+            seen(
+                title="Kick looks wide",
+                body_part="feet",
+                frames=[cyc[a][1], cyc[b][2]],
+                evidence_source="both",
+                evidence_refs=["catch_forearm_angle"],
+                measurement_agreement="agrees",
+            ),
+        ],
+    )
+    hips, kick = made.suggestions
+    assert hips.evidence_source == "visual" and hips.agreement == ""
+    assert [(x.key, x.relation) for x in hips.measurement_links] == [("leg_line_angle", "context")]
+    assert "shown as context, not as confirmation" in " ".join(hips.limitations)
+    assert hips.comparison_role in ("", "supplementary") and hips.focus_cycles == []
+    assert hips.assessment.measurement == "none"
+    assert [(x.key, x.relation) for x in kick.measurement_links] == [
+        ("catch_forearm_angle", "unrelated")
+    ]
+    assert kick.evidence_source == "visual"
+    assert made.rejected == []  # a useful observation is not dropped for a wrong citation
+
+
+def test_a_claim_and_a_measurement_of_the_same_moment_stay_seen_and_measured(swim):
+    pack = package(swim)
+    cyc = by_cycle(pack)
+    a, b = sorted(cyc)[:2]
+    made = advise(
+        swim,
+        pack,
+        profile=measured_as(swim, elbow_angle_min="limited"),
+        suggestions=[
+            seen(
+                title="Left arm is nearly straight as the hand passes under the shoulder",
+                body_part="left elbow and forearm",
+                category="arm_path",
+                domain="arm_technique",
+                pattern="movement",
+                frames=cyc[a][-3:] + cyc[b][-3:],
+                evidence_source="both",
+                evidence_refs=[
+                    "motion.comparisons_over_trusted_cycles.elbow_angle_at_mid_pull_deg",
+                    "elbow_angle_min",
+                ],
+                measurement_agreement="agrees",
+            )
+        ],
+    )
+    (s,) = made.suggestions
+    assert s.evidence_source == "both"
+    assert {x.key: x.relation for x in s.measurement_links} == {
+        "elbow_angle_at_mid_pull_deg": "direct",
+        "elbow_angle_min": "context",  # the most bent moment, not the moment described
+    }
+    assert s.comparison.feature == "elbow_angle_at_mid_pull_deg"
+    assert set(s.claim_cycles) >= {a, b}
+
+
+def test_the_headline_comparison_is_about_the_claims_cycles_not_the_largest_outlier(swim):
+    """9Z s1: frames and text about cycles 1 and 3; the comparison flagged cycle 6."""
+    pack = package(swim)
+    cyc = by_cycle(pack)
+    first, second, last = sorted(cyc)[0], sorted(cyc)[1], sorted(cyc)[-1]
+    profile = json.loads(json.dumps(swim["profile"]))
+    n = len(profile["motion"]["cycles"])
+    values = [170.0] * n
+    values[last - 1] = 179.0  # one other cycle stands out
+    profile["motion"]["cycle_to_cycle"]["elbow_angle_at_mid_pull_deg"]["per_cycle"] = values
+    profile["motion"]["comparisons_over_trusted_cycles"] = advice.advice_evidence.all_comparisons(
+        profile
+    )
+    item = seen(
+        title="Left arm is nearly straight as the hand passes under the shoulder",
+        body_part="left arm",
+        category="arm_path",
+        domain="arm_technique",
+        pattern="movement",
+        frames=cyc[first][-2:] + cyc[second][-2:],
+        evidence_source="both",
+        evidence_refs=["motion.comparisons_over_trusted_cycles.elbow_angle_at_mid_pull_deg"],
+    )
+    made = advice.build_advice(
+        swim["result"], "a1", profile, FakeInterpreter(answer(suggestions=[item])), visual=pack
+    )
+    (s,) = made.suggestions
+    if s.comparison is None or s.comparison.flagged_cycle is None:
+        pytest.skip("the synthetic swimmer gives no flagged cycle here")
+    assert s.comparison.flagged_cycle == last and last not in s.claim_cycles
+    assert s.comparison_role == "primary"
+    assert last not in s.focus_cycles and set(s.focus_cycles) <= set(s.claim_cycles)
+    # the outlier's caveats are not put forward as this claim's limits
+    assert not any(c in s.limitations for c in s.comparison.caveats)
+    # and a claim about one cycle's difference keeps the comparison only when it is that cycle
+    between = dict(
+        item, pattern="between_cycles", title="One left arm was straighter than the others"
+    )
+    made = advice.build_advice(
+        swim["result"], "a1", profile, FakeInterpreter(answer(suggestions=[between])), visual=pack
+    )
+    assert made.suggestions[0].comparison_role == "supplementary"
+
+
+def test_a_model_saying_an_area_is_clear_does_not_make_a_reading_certain(swim):
+    pack = package(swim)
+    cyc = by_cycle(pack)
+    a, b = sorted(cyc)[:2]
+    made = advise(
+        swim,
+        pack,
+        area_review=[
+            {"area": "arm_technique", "visibility": "partial", "seen": "", "frames": []},
+            {"area": "body_alignment", "visibility": "clear", "seen": "", "frames": []},
+        ],
+        suggestions=[
+            seen(
+                title="Left elbow drops in the pull",
+                body_part="left elbow",
+                category="arm_path",
+                domain="arm_technique",
+                frames=[cyc[a][0], cyc[b][0], cyc[b][1]],
+                noticed="The elbow is hidden in parts of these frames.",
+            ),
+            seen(
+                title="Hips sit low",
+                body_part="hips",
+                category="body_alignment",
+                domain="body_position",
+                frames=[cyc[a][0], cyc[b][0], cyc[b][1]],
+            ),
+        ],
+    )
+    elbow, hips = made.suggestions
+    assert elbow.assessment.visibility == "partial"
+    assert elbow.assessment.interpretation == "possible"
+    assert "hard to see" in " ".join(elbow.tentative_reasons)
+    # the model called body alignment "clear": still a possible reading of a shape
+    assert hips.assessment.visibility == "clear"
+    assert hips.assessment.interpretation == "possible"
+
+
+def test_contradicting_and_missing_visual_evidence(swim):
+    pack = package(swim)
+    cyc = by_cycle(pack)
+    a, b = sorted(cyc)[:2]
+    made = advise(
+        swim,
+        pack,
+        suggestions=[
+            seen(
+                title="Head lifts before the breath",
+                body_part="head",
+                category="head",
+                domain="body_position",
+                frames=[cyc[a][0], cyc[b][0], cyc[b][1]],
+                evidence_source="both",
+                evidence_refs=["head_height"],
+                measurement_agreement="disagrees",
+            ),
+            seen(title="No frames at all", body_part="feet", frames=[]),
+        ],
+    )
+    (head,) = made.suggestions
+    assert head.evidence_source == "both" and head.agreement == "disagrees"
+    assert head.assessment.interpretation == "possible"
+    assert "point different ways" in " ".join(head.tentative_reasons)
+    assert "names no frame" in refused(made)["No frames at all"]
+
+
+def test_a_non_geometric_movement_seen_clearly_in_several_cycles_can_be_likely(swim):
+    pack = package(swim)
+    cyc = by_cycle(pack)
+    a, b = sorted(cyc)[:2]
+    made = advise(
+        swim,
+        pack,
+        area_review=[{"area": "arm_technique", "visibility": "clear", "seen": "", "frames": []}],
+        suggestions=[
+            seen(
+                title="Left hand pauses out front before each pull",
+                body_part="left hand",
+                category="arm_path",
+                domain="arm_technique",
+                pattern="movement",
+                frames=cyc[a][-2:] + cyc[b][-2:],
+            )
+        ],
+    )
+    (s,) = made.suggestions
+    assert s.evidence_source == "visual" and s.metric_keys == []
+    assert s.assessment.visual_strength == "strong" and s.assessment.interpretation == "likely"
+    assert s.visual_confidence == "clear" and not s.tentative
+    assert "clearly visible" in s.assessment.note
+
+
+def test_measured_only_suggestions_keep_their_comparison_and_rules():
+    """Nothing in 1.8 changes how a measured suggestion is checked or shown."""
+    from test_advice import analysed
+
+    result, profile = analysed(swimmer("alternating"))
+    made = advice.build_advice(
+        result,
+        "a1",
+        profile,
+        FakeInterpreter(answer(suggestions=[suggestion(evidence_refs=["cycle_duration"])])),
+    )
+    (s,) = made.suggestions
+    assert s.evidence_source == "measured" and s.assessment is None
+    assert s.measurement_links == [] and s.claim_cycles == []
+    assert s.comparison_role in ("", "primary")
+
+
+def test_frames_named_in_the_text_are_the_ones_shown(swim):
+    """9Z: the text named F08–F10 and F23–F25; the six frames shown were others."""
+    pack = package(swim)
+    ids = [f.id for f in pack.frames]
+    named = ids[7:10] + ids[20:23]
+    others = ids[:2] + ids[12:15] + ids[30:33]
+    item = seen(
+        title="Arm shape",
+        body_part="left arm",
+        category="arm_path",
+        domain="arm_technique",
+        frames=others + named,
+        noticed=f"In {named[0]}–{named[2]} and {named[3]}–{named[5]} the elbow opens.",
+    )
+    made = advise(swim, pack, suggestions=[item])
+    chosen = advice_frames.select(
+        made, swim["result"], swim["view"], swim["strokes"], swim["profile"]["motion"]
+    )
+    group = chosen.suggestions[0]
+    sent = {f.id: f.frame_index for f in pack.frames}
+    assert sorted(f.frame_index for f in group.frames) == sorted(sent[i] for i in named)
+
+
+def test_the_real_9z_answer_checked_again_without_a_model_call():
+    """The answer stored on 2026-12-01 (private, not in git), checked again with 1.8."""
+    from pathlib import Path
+
+    from aquatrack.contracts import AnalysisResult, RawPose
+
+    here = Path(__file__).resolve().parents[1] / "docs/private/validation/myswim1_9z"
+    if not (here / "advice_plain.json").exists():
+        pytest.skip("the saved real run is not on this machine (it is not in git)")
+    stored = json.loads((here / "advice_plain.json").read_text())
+
+    def plain(x):
+        k, i = next(iter(x.items()))
+        if k == "mapValue":
+            return {a: plain(b) for a, b in i.get("fields", {}).items()}
+        if k == "arrayValue":
+            return [plain(y) for y in i.get("values", [])]
+        if k == "integerValue":
+            return int(i)
+        return None if k == "nullValue" else i
+
+    s = json.loads((here / "stored.json").read_text())
+    doc = {k: plain(v) for k, v in s["analyses"]["documents"][0]["fields"].items()}
+    doc.pop("uid", None)
+    result = AnalysisResult.model_validate(doc)
+    clean = process(RawPose.load(here / "raw_pose.npz")).clean
+    from aquatrack.analysis import motion_profile
+
+    profile = motion_profile.build(clean, analyze_strokes(clean), result)
+    made = advice.recheck(stored, result, profile)
+    s1, s2, s3 = made.suggestions
+    # s1: the claim is about cycles 1 and 3; cycle 6's 179.0 is no longer put forward
+    assert s1.claim_cycles == [1, 3] and s1.focus_cycles == [1, 3]
+    assert s1.comparison.flagged_cycle == 6 and s1.comparison_role == "primary"
+    assert not any(c in s1.limitations for c in s1.comparison.caveats)
+    # s2: one cycle's longer reach, measured at that moment: the comparison is its own
+    assert s2.comparison.flagged_cycle == 3 and 3 in s2.focus_cycles
+    # s3: the legs' whole-cycle line is context, not confirmation of a bend at the reach
+    assert s3.evidence_source == "visual" and s3.comparison_role == "supplementary"
+    assert [(x.key, x.relation) for x in s3.measurement_links] == [("leg_line_angle", "context")]
+    # nothing dropped, nothing added, the same answer and the same call
+    assert [x.title for x in made.suggestions] == [x["title"] for x in stored["suggestions"]]
+    assert made.rejected == [] and made.usage == stored["usage"]
+    assert all(x.assessment.interpretation == "possible" for x in made.suggestions)

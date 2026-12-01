@@ -2,7 +2,7 @@
  "_case": "The model suggested nothing; three observations in three domains remain.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.7",
+  "advice_version": "1.8",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],
@@ -413,7 +413,7 @@
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.12-1",
+  "prompt_version": "2026.12-2",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",

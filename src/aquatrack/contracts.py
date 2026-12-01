@@ -1320,7 +1320,10 @@ class AdviceFrames(BaseModel):
 # 1.7: the model is shown frames of the video (`visual`), and a finding says where its
 # evidence comes from (`evidence_source`: what was seen, what was measured, or both). What
 # was seen is checked against the frames that were sent, not against a measurement.
-ADVICE_VERSION = "1.7"
+# 1.8: a named measurement counts as support only when it measures the claim's body part at
+# the claim's moment; the card's headline comparison is about the claim's own cycles; how
+# sure a finding is is stored in four parts (`assessment`).
+ADVICE_VERSION = "1.8"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1443,6 +1446,37 @@ class AdviceSuggestion(BaseModel):
     pattern: Literal["", "posture", "movement", "between_cycles"] = ""
     agreement: Literal["", "agrees", "disagrees", "no_measurement"] = ""
     limitations: list[str] = []
+    # Advice 1.8 (analysis/claim_evidence.py), set by code. `claim_cycles`: the stroke
+    # cycles the claim is about (its frames, the cycles its text names). `measurement_links`:
+    # how each named measurement relates to the claim ("direct" / "context" / "unrelated");
+    # only a direct one makes a finding "seen and measured". `comparison_role`: whether
+    # `comparison` is the card's headline ("primary") or shown as context ("supplementary");
+    # "" on earlier records (shown as before). `focus_cycles`: the comparison's cycles to
+    # emphasise. `assessment`: visibility, strength of what was seen, the measurement's
+    # standing and the certainty of the interpretation, kept apart.
+    claim_cycles: list[int] = []
+    measurement_links: list["AdviceMeasurementLink"] = []
+    comparison_role: Literal["", "primary", "supplementary"] = ""
+    focus_cycles: list[int] = []
+    assessment: "AdviceAssessment | None" = None
+
+
+class AdviceMeasurementLink(BaseModel):
+    key: str
+    relation: Literal["direct", "context", "unrelated"]
+    why: str = ""
+
+
+class AdviceAssessment(BaseModel):
+    """How sure a finding is, in four separate parts (advice 1.8). None of them is a proof
+    of accuracy; no automatic rule replaces a coach looking at the swim."""
+
+    visibility: Literal["clear", "partial", "not_visible", "unknown"] = "unknown"
+    visual_strength: Literal["strong", "moderate", "weak"] = "weak"
+    measurement: Literal["direct_reliable", "direct_limited", "none"] = "none"
+    interpretation: Literal["likely", "possible"] = "possible"
+    doubts: list[str] = []
+    note: str = ""  # one plain sentence, written by code
 
 
 class AdviceVisualFrame(BaseModel):
@@ -1570,3 +1604,6 @@ class Advice(BaseModel):
 
     def to_firestore(self) -> dict:
         return json.loads(self.model_dump_json())
+
+
+AdviceSuggestion.model_rebuild()

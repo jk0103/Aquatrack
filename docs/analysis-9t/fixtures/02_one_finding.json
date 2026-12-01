@@ -2,7 +2,7 @@
  "_case": "One observation (arm technique), no recommendation, with frames.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.7",
+  "advice_version": "1.8",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],

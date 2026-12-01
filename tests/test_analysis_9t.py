@@ -624,7 +624,7 @@ def test_documents_serialise_for_firestore_and_read_back(swim):
         swim["result"], "a1", profile, FakeInterpreter(answer(suggestions=many_suggestions()[:1]))
     )
     doc = made.to_firestore()
-    assert doc["advice_version"] == ADVICE_VERSION == "1.7"
+    assert doc["advice_version"] == ADVICE_VERSION == "1.8"
     assert Advice.model_validate(json.loads(json.dumps(doc))) == made
     frames = advice_frames.select(
         made, swim["result"], swim["view"], swim["strokes"], profile["motion"]

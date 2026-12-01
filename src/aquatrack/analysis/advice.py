@@ -34,11 +34,13 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from aquatrack import __version__
-from aquatrack.analysis import advice_evidence, domains, motion_profile
+from aquatrack.analysis import advice_evidence, claim_evidence, domains, motion_profile
 from aquatrack.contracts import (
     Advice,
     AdviceAreaReview,
+    AdviceAssessment,
     AdviceFinding,
+    AdviceMeasurementLink,
     AdviceObservation,
     AdvicePractice,
     AdviceRejected,
@@ -54,7 +56,9 @@ log = logging.getLogger("aquatrack.advice")
 # -5: four technique domains; as many suggestions as the evidence supports, none required.
 # 2026.12-1: the model is shown frames of the swim and coaches from what it sees; the
 # measurements support, refine or challenge that.
-PROMPT_VERSION = "2026.12-1"
+# 2026.12-2: a measurement is named as support only when it measures the same body part at
+# the same moment; what is seen in pictures is worded as it appears, with a cue to check.
+PROMPT_VERSION = "2026.12-2"
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
@@ -173,7 +177,14 @@ for this point.
   - check_next_time: what to look for in the next video.
   - evidence_refs: for "measured" and "both", the metric keys or paths into the input the \
 point rests on (a metric key such as "leg_line_angle", or a path such as \
-"motion.comparisons_over_trusted_cycles.catch_to_mid_pull_s"); empty for "visual".
+"motion.comparisons_over_trusted_cycles.catch_to_mid_pull_s"); empty for "visual". Use \
+"both" only when the measurement measures the same body part at the same moment as what \
+you saw: a value summarised over a whole cycle does not confirm something you saw at the \
+reach or the catch, and a leg measurement does not confirm a bend at the hips. Otherwise \
+use "visual" and, if useful, mention the measurement in "noticed" as context.
+  - Wording: describe what pictures show as it appears ("appears to", "in these frames"), \
+say how to check it, and do not state a hidden cause or a definite fault. Keep it short \
+and practical: what you noticed, where, why it may matter, what to try.
   - measurement_agreement: "agrees" when a measurement supports what you saw, "disagrees" \
 when it points the other way, "no_measurement" when there is none for it.
   - limitations: what the frames or the measurement cannot show for this point (hidden far \
@@ -473,7 +484,7 @@ def _ungrounded(texts: list[str], allowed: set[float]) -> list[str]:
 
 
 COMPARISONS = "measurement_comparisons_by_cycle"
-CITED_CYCLES = re.compile(r"\bcycles?\s+((?:\d+(?![.\d])(?:\s*(?:,|and|&|to|or)\s*)?)+)", re.I)
+CITED_CYCLES = re.compile(r"\bcycles?\s+((?:\d+(?!\.\d|\d)(?:\s*(?:,|and|&|to|or)\s*)?)+)", re.I)
 
 
 def _canonical_ref(ref: str, profile: dict, metrics: dict[str, str]) -> str:
@@ -550,6 +561,13 @@ class Checker:
                 a.get("visibility", "")
             )
         self.camera_side = str(profile["motion"].get("arm_followed") or "")
+        self.area_visibility = {
+            a.get("area", ""): a.get("visibility", "") for a in areas or [] if a.get("area")
+        }
+        # The picture's level moved through the clip (the camera turning or tilting).
+        self.camera_moved = any(
+            "wandered" in str(m.get("why_limited_or_unavailable", "")) for m in profile["metrics"]
+        )
         self.metrics = {m["key"]: m["status"] for m in profile["metrics"]}
         self.duration = float(profile["clip"]["duration_s"] or 0)
         cycles = profile["stroke_cycles"]["cycles"]
@@ -675,6 +693,19 @@ class Checker:
         if seen and "clear" not in seen:
             reasons.append("This area was only partly visible in the frames.")
         return reasons
+
+    def claim_area(self, item: dict) -> str:
+        """The area of the model's own review a claim belongs to."""
+        domain = self.domain(item)
+        if domain == "body_position":
+            head = "head" in claim_evidence.claim_parts(item)
+            return "head_position" if head else "body_alignment"
+        return {v: k for k, v in AREAS.items() if k != "head_position"}.get(domain, "")
+
+    def far_side(self, item: dict) -> bool:
+        text = " ".join(str(item.get(k, "")) for k in ("title", "body_part", "noticed")).lower()
+        far = {"left": "right", "right": "left"}.get(self.camera_side, "")
+        return bool(far and re.search(rf"\b{far} (arm|hand|elbow|shoulder|leg)", text))
 
     def comparison(self, item: dict):
         """The measured comparison behind a suggestion: the first value it cites that has a
@@ -969,8 +1000,47 @@ def check(answer: dict, profile: dict, frames: list[dict] | None = None) -> dict
     for item in answer.get("suggestions", []):
         reasons = checker.suggestion(item)
         source = checker.source(item)
-        comparison = None if reasons or source == "visual" else checker.comparison(item)
-        family = advice_evidence.family_of(comparison.feature) if comparison else ""
+        cycles = claim_evidence.claim_cycles(item, checker.frames)
+        links: list[dict] = []
+        comparison = None
+        placement = claim_evidence.Placement("", [], False)
+        if not reasons and source != "measured":
+            # Advice 1.8: what each named measurement is to this claim, and which one (if
+            # any) can headline the card.
+            parts = claim_evidence.claim_parts(item)
+            moments = claim_evidence.claim_moments(item)
+            for key in dict.fromkeys(
+                k for k in map(claim_evidence.key_of, item["evidence_refs"]) if k
+            ):
+                relation = claim_evidence.link(key, parts, moments)
+                links.append(
+                    {"key": key, "relation": relation, "why": claim_evidence.WHY[relation]}
+                )
+            direct = [x["key"] for x in links if x["relation"] == "direct"]
+            comparison = advice_evidence.comparison_for(
+                direct, checker.profile
+            ) or checker.comparison(item)
+            if comparison is not None:
+                relation = claim_evidence.link(
+                    claim_evidence.key_of(comparison.metric_key or comparison.feature)
+                    or comparison.feature,
+                    parts,
+                    moments,
+                )
+                placement = claim_evidence.place(
+                    comparison, relation, cycles, str(item.get("pattern") or "posture")
+                )
+            if source == "both" and not direct:
+                # Nothing it names measures what was seen: it stands on what was seen, and
+                # the measurement is shown as context, never as confirmation.
+                source = "visual"
+                item["evidence_source"] = "visual"
+                item["measurement_agreement"] = ""
+        elif not reasons:
+            comparison = checker.comparison(item)
+            placement = claim_evidence.Placement("primary" if comparison else "", [], True)
+        primary = placement.role == "primary" or source == "measured"
+        family = advice_evidence.family_of(comparison.feature) if comparison and primary else ""
         if not family and source != "measured":
             # What was seen has no measurement to be told apart by: one finding per body
             # part and kind of movement within a domain.
@@ -991,17 +1061,39 @@ def check(answer: dict, profile: dict, frames: list[dict] | None = None) -> dict
             families[family] = len(kept["suggestions"]) + 1
         cited = checker.cited_metrics(item)
         drill = checker.drills.get(item["drill_id"])
-        doubts = checker.tentative(item)
         limits = [str(item.get("limitations") or "").strip()]
-        if source == "both":
-            # The measurement's own weaknesses are said beside it; they do not make what
-            # was seen tentative.
+        assessment = None
+        if source == "measured":
+            doubts = checker.tentative(item)
+        else:
+            assessment = claim_evidence.assess(
+                item,
+                checker.frames,
+                checker.order,
+                checker.area_visibility.get(checker.claim_area(item), ""),
+                links,
+                checker.metrics,
+                checker.camera_moved,
+                checker.far_side(item),
+            )
+            doubts = assessment["doubts"]
+            # The measurement's own weaknesses are said beside it; they do not decide how
+            # sure what was seen is.
             limits += [
-                f"The measurement named with it ({k}) is marked limited in this clip."
-                for k in cited
-                if checker.metrics[k] == "limited"
+                f"The measurement named with it ({x['key']}) is marked limited in this clip."
+                for x in links
+                if x["relation"] == "direct" and checker.metrics.get(x["key"]) == "limited"
             ]
-            if comparison is not None and comparison.flagged_cycle is not None:
+            limits += [
+                f"The {claim_evidence.LABEL.get(x['key'], x['key'])} is shown as context, "
+                "not as confirmation: it does not measure this moment of the stroke."
+                if x["relation"] == "context"
+                else f"The {claim_evidence.LABEL.get(x['key'], x['key'])} is about another "
+                "part of the stroke and is not evidence for this."
+                for x in links
+                if x["relation"] != "direct"
+            ]
+            if comparison is not None and placement.emphasise_outlier:
                 limits += comparison.caveats
         kept["suggestions"].append(
             AdviceSuggestion(
@@ -1036,7 +1128,12 @@ def check(answer: dict, profile: dict, frames: list[dict] | None = None) -> dict
                 else ("tentative" if doubts else "clear"),
                 pattern=item.get("pattern", "") if source != "measured" else "",
                 agreement=item.get("measurement_agreement", "") if source != "measured" else "",
-                limitations=[x for x in limits if x],
+                limitations=list(dict.fromkeys(x for x in limits if x)),
+                claim_cycles=cycles if source != "measured" else [],
+                measurement_links=[AdviceMeasurementLink(**x) for x in links],
+                comparison_role=placement.role if comparison is not None else "",
+                focus_cycles=placement.focus,
+                assessment=AdviceAssessment(**assessment) if assessment else None,
             )
         )
     # Measured evidence first: an exploratory suggestion never leads the list.
@@ -1200,7 +1297,8 @@ def build_advice(
         {
             advice_evidence.family_of(s.comparison.feature)
             for s in kept["suggestions"]
-            if s.comparison
+            # a comparison shown only as context does not stand in for an observation
+            if s.comparison and s.comparison_role != "supplementary"
         },
     )
     summary = answer.get("summary", "")
@@ -1254,3 +1352,65 @@ def _visual_version() -> str:
     from aquatrack.analysis.visual_frames import VISUAL_VERSION
 
     return VISUAL_VERSION
+
+
+class _StoredAnswer:
+    """Gives back an answer that was stored with an earlier advice document."""
+
+    def __init__(self, stored: dict):
+        self.model = str(stored.get("model") or "")
+        self.reasoning = str(stored.get("reasoning_effort") or "")
+        self._answer = stored["model_answer"]
+        self._usage = dict(stored.get("usage") or {})
+
+    def interpret(self, payload: dict, images: list | None = None):
+        return json.loads(json.dumps(self._answer)), self._usage
+
+
+def recheck(
+    stored: dict,
+    result: AnalysisResult,
+    profile: dict,
+    goals: list[str] | None = None,
+    level: str | None = None,
+) -> Advice:
+    """The checks of this version, run again on the answer stored with an earlier advice
+    document (advice 1.7 on), with the frames that were sent then. No model is called:
+    nothing is asked or paid for again. The stored document is not changed; the result is
+    a new document (its `usage` is the original call's, which is not repeated)."""
+    from aquatrack.analysis.visual_frames import Budget, VisualFrame, VisualPackage
+
+    if not stored.get("model_answer"):
+        raise AdviceError("this advice document has no stored answer to check again")
+    if motion_profile.digest(profile) != stored.get("profile_sha256"):
+        raise AdviceError("the profile is not the one the answer was made from")
+    seen = stored.get("visual") or {}
+    frames = [
+        VisualFrame(
+            id=f["id"],
+            frame_index=f["frame_index"],
+            t_s=f["t_s"],
+            kind=f.get("kind", ""),
+            sequence=f.get("sequence", ""),
+            cycle=f.get("cycle"),
+            phase=f.get("phase", ""),
+            crop=tuple(f.get("crop") or (0.0, 0.0, 1.0, 1.0)),
+        )
+        for f in seen.get("frames") or []
+    ]
+    visual = (
+        VisualPackage(
+            frames=frames,
+            budget=Budget(
+                max_images=len(frames) or 1,
+                max_side=int(seen.get("max_side") or 768),
+                detail=str(seen.get("detail") or "high"),
+            ),
+            note=str(seen.get("note") or ""),
+        )
+        if seen
+        else None
+    )
+    return build_advice(
+        result, str(stored["analysis_id"]), profile, _StoredAnswer(stored), goals, level, visual
+    )

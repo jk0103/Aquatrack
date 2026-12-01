@@ -18,6 +18,7 @@ suggestion's text is unaffected.
 Rules: docs/ADVICE_FRAMES.md.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -606,6 +607,33 @@ def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, moti
 
 
 MAX_SEEN_FRAMES = 6  # of the frames a finding cites; the first, the last and those between
+FRAME_RANGE = re.compile(r"\bF(\d{2,3})\s*[–-]\s*F?(\d{2,3})\b|\bF(\d{2,3})\b")
+
+
+def named_frames(text: str, known: list[str]) -> list[str]:
+    """The frame ids a sentence names, ranges ("F08–F10") written out, in order."""
+    width = len(known[0]) - 1 if known else 2
+    out: list[str] = []
+    for start, end, single in FRAME_RANGE.findall(text or ""):
+        span = range(int(start), int(end) + 1) if start else [int(single)]
+        for n in span:
+            fid = f"F{n:0{width}d}"
+            if fid not in out:
+                out.append(fid)
+    return out
+
+
+def _spread(frames: list, room: int) -> list:
+    """Up to `room` of these, in time order, the first, the last and those between."""
+    frames = sorted(frames, key=lambda f: f.t_s)
+    if room <= 0:
+        return []
+    if len(frames) <= room:
+        return frames
+    if room == 1:
+        return frames[:1]
+    step = (len(frames) - 1) / (room - 1)
+    return [frames[round(k * step)] for k in range(room)]
 
 
 def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
@@ -616,10 +644,15 @@ def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
         shows="Frames of your video in which this was seen. Nothing is drawn on them.",
     )
     cited = [sent[i] for i in finding.visual_frames if i in sent]
-    cited.sort(key=lambda f: f.t_s)
-    if len(cited) > MAX_SEEN_FRAMES:
-        step = (len(cited) - 1) / (MAX_SEEN_FRAMES - 1)
-        cited = [cited[round(k * step)] for k in range(MAX_SEEN_FRAMES)]
+    # The frames the text itself names ("In F08–F10 …") are the ones the claim is about:
+    # they come first, and the others only fill what room is left (seen 2026-12-01: six
+    # of eleven cited frames were shown and four of those were not the named ones).
+    named = [sent[i] for i in named_frames(finding.noticed, list(sent)) if i in sent]
+    named = [f for f in named if f in cited] or []
+    chosen = _spread(named, MAX_SEEN_FRAMES)
+    rest = [f for f in cited if f not in chosen]
+    chosen += _spread(rest, MAX_SEEN_FRAMES - len(chosen))
+    cited = sorted(chosen, key=lambda f: f.t_s)
     for f in cited:
         where = f"stroke cycle {f.cycle}" if f.cycle is not None else ""
         out.frames.append(

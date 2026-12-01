@@ -1,7 +1,7 @@
 {
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer; the frames are drawn placeholders and the model answer is hand-written. Nothing here was seen by a model.",
  "advice": {
-  "advice_version": "1.7",
+  "advice_version": "1.8",
   "analysis_id": "a1",
   "analysis_schema_version": "1.4",
   "area_review": [
@@ -347,17 +347,33 @@
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.12-1",
+  "prompt_version": "2026.12-2",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
   "suggestions": [
    {
     "agreement": "no_measurement",
+    "assessment": {
+     "doubts": [
+      "A shape or position judged from one side-on underwater view: perspective, refraction or a limb turned toward the camera can change how it looks."
+     ],
+     "interpretation": "possible",
+     "measurement": "none",
+     "note": "Seen in 3 stroke cycles; treat it as something to check, not as a confirmed fault.",
+     "visibility": "clear",
+     "visual_strength": "strong"
+    },
     "body_part": "hips and legs",
     "category": "legs",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [
+     1,
+     3,
+     6
+    ],
     "comparison": null,
+    "comparison_role": "",
     "confidence": "medium",
     "cycles_supporting": 3,
     "domain": "kick_leg_position",
@@ -367,18 +383,22 @@
     "evidence_basis": "measured",
     "evidence_refs": [],
     "evidence_source": "visual",
+    "focus_cycles": [],
     "id": "s1",
     "limitations": [],
+    "measurement_links": [],
     "metric_keys": [],
     "metric_status": {},
     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
     "pattern": "posture",
-    "tentative": false,
-    "tentative_reasons": [],
+    "tentative": true,
+    "tentative_reasons": [
+     "A shape or position judged from one side-on underwater view: perspective, refraction or a limb turned toward the camera can change how it looks."
+    ],
     "times_s": [],
     "title": "Legs stay below the line of the trunk through the stroke",
     "try_this": "Keep the kick compact and let the heels come near the surface.",
-    "visual_confidence": "clear",
+    "visual_confidence": "tentative",
     "visual_frames": [
      "F02",
      "F12",
@@ -388,9 +408,24 @@
    },
    {
     "agreement": "agrees",
+    "assessment": {
+     "doubts": [
+      "This part of the body was only partly visible in the frames.",
+      "The description itself says part of it is hard to see."
+     ],
+     "interpretation": "possible",
+     "measurement": "direct_reliable",
+     "note": "Seen in more than one frame; worth checking on your next video.",
+     "visibility": "partial",
+     "visual_strength": "moderate"
+    },
     "body_part": "head",
     "category": "head",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [
+     1,
+     3
+    ],
     "comparison": {
      "arm": "",
      "caveats": [],
@@ -486,6 +521,7 @@
       }
      ]
     },
+    "comparison_role": "primary",
     "confidence": "medium",
     "cycles_supporting": 3,
     "domain": "body_position",
@@ -497,9 +533,20 @@
      "head_height"
     ],
     "evidence_source": "both",
+    "focus_cycles": [
+     1,
+     3
+    ],
     "id": "s2",
     "limitations": [
      "The head is partly behind the arm in these frames."
+    ],
+    "measurement_links": [
+     {
+      "key": "head_height",
+      "relation": "direct",
+      "why": "It measures this body part at the moment described."
+     }
     ],
     "metric_keys": [
      "head_height"
@@ -509,12 +556,15 @@
     },
     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
     "pattern": "posture",
-    "tentative": false,
-    "tentative_reasons": [],
+    "tentative": true,
+    "tentative_reasons": [
+     "This part of the body was only partly visible in the frames.",
+     "The description itself says part of it is hard to see."
+    ],
     "times_s": [],
     "title": "Head lifts ahead of the shoulders",
     "try_this": "Keep the kick compact and let the heels come near the surface.",
-    "visual_confidence": "clear",
+    "visual_confidence": "tentative",
     "visual_frames": [
      "F03",
      "F13"
@@ -523,10 +573,22 @@
    },
    {
     "agreement": "no_measurement",
+    "assessment": {
+     "doubts": [],
+     "interpretation": "likely",
+     "measurement": "none",
+     "note": "Seen in more than one frame, clearly visible.",
+     "visibility": "clear",
+     "visual_strength": "moderate"
+    },
     "body_part": "left arm",
     "category": "arm_path",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [
+     1
+    ],
     "comparison": null,
+    "comparison_role": "",
     "confidence": "medium",
     "cycles_supporting": 3,
     "domain": "arm_technique",
@@ -536,8 +598,10 @@
     "evidence_basis": "measured",
     "evidence_refs": [],
     "evidence_source": "visual",
+    "focus_cycles": [],
     "id": "s3",
     "limitations": [],
+    "measurement_links": [],
     "metric_keys": [],
     "metric_status": {},
     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
@@ -556,10 +620,24 @@
    },
    {
     "agreement": "no_measurement",
+    "assessment": {
+     "doubts": [
+      "Seen in one frame only: a single picture can mislead."
+     ],
+     "interpretation": "possible",
+     "measurement": "none",
+     "note": "Seen in one frame or moment only; treat it as something to check, not as a confirmed fault.",
+     "visibility": "clear",
+     "visual_strength": "weak"
+    },
     "body_part": "knees",
     "category": "legs",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [
+     1
+    ],
     "comparison": null,
+    "comparison_role": "",
     "confidence": "medium",
     "cycles_supporting": 3,
     "domain": "kick_leg_position",
@@ -569,8 +647,10 @@
     "evidence_basis": "measured",
     "evidence_refs": [],
     "evidence_source": "visual",
+    "focus_cycles": [],
     "id": "s4",
     "limitations": [],
+    "measurement_links": [],
     "metric_keys": [],
     "metric_status": {},
     "noticed": "The legs sit lower than the trunk in every frame of the sequences.",
@@ -590,9 +670,11 @@
    },
    {
     "agreement": "",
+    "assessment": null,
     "body_part": "",
     "category": "timing",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [],
     "comparison": {
      "arm": "",
      "caveats": [],
@@ -688,6 +770,7 @@
       }
      ]
     },
+    "comparison_role": "primary",
     "confidence": "medium",
     "cycles_supporting": 4,
     "domain": "stroke_rhythm",
@@ -699,8 +782,10 @@
      "cycle_duration"
     ],
     "evidence_source": "measured",
+    "focus_cycles": [],
     "id": "s5",
     "limitations": [],
+    "measurement_links": [],
     "metric_keys": [
      "cycle_duration"
     ],

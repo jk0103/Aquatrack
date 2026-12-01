@@ -2,7 +2,7 @@
  "_case": "Two recommendations (body position, arm technique) from a FAKE model answer and one observation (kick & leg position), each with its own frames.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.7",
+  "advice_version": "1.8",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],
@@ -281,16 +281,18 @@
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.12-1",
+  "prompt_version": "2026.12-2",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
   "suggestions": [
    {
     "agreement": "",
+    "assessment": null,
     "body_part": "",
     "category": "body_alignment",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [],
     "comparison": {
      "arm": "",
      "caveats": [],
@@ -386,6 +388,7 @@
       }
      ]
     },
+    "comparison_role": "primary",
     "confidence": "medium",
     "cycles_supporting": 4,
     "domain": "body_position",
@@ -397,8 +400,10 @@
      "body_line_angle"
     ],
     "evidence_source": "measured",
+    "focus_cycles": [],
     "id": "s1",
     "limitations": [],
+    "measurement_links": [],
     "metric_keys": [
      "body_line_angle"
     ],
@@ -421,9 +426,11 @@
    },
    {
     "agreement": "",
+    "assessment": null,
     "body_part": "",
     "category": "arm_path",
     "check_next_time": "Compare the elbow at mid-pull on successive strokes.",
+    "claim_cycles": [],
     "comparison": {
      "arm": "left",
      "caveats": [
@@ -486,6 +493,7 @@
       }
      ]
     },
+    "comparison_role": "primary",
     "confidence": "medium",
     "cycles_supporting": 4,
     "domain": "arm_technique",
@@ -497,8 +505,10 @@
      "motion.cycle_to_cycle.front_phase_s"
     ],
     "evidence_source": "measured",
+    "focus_cycles": [],
     "id": "s2",
     "limitations": [],
+    "measurement_links": [],
     "metric_keys": [],
     "metric_status": {},
     "noticed": "In cycle 3 the catch began 0.83 s after reach against a typical 0.36 s.",
