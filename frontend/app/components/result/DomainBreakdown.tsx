@@ -123,6 +123,12 @@ function DomainCard({
               </li>
             ))}
           </ul>
+          {findings.length === 0 && (
+            <p className="mt-1.5 text-xs text-slate-500">
+              No change is suggested here from these frames. That is not a statement that this
+              part of the stroke is ideal.
+            </p>
+          )}
         </div>
       )}
       <ul className="mt-3 divide-y divide-slate-200/70 dark:divide-white/10">

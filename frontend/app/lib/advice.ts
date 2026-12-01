@@ -50,6 +50,25 @@ export type AdviceSuggestion = {
   visualConfidence: "" | "clear" | "tentative";
   agreement: "" | "agrees" | "disagrees" | "no_measurement";
   limitations: string[];
+  // Advice 1.8, set by the backend's code. The stroke cycles the claim is about; how each
+  // measurement it names relates to it; whether its comparison is the card's headline or
+  // only context, and which of its cycles to emphasise; how sure it is, in four parts.
+  // For earlier records `claimCycles`, `comparisonRole` and `focusCycles` are worked out
+  // from the stored text and frames when the page reads them (`placeComparison`).
+  claimCycles: number[];
+  measurementLinks: { key: string; relation: "direct" | "context" | "unrelated"; why: string }[];
+  comparisonRole: "" | "primary" | "supplementary";
+  focusCycles: number[];
+  assessment: AdviceAssessment | null;
+};
+
+export type AdviceAssessment = {
+  visibility: "clear" | "partial" | "not_visible" | "unknown";
+  visualStrength: "strong" | "moderate" | "weak";
+  measurement: "direct_reliable" | "direct_limited" | "none";
+  interpretation: "likely" | "possible";
+  doubts: string[];
+  note: string;
 };
 
 // What the model reported for one area of the stroke after looking at the frames (advice
@@ -185,6 +204,73 @@ const stringMap = (v: unknown): Record<string, string> =>
         ),
       )
     : {};
+const obj = (v: unknown): Record<string, unknown> | null =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+
+function parseAssessment(raw: unknown): AdviceAssessment | null {
+  const a = obj(raw);
+  if (!a) return null;
+  const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
+    allowed.includes(v as T) ? (v as T) : fallback;
+  return {
+    visibility: pick(a.visibility, ["clear", "partial", "not_visible", "unknown"] as const, "unknown"),
+    visualStrength: pick(a.visual_strength, ["strong", "moderate", "weak"] as const, "weak"),
+    measurement: pick(a.measurement, ["direct_reliable", "direct_limited", "none"] as const, "none"),
+    // anything not stated as "likely" is read as the more careful "possible"
+    interpretation: a.interpretation === "likely" ? "likely" : "possible",
+    doubts: Array.isArray(a.doubts) ? a.doubts.filter((x): x is string => typeof x === "string") : [],
+    note: typeof a.note === "string" ? a.note : "",
+  };
+}
+
+// The frames a sentence names, ranges written out ("F08–F10" is F08, F09, F10).
+export function namedFrames(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\bF(\d{2,3})\s*[–-]\s*F?(\d{2,3})\b|\bF(\d{2,3})\b/g)) {
+    const [from, to] = m[1] ? [Number(m[1]), Number(m[2])] : [Number(m[3]), Number(m[3])];
+    const width = (m[1] ?? m[3]).length;
+    for (let n = from; n <= to && n - from < 50; n++) {
+      const id = `F${String(n).padStart(width, "0")}`;
+      if (!out.includes(id)) out.push(id);
+    }
+  }
+  return out;
+}
+
+// The cycles a sentence names ("cycle 3", "cycles 2 and 7").
+export function namedCycles(text: string): number[] {
+  const out = new Set<number>();
+  for (const m of text.matchAll(/\bcycles?\s+((?:\d+(?!\.\d|\d)(?:\s*(?:,|and|&|or)\s*)?)+)/gi))
+    for (const n of m[1].match(/\d+/g) ?? []) out.add(Number(n));
+  return [...out].sort((a, b) => a - b);
+}
+
+// Advice 1.8 stores where a comparison belongs on the card. For earlier records the same
+// rule is applied here to the stored words and frames, so that a number about another
+// cycle is never the headline of a claim seen in the frames (9Z: a card about cycles 1
+// and 3 headed by cycle 6). Nothing stored is changed or re-worded.
+export function placeComparison(
+  s: AdviceSuggestion,
+  frameCycle: Map<string, number | null>,
+): AdviceSuggestion {
+  if (s.comparisonRole || !s.comparison || s.evidenceSource === "measured") return s;
+  const text = `${s.title} ${s.noticed}`;
+  const named = new Set(namedCycles(text));
+  for (const f of namedFrames(text)) {
+    const c = frameCycle.get(f);
+    if (typeof c === "number") named.add(c);
+  }
+  if (!named.size)
+    for (const f of s.visualFrames) {
+      const c = frameCycle.get(f);
+      if (typeof c === "number") named.add(c);
+    }
+  const claim = [...named].sort((a, b) => a - b);
+  const focus = s.comparison.values.map((v) => v.cycle).filter((c) => named.has(c));
+  const role = focus.length ? "primary" : "supplementary";
+  return { ...s, claimCycles: claim, comparisonRole: role, focusCycles: focus };
+}
+
 const records = (v: unknown): Record<string, unknown>[] =>
   Array.isArray(v)
     ? v.filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
@@ -245,11 +331,33 @@ export function parseAdvice(raw: unknown): Advice | null {
         ? str(s.agreement)
         : "") as AdviceSuggestion["agreement"],
       limitations: strings(s.limitations),
+      claimCycles: numbers(s.claim_cycles),
+      measurementLinks: records(s.measurement_links).flatMap((l) =>
+        str(l.key) && ["direct", "context", "unrelated"].includes(str(l.relation))
+          ? [
+              {
+                key: str(l.key),
+                relation: str(l.relation) as "direct" | "context" | "unrelated",
+                why: str(l.why),
+              },
+            ]
+          : [],
+      ),
+      comparisonRole: (["primary", "supplementary"].includes(str(s.comparison_role))
+        ? str(s.comparison_role)
+        : "") as AdviceSuggestion["comparisonRole"],
+      focusCycles: numbers(s.focus_cycles),
+      assessment: parseAssessment(s.assessment),
     }))
     // Every suggestion that passed the backend's checks: there is no fixed number.
     .filter((s) => s.title && s.noticed);
   // An AI suggestion is only ever shown from a document the checks marked as AI advice.
-  const shown = source === "ai" ? suggestions : [];
+  const frameCycle = new Map(
+    records(obj(d.visual)?.frames).flatMap((f) =>
+      str(f.id) ? [[str(f.id), typeof f.cycle === "number" ? f.cycle : null] as const] : [],
+    ),
+  );
+  const shown = source === "ai" ? suggestions.map((s) => placeComparison(s, frameCycle)) : [];
   const noted = records(d.noted).flatMap((n) => {
       const comparison = parseComparison(n.comparison);
       return comparison && str(n.id) && str(n.title)

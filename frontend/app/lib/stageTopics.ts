@@ -8,6 +8,7 @@
 import {
   categoryLabel,
   type Advice,
+  type AdviceAssessment,
   type AdviceComparison,
   type AdviceNoted,
   type AdviceSuggestion,
@@ -283,6 +284,13 @@ export type CoachCopy = {
   means: string;
   // The measured values behind it, computed by the backend; null when the record has none.
   comparison: AdviceComparison | null;
+  // Where the comparison belongs (advice 1.8): the headline ("primary") or context
+  // ("supplementary"), and the cycles of it the claim is about. "" / [] for a measured
+  // priority, an observation, and a measured suggestion (shown as before).
+  comparisonRole: "" | "primary" | "supplementary";
+  focusCycles: number[];
+  // How sure an AI suggestion seen in the frames is, in four parts; null otherwise.
+  assessment: AdviceAssessment | null;
   // Reasons from the tracking to doubt the value that stands out. Shown on the card, not
   // folded away: a swimmer should read them before acting on the number.
   caveats: string[];
@@ -304,10 +312,24 @@ export function coachCopy(topic: StageTopic): CoachCopy {
   const s = topic.suggestion;
   if (s) {
     const measured = s.evidenceSource === "measured";
+    // The outlier's caveats belong to the card only when the outlier is what it is about.
+    const outlierShown =
+      s.comparisonRole !== "supplementary" &&
+      (!s.focusCycles.length ||
+        (s.comparison?.flaggedCycle != null && s.focusCycles.includes(s.comparison.flaggedCycle)));
     // What was seen: its doubts and limits are on the card, not folded away.
     const caveats = measured
       ? (s.comparison?.caveats ?? [])
-      : [...new Set([...s.tentativeReasons, ...s.limitations, ...(s.comparison?.caveats ?? [])])];
+      : [
+          ...new Set([
+            // 1.8 keeps its doubts in the assessment, shown in short beside the reading
+            ...(s.assessment ? [] : s.tentativeReasons),
+            // an earlier record stored the outlier's caveats among the limits: they are
+            // about that cycle, and go with it
+            ...s.limitations.filter((l) => outlierShown || !s.comparison?.caveats.includes(l)),
+            ...(outlierShown && !s.assessment ? (s.comparison?.caveats ?? []) : []),
+          ]),
+        ];
     add("Check next time", s.checkNextTime);
     // What the comparison already says on the card is not repeated among the reasons.
     const reasons = s.tentativeReasons.filter((r) => !caveats.some((c) => r.includes(c)));
@@ -317,6 +339,9 @@ export function coachCopy(topic: StageTopic): CoachCopy {
       saw: s.noticed,
       means: s.whyItMayMatter,
       comparison: s.comparison,
+      comparisonRole: measured ? "" : s.comparisonRole,
+      focusCycles: measured ? [] : s.focusCycles,
+      assessment: s.assessment,
       caveats,
       verdict: "",
       drill: s.drillName || s.drillHow ? { name: s.drillName, how: s.drillHow } : null,
@@ -330,13 +355,25 @@ export function coachCopy(topic: StageTopic): CoachCopy {
       saw: n.comparison.summary,
       means: n.couldMean,
       comparison: n.comparison,
+      comparisonRole: "",
+      focusCycles: [],
+      assessment: null,
       caveats: n.comparison.caveats,
       verdict: n.conclusion,
       drill: null,
       more,
     };
   const p = topic.priority;
-  const none = { means: "", comparison: null, caveats: [], verdict: "", drill: null };
+  const none = {
+    means: "",
+    comparison: null,
+    comparisonRole: "" as const,
+    focusCycles: [],
+    assessment: null,
+    caveats: [],
+    verdict: "",
+    drill: null,
+  };
   if (!p) return { lead: "", saw: "", ...none, more };
   const lead = plainSentences(p.text) || p.text;
   if (p.text !== lead) add("What was measured", p.text);

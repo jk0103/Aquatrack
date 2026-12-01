@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { labelTone } from "@/app/components/ProblemFrameStage";
 import { Badge } from "@/app/components/ui";
-import { formatMeasure, type AdviceComparison } from "@/app/lib/advice";
+import { formatMeasure, type AdviceAssessment, type AdviceComparison } from "@/app/lib/advice";
 import { DOMAIN_LABEL } from "@/app/lib/domains";
 import { formatDifference } from "@/app/lib/measureFormat";
 import { formatClock, type ProblemFrame } from "@/app/lib/problemFrames";
@@ -166,8 +166,19 @@ function FindingCard({
     topic.frames.reduce((found, f, i) => (f.cycleIndex === cycle ? i : found), -1);
   const note = !framesLoading && topic.frames.length === 0 && Boolean(topic.note);
   const c = copy.comparison;
+  // The outlier leads the closed card only when the claim is about that cycle (1.8).
+  const outlierIsClaim =
+    copy.comparisonRole !== "supplementary" &&
+    (!copy.focusCycles.length ||
+      (c?.flaggedCycle != null && copy.focusCycles.includes(c.flaggedCycle)));
   const flagged =
-    c && c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null ? c : null;
+    c && outlierIsClaim && c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null
+      ? c
+      : null;
+  const focusValues =
+    c && copy.comparisonRole === "primary" && !flagged
+      ? c.values.filter((v) => copy.focusCycles.includes(v.cycle)).slice(0, 3)
+      : [];
   const domain = topic.domain ? DOMAIN_LABEL[topic.domain] : "";
   return (
     <section
@@ -226,7 +237,17 @@ function FindingCard({
                   </strong>
                 </span>
               )}
-              {!flagged && copy.lead && <span className="line-clamp-1">{copy.lead}</span>}
+              {!flagged && c && focusValues.length > 0 && (
+                <span className="tabular-nums">
+                  {c.label}:{" "}
+                  {focusValues
+                    .map((v) => `cycle ${v.cycle} ${formatMeasure(v.value, c.unit)}`)
+                    .join(", ")}
+                </span>
+              )}
+              {!flagged && !focusValues.length && copy.lead && (
+                <span className="line-clamp-1">{copy.lead}</span>
+              )}
               <span className="text-slate-500">
                 {framesLoading
                   ? ""
@@ -242,15 +263,17 @@ function FindingCard({
           <div className="feedback-enter">
             {!ai && <p className="mt-1.5 text-base text-slate-800">{copy.lead}</p>}
             {ai && copy.saw && <p className="mt-1.5 text-base text-slate-800">{copy.saw}</p>}
+            {copy.assessment && <Certainty a={copy.assessment} />}
             {(rows || note || copy.more.length > 0) && (
               <div className="mt-4">
-                {copy.comparison && (
+                {copy.comparison && copy.comparisonRole !== "supplementary" && (
                   <Comparison
                     c={copy.comparison}
                     said={copy.saw}
                     shownCycle={shownCycle}
                     frameOfCycle={frameOfCycle}
                     onFrame={onFrame}
+                    focus={copy.focusCycles}
                   />
                 )}
                 <dl className="space-y-3 text-sm">
@@ -299,6 +322,30 @@ function FindingCard({
                     Show its {topic.frames.length} frame{topic.frames.length === 1 ? "" : "s"}
                   </button>
                 )}
+                {copy.comparison && copy.comparisonRole === "supplementary" && (
+                  <details
+                    data-supplementary-measurement
+                    className="mt-4 rounded-xl border border-dashed border-slate-300/80 px-3.5 py-2.5 text-sm dark:border-white/15"
+                  >
+                    <summary className="cursor-pointer font-medium text-slate-700 dark:text-[#cbd5e1]">
+                      Related measurement · context, not confirmation
+                    </summary>
+                    <p className="mt-2 text-xs text-slate-600">
+                      {copy.comparison.label}: it does not measure the moment or the cycles
+                      described above, so it is shown for context only.
+                    </p>
+                    <div className="mt-2">
+                      <Comparison
+                        c={copy.comparison}
+                        said={copy.saw}
+                        shownCycle={shownCycle}
+                        frameOfCycle={frameOfCycle}
+                        onFrame={onFrame}
+                        plain
+                      />
+                    </div>
+                  </details>
+                )}
                 {copy.more.length > 0 && (
                   <details
                     className={`text-sm ${rows || note ? "mt-4 border-t border-slate-200/70 pt-3" : ""}`}
@@ -339,16 +386,27 @@ function Comparison({
   shownCycle,
   frameOfCycle,
   onFrame,
+  focus = [],
+  plain = false,
 }: {
   c: AdviceComparison;
   said: string; // the observation shown above this block
   shownCycle: number;
   frameOfCycle: (cycle: number) => number;
   onFrame?: (i: number) => void;
+  // Advice 1.8: the cycles the claim is about. When they do not include the outlier, the
+  // outlier is not put forward: those cycles' values lead, the rest are listed after.
+  focus?: number[];
+  plain?: boolean; // context only: nothing is emphasised
 }) {
   const kind =
     c.kind === "elapsed" ? "time between the two moments, not a video time" : "as measured";
-  const flagged = c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null;
+  const outlierIsClaim =
+    !plain && (!focus.length || (c.flaggedCycle !== null && focus.includes(c.flaggedCycle)));
+  const flagged =
+    outlierIsClaim && c.flaggedCycle !== null && c.flaggedValue !== null && c.difference !== null;
+  const lead =
+    !plain && !flagged && focus.length ? c.values.filter((v) => focus.includes(v.cycle)) : [];
   // The stored sentence is left out when the observation above already gives both numbers
   // and the figures below repeat them: the same thing is not said three times.
   const repeated =
@@ -363,6 +421,23 @@ function Comparison({
       <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
         {c.label} <span className="font-normal normal-case">({kind})</span>
       </p>
+      {lead.length > 0 && (
+        <dl className="mt-2 grid grid-cols-3 gap-2 text-center" data-claim-cycles>
+          {lead.slice(0, 3).map((v) => (
+            <Figure
+              key={v.cycle}
+              label={`Cycle ${v.cycle}`}
+              value={formatMeasure(v.value, c.unit)}
+              strong
+            />
+          ))}
+        </dl>
+      )}
+      {lead.length > 0 && c.values.length > lead.length && (
+        <p className="mt-2 text-xs text-slate-500">
+          The cycles described above. Other measured cycles, for comparison:
+        </p>
+      )}
       {flagged && (
         <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
           <Figure label="Typical" value={formatMeasure(c.typical, c.unit)} />
@@ -379,10 +454,12 @@ function Comparison({
         </dl>
       )}
       <ul className="mt-2.5 flex flex-wrap gap-1.5">
-        {c.values.map((v) => {
+        {c.values
+          .filter((v) => !lead.some((x) => x.cycle === v.cycle))
+          .map((v) => {
           const at = frameOfCycle(v.cycle);
           const text = `Cycle ${v.cycle}: ${formatMeasure(v.value, c.unit)}`;
-          const tone = v.flagged
+          const tone = v.flagged && outlierIsClaim
             ? "bg-amber-100 text-amber-900 ring-amber-300 dark:bg-amber-400/25 dark:text-[#fde68a] dark:ring-amber-400/60"
             : "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-white/10 dark:text-[#e2e8f0] dark:ring-white/20";
           const on = v.cycle === shownCycle && at >= 0 ? "ring-2 ring-sky-500" : "ring-1";
@@ -409,7 +486,64 @@ function Comparison({
           );
         })}
       </ul>
-      {c.summary && !repeated && <p className="mt-2.5 text-sm text-slate-700">{c.summary}</p>}
+      {c.summary && !repeated && outlierIsClaim && (
+        <p className="mt-2.5 text-sm text-slate-700">{c.summary}</p>
+      )}
+    </div>
+  );
+}
+
+// How sure a finding seen in the frames is, in four short parts that are kept apart: how
+// visible that part of the body was, how strong the frames are as evidence, whether a
+// measurement of the same moment exists, and how certain the reading is. Words from the
+// backend's own assessment; nothing is judged here.
+const VISIBILITY_TEXT = {
+  clear: "clearly visible",
+  partial: "partly visible",
+  not_visible: "not visible",
+  unknown: "not stated",
+} as const;
+const STRENGTH_TEXT = {
+  strong: "several cycles",
+  moderate: "a few frames",
+  weak: "one frame or moment",
+} as const;
+const MEASURED_TEXT = {
+  direct_reliable: "measured, reliable",
+  direct_limited: "measured, limited",
+  none: "no measurement of this",
+} as const;
+
+function Certainty({ a }: { a: AdviceAssessment }) {
+  const items: [string, string][] = [
+    ["Visibility", VISIBILITY_TEXT[a.visibility]],
+    ["Seen in", STRENGTH_TEXT[a.visualStrength]],
+    ["Measurement", MEASURED_TEXT[a.measurement]],
+    ["Reading", a.interpretation === "likely" ? "likely" : "possible, to check"],
+  ];
+  return (
+    <div className="mt-2.5" data-certainty={a.interpretation}>
+      <dl className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+        {items.map(([k, v]) => (
+          <div key={k} className="flex gap-1">
+            <dt className="text-slate-500">{k}:</dt>
+            <dd className="font-medium text-slate-800">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {a.note && <p className="mt-1 text-xs text-slate-500">{a.note}</p>}
+      {a.doubts.length > 0 && (
+        <details className="mt-1 text-xs text-slate-600">
+          <summary className="cursor-pointer text-sky-700 hover:text-sky-900">
+            Why it is only {a.interpretation === "likely" ? "likely" : "a possible reading"}
+          </summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4">
+            {a.doubts.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
