@@ -4,6 +4,10 @@ Owner's direction of 2026-12-01: AquaTrack is to coach like someone who watches 
 with the measurements as support, not to behave like a detector of numerical anomalies that
 stays silent when the numbers are inconclusive.
 
+**Update, later the same day:** deployed and run once on a real clip; see
+`docs/PHASE_9Z_MULTIMODAL_VALIDATION.md` (which also corrects the picture window described
+in section 5). The status paragraph below is the one written before that run.
+
 **Status.** Implemented and tested locally. **No model has been called with frames, nothing
 is deployed, and no claim is made here about what a model sees.** The worker online is
 `cpu-9x` (advice 1.6, measurements only). Everything below about a model's behaviour is a

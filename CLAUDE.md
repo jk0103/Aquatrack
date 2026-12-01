@@ -46,7 +46,7 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
 - `frontend/`: Next.js (App Router) + Tailwind. Read `frontend/AGENTS.md` before editing.
 - `src/aquatrack/contracts.py`: versioned Pydantic contracts (ModelConfig, RawPose,
   ProcessedPose, QualityReport, AnalysisResult, Metric, AnalysisCoverage, AnalysisJobStatus).
-  Pose files use `SCHEMA_VERSION`, analysis results `ANALYSIS_SCHEMA_VERSION` (1.3). Only add
+  Pose files use `SCHEMA_VERSION`, analysis results `ANALYSIS_SCHEMA_VERSION` (1.4). Only add
   fields within a major version, never rewrite stored results, and keep older documents
   readable; `frontend/app/lib/analysisV1.ts` mirrors them (pure parser, tested with `npm test`).
 - `src/aquatrack/api/`: FastAPI. `main.py` (routes), `jobs.py` (the job queue: the video
@@ -245,8 +245,12 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   says whether it was seen, measured or both, what was seen is checked against the frames
   that were sent and needs no measurement, and its confidence is not a measurement's
   reliability. Every number still comes from the analysis: none is estimated from a
-  picture. Never send the video file, names, emails or free-text notes. Implemented and
-  tested locally only: no model has been called with frames and it is not deployed. Model `gpt-6.2-astra`, reasoning high; off unless
+  picture. Never send the video file, names, emails or free-text notes. Deployed in image
+  `cpu-9z` and run once on the pool clip on 2026-12-01
+  (`docs/PHASE_9Z_MULTIMODAL_VALIDATION.md`): 36 frames sent, three suggestions (arm, rhythm,
+  body position) and an area review, all kept; the cited frames were compared with the
+  claims by one reader only. A finding from pictures alone and a refusal have not occurred
+  on real data. Model `gpt-6.2-astra`, reasoning high; off unless
   `AQUATRACK_ADVICE_PROVIDER=openai` and `OPENAI_API_KEY` are set. One call per analysis,
   stored once (`videos/{id}/advice/{id}`); opening a result never calls a model. The app
   must stay useful when the API is unavailable (deterministic fallback). Bump

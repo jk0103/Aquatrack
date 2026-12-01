@@ -306,3 +306,13 @@ for the body line. Implemented and tested with drawn frames and hand-written ans
 verified with real data: no model has been called with frames. Not deployed (online:
 `cpu-9x`, advice 1.6).
 
+## Phase 9Z: the first real request with frames (2026-12-01)
+
+`docs/PHASE_9Z_MULTIMODAL_VALIDATION.md`. Worker `cpu-9z` and the web app deployed from
+`5bb0816`. One real run on the pool clip: 36 frames and the measurements in one request;
+three suggestions (arm, rhythm, body position), an area review of five areas, all kept;
+shown on the deployed page with the frames as filmed. Verified with real data: that the
+pipeline works end to end, and, by one reader's comparison of frames and claims, that the
+answer described what the frames show. Not verified: accuracy beyond that one review, a
+finding from pictures alone, a refusal under 1.7, another swimmer.
+

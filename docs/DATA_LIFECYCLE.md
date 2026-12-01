@@ -83,7 +83,7 @@ scheduled exports and Storage object versioning or soft delete; write down how a
 request is re-applied after a restore (restore must not resurrect deleted accounts); test one
 restore before launch.
 
-## Frames shown to the advice model (advice 1.7, not deployed as of 2026-12-01)
+## Frames shown to the advice model (advice 1.7, deployed 2026-12-01 in `cpu-9z`)
 
 Up to advice 1.6 only numbers left the service for the model provider. From 1.7, when AI
 advice is on and `AQUATRACK_ADVICE_VISION` is not "off", one request per analysed video also
