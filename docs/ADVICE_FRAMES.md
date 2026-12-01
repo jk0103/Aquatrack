@@ -1,4 +1,4 @@
-# Advice frames and the skeleton overlay (frames 1.1, advice frames 1.0)
+# Advice frames and the skeleton overlay (frames 1.1, advice frames 1.0; seen findings: 1.5)
 
 Still frames from the swimmer's own video for the AI suggestions of an Advice document, and
 the joints drawn on every frame of the result page's stage. Code:
@@ -194,4 +194,36 @@ file) have no advice frames: the suggestions are shown as text.
   shown for comparison.
 
 `docs/VISION_COACHING.md`, section 8.
+
+## Frames 1.5 (2026-12-02): seen findings are drawn
+
+Owner's direction: what the coaching model sees is a finding of the same standing as what the
+pose model measures, and the swimmer must be able to see it on the picture.
+
+- The frames of a seen finding (`evidence` "visual") are marked, not plain. Each frame gets a
+  `skeleton` with `source` "pose_estimator", "gpt_generated" or "hybrid" and every joint names
+  its own `source`; lines or areas the coaching model marked are `skeleton.regions`.
+- Which points: the body parts of the finding (its body part, title and domain:
+  `frame_annotations.chains_of`) on the side it names (else the camera side). The pose model's
+  point is used where it is usable (its own point, kept, confident, inside the picture; legs
+  only where they look like legs). Where it is not, the coaching model's point for that frame
+  is used (`AdviceSuggestion.annotations`, advice 1.9).
+- One limb from one source: when the pose model misses a point of an arm or a leg (beyond the
+  shoulder or hip) and the coaching model marked two or more points of it, the whole limb is
+  the coaching model's. A single missing point (a hand) is added to the pose model's limb.
+  Mixing point by point drew a zigzag arm on the pool clip.
+- Nothing is measured from these marks: no angle, no distance, no value on the frame.
+- Callout (`ProblemFrame.callout`): the coaching model's own sentence for that frame when it
+  passed the checks (`source` "model"), else the sentence of the finding that names this frame
+  or its cycle, without frame ids and without values (`source` "finding"), else its title. It
+  points at the body point the finding is about (the elbow for an arm, the hip for the body
+  line; a point named as a place, "under the shoulder", is not the part).
+- Which frames: the frames the coaching model marked (its clearest, at most three asked), then
+  those its text names, then the rest it cited, at most six, in time order.
+- The page draws both sources alike. "Hide markings" shows the frame as filmed. The callout box
+  sits above or below the marked body, inside the view, at least 11 screen pixels high.
+- Earlier records: frames 1.4 (plain) are shown as before; a 1.8 document without marks is
+  drawn from the pose model.
+
+`docs/PHASE_10D_VISUAL_FINDINGS.md`.
 

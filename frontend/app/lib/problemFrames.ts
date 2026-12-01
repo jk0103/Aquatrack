@@ -15,7 +15,28 @@ export type FrameArrow = {
 // The few joints a frame is about, as the pose model placed them in that frame. A joint
 // with `verified: false` is the model's estimate only (the arm outside a followed pull, the
 // far arm, the legs) and must be drawn as such. Never an ideal position.
-export type FrameJoint = { name: string; at: [number, number]; verified: boolean };
+// Frames 1.5: `source` says who placed the point: the pose model or the coaching model
+// (on a frame it was shown and cited). Both are drawn alike; no number is read from either.
+export type PointSource = "pose_estimator" | "gpt_generated";
+export type FrameJoint = {
+  name: string;
+  at: [number, number];
+  verified: boolean;
+  source: PointSource;
+  note: string;
+};
+
+// A line or an area the coaching model marked, 0-1 of the image.
+export type FrameRegion = { label: string; kind: "line" | "area"; points: [number, number][] };
+
+// Frames 1.5: one short sentence on the frame, pointing at the body part it is about.
+// "model": the coaching model wrote it for this frame; "finding": the finding's own text.
+export type FrameCallout = {
+  text: string;
+  to: [number, number];
+  joint: string;
+  source: "model" | "finding";
+};
 
 export type FrameSkeleton = {
   side: string;
@@ -25,6 +46,9 @@ export type FrameSkeleton = {
   angleDeg: number | null; // as pictured in this frame
   trailOf: string;
   trail: [number, number][]; // the path that joint took up to this frame
+  // Frames 1.5: "" on earlier records (the pose model's points, drawn as before).
+  source: "" | "pose_estimator" | "gpt_generated" | "hybrid";
+  regions: FrameRegion[];
 };
 
 export type ProblemFrame = {
@@ -50,6 +74,7 @@ export type ProblemFrame = {
   // shown and cited). `focus`: the part of the picture to look at, 0-1; null when all of it.
   plain: boolean;
   focus: [number, number, number, number] | null;
+  callout: FrameCallout | null; // frames 1.5
 };
 
 export type EmptyReason = "" | "no_issue" | "no_frame_rule" | "no_trusted_frame";
@@ -104,9 +129,29 @@ export function parseSkeleton(raw: unknown): FrameSkeleton | null {
     const jo = obj(j);
     const at = point(jo?.at);
     const name = str(jo?.name);
-    return jo && at && name ? [{ name, at, verified: jo.verified === true }] : [];
+    const source: PointSource = jo?.source === "gpt_generated" ? "gpt_generated" : "pose_estimator";
+    return jo && at && name
+      ? [{ name, at, verified: jo.verified === true, source, note: str(jo.note) }]
+      : [];
   });
-  if (joints.length < 2) return null;
+  const regions = list(o.regions).flatMap((r): FrameRegion[] => {
+    const ro = obj(r);
+    const kind = ro?.kind === "area" ? "area" : ro?.kind === "line" ? "line" : null;
+    const points = list(ro?.points).flatMap((q): [number, number][] => {
+      const qo = obj(q);
+      const at = point([qo?.x, qo?.y]);
+      return at ? [at] : [];
+    });
+    return ro && kind && points.length >= (kind === "line" ? 2 : 3)
+      ? [{ label: str(ro.label), kind, points: points.slice(0, 24) }]
+      : [];
+  });
+  const source =
+    o.source === "pose_estimator" || o.source === "gpt_generated" || o.source === "hybrid"
+      ? o.source
+      : "";
+  // A drawing needs two points, or (frames 1.5) a line or area the coaching model marked.
+  if (joints.length < 2 && !(source && regions.length)) return null;
   const names = new Set(joints.map((j) => j.name));
   // Stored as "shoulder-elbow" (Firestore cannot hold a list of lists).
   const segments = list(o.segments).flatMap((seg): [string, string][] => {
@@ -131,7 +176,17 @@ export function parseSkeleton(raw: unknown): FrameSkeleton | null {
     angleDeg: angleAt && angle !== null && angle >= 0 && angle <= 180 ? angle : null,
     trailOf,
     trail: trailOf ? trail : [],
+    source,
+    regions: source ? regions.slice(0, 3) : [],
   };
+}
+
+function parseCallout(raw: unknown): FrameCallout | null {
+  const o = obj(raw);
+  const to = point(o?.to);
+  const text = str(o?.text).trim();
+  if (!o || !to || !text) return null;
+  return { text, to, joint: str(o.joint), source: o.source === "model" ? "model" : "finding" };
 }
 
 function parseFrame(raw: unknown): ProblemFrame[] {
@@ -144,7 +199,11 @@ function parseFrame(raw: unknown): ProblemFrame[] {
   // (frames 1.4) is the picture itself and has none.
   const arrows = list(o.arrows).flatMap(parseArrow).slice(0, 2);
   const plain = o.plain === true;
-  if (!arrows.length && !plain) return [];
+  const skeleton = parseSkeleton(o.skeleton);
+  const callout = parseCallout(o.callout);
+  // Frames 1.5: a frame of a seen finding is marked (points and a callout) instead of plain.
+  const marked = Boolean(skeleton?.source) || callout !== null;
+  if (!arrows.length && !plain && !marked) return [];
   const f = list(o.focus).map((v) => num(v));
   const focus =
     f.length === 4 && f.every((v) => v !== null && v >= 0 && v <= 1) && f[2]! > f[0]! && f[3]! > f[1]!
@@ -161,14 +220,16 @@ function parseFrame(raw: unknown): ProblemFrame[] {
       width: num(o.width) ?? 0,
       height: num(o.height) ?? 0,
       arrows,
-      skeleton: parseSkeleton(o.skeleton),
+      skeleton,
       caption: str(o.caption),
       role: o.role === "start" || o.role === "end" ? o.role : "",
       measure: str(o.measure),
       standsOut: o.stands_out === true,
       frameId: str(o.frame_id),
       plain,
-      focus: plain ? focus : null,
+      // The part of the picture the coaching model was shown (frames of a seen finding).
+      focus: plain || marked ? focus : null,
+      callout,
     },
   ];
 }
@@ -176,9 +237,11 @@ function parseFrame(raw: unknown): ProblemFrame[] {
 // ---------- frames for the suggestions of an advice document ----------
 //
 // videos/{videoId}/frames/advice-{adviceId}. The backend chose every moment from the stroke
-// events the suggestion cites; no model picked a frame or a coordinate.
+// events the suggestion cites. A finding the coaching model saw (frames 1.4) is shown on the
+// frames it cited; from 1.5 they carry the pose model's points, the coaching model's own
+// points where the pose has none, or both, each point naming its source.
 
-// "visual" (frames 1.4): frames the model cited for what it saw; nothing is drawn on them.
+// "visual" (frames 1.4): frames the model cited for what it saw; marked from 1.5.
 export type FrameEvidence = "tracked" | "estimated" | "exploratory" | "visual";
 // "images_missing" is never stored: the page sets it when frames were saved for a finding
 // but none of their pictures could be loaded.
@@ -227,7 +290,10 @@ export function parseAdviceFrames(raw: unknown): AdviceFrames | null {
     const seen = go.evidence === "visual";
     const frames = list(go.frames)
       .flatMap(parseFrame)
-      .filter((f) => f.itemId === suggestionId && f.plain === seen)
+      // Frames of a seen finding are plain (1.4) or marked (1.5); a measured one's never plain.
+      .filter(
+        (f) => f.itemId === suggestionId && (seen ? f.plain || Boolean(f.skeleton?.source) || f.callout !== null : !f.plain),
+      )
       .slice(0, seen ? MAX_SEEN_FRAMES : MAX_FRAMES_PER_SUGGESTION);
     const reason = suggestionReasons.find((r) => r === go.empty_reason) ?? "";
     const evidence: FrameEvidence =

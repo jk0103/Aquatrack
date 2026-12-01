@@ -66,6 +66,13 @@ def strip(cap, frames: list[dict], path: Path, cols: int = 3) -> None:
     cv2.imwrite(str(path), np.vstack(rows), [cv2.IMWRITE_JPEG_QUALITY, 88])
 
 
+def marks(m: dict) -> str:
+    """One mark of the model's (advice 1.9) in a line: the frame, its points, its callout."""
+    points = ", ".join(p["name"] for p in m.get("points") or [])
+    regions = f" + {len(m['regions'])} line/area" if m.get("regions") else ""
+    return f'{m["frame"]}: {points or "no point"}{regions} — "{m.get("callout") or ""}"'
+
+
 def main(folder: Path, video: Path) -> None:
     stored = json.loads((folder / "stored.json").read_text())
     advice = {k: plain(v) for k, v in stored["advice"]["documents"][0]["fields"].items()}
@@ -108,6 +115,9 @@ def main(folder: Path, video: Path) -> None:
             f"({s.get('comparison_role')}, focus {s.get('focus_cycles')})",
             f"- Assessment (code): {a.get('visibility')}, {a.get('visual_strength')}, "
             f"{a.get('measurement')}, {a.get('interpretation')}",
+            "- Model's marks (advice 1.9): "
+            + ("; ".join(marks(m) for m in s.get("annotations") or []) or "none")
+            + " (check each point against the frame: is it on that body part?)",
             f"- Noticed: {s['noticed']}",
             f"- Try this: {s['try_this']}",
             f"- Drill: {s.get('drill_name')} — {s.get('drill_how')}",

@@ -1,6 +1,9 @@
 """Still frames from the swimmer's own video for the suggestions of an Advice document.
 
-The model that wrote a suggestion never chooses a frame or a coordinate. A suggestion cites
+A finding the coaching model saw is shown on the frames it cited (frames 1.4), marked since
+frames 1.5 with the pose model's points where usable and the coaching model's own points where
+not (analysis/frame_annotations.py). For a measured suggestion the model chooses no frame and
+no coordinate: it cites
 values of the motion profile (`evidence_refs`, checked when the advice was built); code here
 turns the first citation it knows how to show into moments of the stroke that the analysis
 itself timed (reach, catch begins, hand under the shoulder, the cycle's own mid-pull), picks
@@ -24,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from aquatrack.analysis import advice_evidence, motion_profile
+from aquatrack.analysis import advice_evidence, frame_annotations, motion_profile
 from aquatrack.analysis.problem_frames import (
     MAX_SHIFT,
     PARTS,
@@ -588,8 +591,9 @@ def select(advice: Advice, result: AnalysisResult, view: PoseView, strokes, moti
     sent = {f.id: f for f in (advice.visual.frames if advice.visual else [])}
     for cited, kind, finding in findings:
         if getattr(finding, "evidence_source", "measured") != "measured" and finding.visual_frames:
-            # Seen by the model: the frames it cited, as filmed. Nothing is drawn on them
-            # (no joint was verified for what it describes) and no value is put on them.
+            # Seen by the model: the frames it cited, marked with the pose model's points
+            # where it has usable ones and the coaching model's own where it does not
+            # (frames 1.5). No value is put on them.
             group = _seen_frames(finding, sent, view)
         elif side in ("left", "right"):
             group = frames_for(cited, view, cycles, side)
@@ -636,25 +640,39 @@ def _spread(frames: list, room: int) -> list:
     return [frames[round(k * step)] for k in range(room)]
 
 
+SEEN_SHOWS = {
+    "pose_estimator": "Frames in which this was seen, marked where the pose model placed the body.",
+    "gpt_generated": "Frames in which this was seen, marked where the coaching model located "
+    "the body.",
+    "hybrid": "Frames in which this was seen, marked from the pose model and the coaching "
+    "model together.",
+    "": "Frames of your video in which this was seen.",
+}
+
+
 def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
-    out = SuggestionFrames(
-        suggestion_id=finding.id,
-        feature="",
-        evidence="visual",
-        shows="Frames of your video in which this was seen. Nothing is drawn on them.",
-    )
+    out = SuggestionFrames(suggestion_id=finding.id, feature="", evidence="visual")
+    marks = {a.frame: a for a in getattr(finding, "annotations", []) or []}
     cited = [sent[i] for i in finding.visual_frames if i in sent]
-    # The frames the text itself names ("In F08–F10 …") are the ones the claim is about:
-    # they come first, and the others only fill what room is left (seen 2026-12-01: six
-    # of eleven cited frames were shown and four of those were not the named ones).
+    # The frames the model marked (its clearest, at most three asked for) are always shown;
+    # then the frames the text itself names ("In F08–F10 …"), which are the ones the claim
+    # is about (seen 2026-12-01: six of eleven cited frames were shown and four of those
+    # were not the named ones); the others only fill what room is left.
+    chosen = [f for f in cited if f.id in marks][:MAX_SEEN_FRAMES]
     named = [sent[i] for i in named_frames(finding.noticed, list(sent)) if i in sent]
-    named = [f for f in named if f in cited] or []
-    chosen = _spread(named, MAX_SEEN_FRAMES)
+    named = [f for f in named if f in cited and f not in chosen]
+    chosen += _spread(named, MAX_SEEN_FRAMES - len(chosen))
     rest = [f for f in cited if f not in chosen]
     chosen += _spread(rest, MAX_SEEN_FRAMES - len(chosen))
     cited = sorted(chosen, key=lambda f: f.t_s)
+    kinds = set()
     for f in cited:
         where = f"stroke cycle {f.cycle}" if f.cycle is not None else ""
+        mark = marks.get(f.id)
+        sk = frame_annotations.skeleton_for(view, f.frame_index, finding, mark)
+        callout = frame_annotations.callout_for(finding, f.id, f.cycle, sk, mark, list(f.crop))
+        if sk is not None:
+            kinds.add(sk.source)
         out.frames.append(
             ProblemFrame(
                 item_id=finding.id,
@@ -662,10 +680,14 @@ def _seen_frames(finding, sent: dict, view: PoseView) -> SuggestionFrames:
                 frame_index=f.frame_index,
                 cycle_index=f.cycle or 0,
                 caption=", ".join(x for x in (where, f.phase) if x),
-                plain=True,
+                plain=sk is None and callout is None,
                 focus=list(f.crop),
+                skeleton=sk,
+                callout=callout,
             )
         )
+    whole = "hybrid" if len(kinds) > 1 or "hybrid" in kinds else next(iter(kinds), "")
+    out.shows = SEEN_SHOWS[whole]
     if not out.frames:
         out.empty_reason = "no_trusted_frame"
     return out

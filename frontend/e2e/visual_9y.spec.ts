@@ -45,12 +45,13 @@ test("findings say where their evidence comes from, and seen ones show plain fra
   await expect(cards.nth(4)).toContainText("From the measurements");
   await expect(page.locator("main")).not.toContainText(/no measurement evidence/i);
 
-  // a seen finding: its own frames, as filmed; nothing drawn; no joint note
+  // a seen finding: its own frames, marked from the pose model with a callout (frames 1.5)
   await expect(open).toHaveAttribute("data-finding", "s1");
   const thumbs = stage.getByRole("button", { name: /^Frame at / });
   await expect(thumbs).toHaveCount(3);
-  await expect(page.getByText("Your video as filmed: nothing is drawn on these frames")).toBeVisible();
-  await expect(stage.locator('svg[aria-label^="Frame at"] circle')).toHaveCount(0);
+  await expect(page.getByText("Body points placed by the pose model on this frame")).toBeVisible();
+  await expect(stage.locator('svg[aria-label^="Frame at"] [data-marks="pose_estimator"]')).toHaveCount(1);
+  await expect(stage.locator('svg[aria-label^="Frame at"] [data-callout]')).toHaveCount(1);
   await expect(open).toContainText("What to try");
   await page.waitForTimeout(1200);
   await page.screenshot({ path: path.join(OUT, "TESTDATA-visual-1440.png"), fullPage: true, animations: "disabled" });
@@ -65,7 +66,7 @@ test("findings say where their evidence comes from, and seen ones show plain fra
   await cards.nth(4).locator("[data-open-finding]").click();
   await expect(open).toHaveAttribute("data-finding", "s5");
   await expect(stage.locator('svg[aria-label^="Frame at"] circle').first()).toBeVisible();
-  await expect(page.getByText("Your video as filmed: nothing is drawn on these frames")).toHaveCount(0);
+  await expect(stage.locator('svg[aria-label^="Frame at"] [data-marks]')).toHaveCount(0);
   // seen and measured: the measurement it names is linked from its row
   await cards.nth(1).locator("[data-open-finding]").click();
   await expect(open).toContainText("partly behind the arm");

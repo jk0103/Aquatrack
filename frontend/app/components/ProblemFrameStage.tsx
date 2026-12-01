@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { placeCallout, wrapWords } from "@/app/lib/callout";
+import { useEffect, useRef, useState } from "react";
 
 import {
   GaugeTile,
@@ -303,13 +304,32 @@ function AnnotatedFrame({
   // Only the view changes; every mark keeps its place on the image.
   const box = (closeUp && focusBox(frame)) || { x: 0, y: 0, w, h };
   const k = box.w / 400; // the example's callout is drawn on a 400-unit-wide frame
-  const said = frame.arrows.map((a) => a.label).join("; ");
+  const said = [...frame.arrows.map((a) => a.label), frame.callout?.text ?? ""]
+    .filter(Boolean)
+    .join("; ");
   // A picture that cannot be loaded (no link for it, or the link fails) is said to be
   // missing; the joints and the measured value of that frame are still drawn in its place.
   const [failed, setFailed] = useState(false);
   const missing = !url || failed;
+  // How many picture units one screen pixel is, so that a callout keeps a readable size on
+  // a phone, where the whole frame is a few hundred pixels wide.
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [unit, setUnit] = useState(0);
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const scale = Math.min(el.clientWidth / box.w, el.clientHeight / box.h);
+      setUnit(scale > 0 ? 1 / scale : 0);
+    };
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [box.w, box.h]);
   return (
     <svg
+      ref={svgRef}
       viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`}
       className="feedback-enter h-full w-full"
       preserveAspectRatio="xMidYMid meet"
@@ -362,7 +382,22 @@ function AnnotatedFrame({
           onError={() => setFailed(true)}
         />
       )}
-      {overlay && frame.skeleton && (
+      {overlay && frame.skeleton?.source && (
+        <MarkedOverlay skeleton={frame.skeleton} w={w} h={h} k={k} delayMs={delayMs / 2} />
+      )}
+      {overlay && frame.callout && (
+        <Callout
+          callout={frame.callout}
+          skeleton={frame.skeleton}
+          box={box}
+          unit={unit}
+          w={w}
+          h={h}
+          k={k}
+          delayMs={delayMs}
+        />
+      )}
+      {overlay && frame.skeleton && !frame.skeleton.source && (
         <SkeletonOverlay
           skeleton={frame.skeleton}
           w={w}
@@ -436,8 +471,9 @@ export function focusBox(
 ): { x: number; y: number; w: number; h: number } | null {
   const w = frame.width || 1280;
   const h = frame.height || 720;
-  if (frame.plain && frame.focus) {
-    // The picture as filmed: the part the model was shown, nothing else decided here.
+  if (frame.focus) {
+    // A frame of a seen finding: the part of the picture the coaching model was shown, so
+    // that its marks sit where it placed them.
     const [x0, y0, x1, y1] = frame.focus;
     return x1 - x0 >= 0.98 && y1 - y0 >= 0.98
       ? null
@@ -567,6 +603,161 @@ function SkeletonOverlay({
           />
         );
       })}
+    </g>
+  );
+}
+
+// Frames 1.5: the marks on a frame of a seen finding. Points from the pose model and from
+// the coaching model are drawn alike (the source is kept in the data, not ranked here); a
+// line or an area the coaching model marked is drawn under them. No angle is drawn.
+function MarkedOverlay({
+  skeleton,
+  w,
+  h,
+  k,
+  delayMs,
+}: {
+  skeleton: FrameSkeleton;
+  w: number;
+  h: number;
+  k: number;
+  delayMs: number;
+}) {
+  const at = new Map(skeleton.joints.map((j) => [j.name, j] as const));
+  const px = (p: [number, number]): [number, number] => [p[0] * w, p[1] * h];
+  return (
+    <g
+      className="feedback-enter"
+      style={{ animationDelay: `${delayMs}ms` }}
+      data-marks={skeleton.source}
+    >
+      {skeleton.regions.map((r, n) => {
+        const pts = r.points.map((p) => px(p).join(",")).join(" ");
+        return r.kind === "area" ? (
+          <polygon
+            key={n}
+            points={pts}
+            fill="#fbbf24"
+            fillOpacity={0.22}
+            stroke="#fbbf24"
+            strokeWidth={1.6 * k}
+            strokeLinejoin="round"
+          />
+        ) : (
+          <polyline
+            key={n}
+            points={pts}
+            fill="none"
+            stroke="#fbbf24"
+            strokeWidth={2 * k}
+            strokeDasharray={`${5 * k} ${4 * k}`}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        );
+      })}
+      {skeleton.segments.map(([a, b]) => {
+        const ja = at.get(a);
+        const jb = at.get(b);
+        if (!ja || !jb) return null;
+        const [x1, y1] = px(ja.at);
+        const [x2, y2] = px(jb.at);
+        return (
+          <g key={`${a}-${b}`}>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#0c4a6e" strokeOpacity={0.45} strokeWidth={4.2 * k} strokeLinecap="round" />
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#fff" strokeWidth={2.2 * k} strokeLinecap="round" />
+          </g>
+        );
+      })}
+      {skeleton.joints.map((j) => {
+        const [cx, cy] = px(j.at);
+        return (
+          <circle
+            key={j.name}
+            cx={cx}
+            cy={cy}
+            r={3.8 * k}
+            fill="#fff"
+            stroke="#0284c7"
+            strokeWidth={1.6 * k}
+            data-source={j.source}
+          >
+            <title>{j.note ? `${j.name}: ${j.note}` : j.name}</title>
+          </circle>
+        );
+      })}
+    </g>
+  );
+}
+
+const CALLOUT_CHARS = 30; // characters per line before wrapping
+const CALLOUT_LINES = 4;
+
+function Callout({
+  callout,
+  skeleton,
+  box,
+  unit,
+  w,
+  h,
+  k,
+  delayMs,
+}: {
+  callout: NonNullable<ProblemFrame["callout"]>;
+  skeleton: FrameSkeleton | null;
+  box: { x: number; y: number; w: number; h: number };
+  unit: number; // picture units per screen pixel (0 before it is measured)
+  w: number;
+  h: number;
+  k: number;
+  delayMs: number;
+}) {
+  // Bigger type when the view is narrow (a phone), so it stays readable.
+  // At least 11 screen pixels, and as large as the frame allows on a wide screen.
+  const font = Math.max(12.5 * k, 11 * unit);
+  const pad = font * 0.64;
+  const fits = Math.floor((box.w * 0.9 - 2 * pad) / (font * 0.53));
+  const all = wrapWords(callout.text, Math.max(18, Math.min(CALLOUT_CHARS, fits)));
+  const lines =
+    all.length > CALLOUT_LINES
+      ? [...all.slice(0, CALLOUT_LINES - 1), `${all.slice(CALLOUT_LINES - 1).join(" ")}`]
+      : all;
+  const longest = Math.max(...lines.map((l) => l.length));
+  const size = {
+    w: Math.min(longest * font * 0.53 + 2 * pad, box.w * 0.92),
+    h: lines.length * font * 1.25 + 2 * pad - font * 0.25,
+  };
+  const anchor: [number, number] = [callout.to[0] * w, callout.to[1] * h];
+  const ys = [
+    ...(skeleton?.joints ?? []).map((j) => j.at[1] * h),
+    ...(skeleton?.regions ?? []).flatMap((r) => r.points.map((p) => p[1] * h)),
+    anchor[1],
+  ];
+  const body = { y0: Math.min(...ys), y1: Math.max(...ys) };
+  const at = placeCallout(box, body, anchor, size, 14 * k);
+  const pointer = callout.joint !== "" || (skeleton?.regions.length ?? 0) > 0;
+  const fromY = at.above ? at.y + size.h : at.y;
+  const fromX = Math.min(Math.max(anchor[0], at.x + 10 * k), at.x + size.w - 10 * k);
+  return (
+    <g
+      className="feedback-enter"
+      style={{ animationDelay: `${delayMs}ms` }}
+      data-callout={callout.source}
+    >
+      {pointer && (
+        <>
+          <line x1={fromX} y1={fromY} x2={anchor[0]} y2={anchor[1]} stroke="#fbbf24" strokeWidth={1.6 * k} />
+          <circle cx={anchor[0]} cy={anchor[1]} r={5 * k} fill="#fbbf24" stroke="#fff" strokeWidth={1.5 * k} />
+        </>
+      )}
+      <rect x={at.x} y={at.y} width={size.w} height={size.h} rx={7 * k} fill="#fbbf24" />
+      <text x={at.x + pad} y={at.y + pad + font * 0.82} fontSize={font} fontWeight={600} fill="#0f172a">
+        {lines.map((l, n) => (
+          <tspan key={n} x={at.x + pad} dy={n ? font * 1.25 : 0}>
+            {l}
+          </tspan>
+        ))}
+      </text>
     </g>
   );
 }

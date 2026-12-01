@@ -37,6 +37,7 @@ from aquatrack import __version__
 from aquatrack.analysis import advice_evidence, claim_evidence, domains, motion_profile
 from aquatrack.contracts import (
     Advice,
+    AdviceAnnotation,
     AdviceAreaReview,
     AdviceAssessment,
     AdviceFinding,
@@ -47,6 +48,9 @@ from aquatrack.contracts import (
     AdviceSuggestion,
     AdviceVisual,
     AnalysisResult,
+    AnnotationPoint,
+    AnnotationRegion,
+    FramePoint,
 )
 from aquatrack.training import library
 
@@ -58,7 +62,9 @@ log = logging.getLogger("aquatrack.advice")
 # measurements support, refine or challenge that.
 # 2026.12-2: a measurement is named as support only when it measures the same body part at
 # the same moment; what is seen in pictures is worded as it appears, with a cue to check.
-PROMPT_VERSION = "2026.12-2"
+# 2026.12-3: for what it saw, the model marks the body points on the frames it cites, with a
+# short callout per frame, so the finding can be drawn where the pose model has no point.
+PROMPT_VERSION = "2026.12-3"
 DEFAULT_MODEL = "gpt-6.2-astra"
 DEFAULT_REASONING = "high"
 DEFAULT_MAX_OUTPUT_TOKENS = 40000  # includes reasoning tokens
@@ -112,6 +118,11 @@ AREAS = {
 EVIDENCE_SOURCES = ["visual", "measured", "both"]
 PATTERNS = ["posture", "movement", "between_cycles"]
 FRAME_ID = re.compile(r"\bF\d{2,3}\b")
+# The body points the model may mark on a frame (advice 1.9).
+POINT_NAMES = ["head", "shoulder", "elbow", "wrist", "hand", "hip", "knee", "ankle", "foot"]
+MAX_ANNOTATED_FRAMES = 6  # per finding: the most a stage shows (advice_frames.MAX_SEEN_FRAMES)
+MAX_CALLOUT_WORDS = 24
+MAX_REGIONS = 3
 
 SYSTEM = """Act as an experienced freestyle swimming coach reviewing a swimmer's actual \
 underwater video, filmed from the side. You are given:
@@ -191,6 +202,18 @@ when it points the other way, "no_measurement" when there is none for it.
 arm, refraction, a single frame, a limited measurement), in one sentence; empty if none.
   - cycles_supporting: in how many stroke cycles it is seen or measured; times_s: the times \
 of the frames or events you mean.
+  - annotations: for "visual" and "both", mark the point on up to three of the frames you \
+cite (the clearest ones), so the swimmer can see it on the picture. For each: the frame id; \
+the side ("left", "right", or "" when it is not one side); the body part; the body points \
+involved, named from the list, each at x and y from 0 to 1 across and down the picture as \
+you were shown it (0, 0 is its top-left corner), with a few words on a point where that \
+helps; the pairs of points to join ("shoulder-elbow"); a line or an area when points alone \
+do not show it (a bend at the hips, the path of the hand); one callout of at most 20 words \
+saying what this frame shows, worded as it appears ("The left elbow looks almost straight \
+here as the hand passes under the shoulder"); and how clearly that frame shows it. Mark \
+only what you can locate in that picture and leave out a point you cannot see. The marks \
+show where to look: they are not measurements, and no angle or distance is read from them. \
+Empty for "measured".
 - Whole-cycle timing and the timing of a phase are different things. cycle_duration is the \
 time from one mid-pull to the next: it says that a whole stroke cycle was shorter or longer, \
 not which part of it was. Say that a particular phase (the reach, the catch, the pull) took \
@@ -272,6 +295,37 @@ SCHEMA = _obj(
                 "enum": ["agrees", "disagrees", "no_measurement"],
             },
             limitations=_STR,
+            annotations={
+                "type": "array",
+                "items": _obj(
+                    frame=_STR,
+                    side={"type": "string", "enum": ["left", "right", ""]},
+                    body_part=_STR,
+                    points={
+                        "type": "array",
+                        "items": _obj(
+                            name={"type": "string", "enum": POINT_NAMES},
+                            x={"type": "number"},
+                            y={"type": "number"},
+                            note=_STR,
+                        ),
+                    },
+                    connections=_REFS,
+                    regions={
+                        "type": "array",
+                        "items": _obj(
+                            label=_STR,
+                            kind={"type": "string", "enum": ["line", "area"]},
+                            points={
+                                "type": "array",
+                                "items": _obj(x={"type": "number"}, y={"type": "number"}),
+                            },
+                        ),
+                    },
+                    callout=_STR,
+                    certainty={"type": "string", "enum": ["clear", "likely", "unsure"]},
+                ),
+            },
         ),
     },
     area_review={
@@ -889,6 +943,111 @@ class Checker:
         return reasons
 
 
+def _unit(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if 0.0 <= f <= 1.0 else None
+
+
+def _to_picture(crop, x: float, y: float) -> FramePoint:
+    """A point of the cut-out the model was shown, as 0-1 of the whole picture."""
+    x0, y0, x1, y1 = (list(crop) + [0.0, 0.0, 1.0, 1.0])[:4] if crop else (0.0, 0.0, 1.0, 1.0)
+    return FramePoint(x=round(x0 + x * (x1 - x0), 4), y=round(y0 + y * (y1 - y0), 4))
+
+
+def callout_problems(text: str, checker: "Checker") -> list[str]:
+    """Why a callout cannot be shown: the checks every sentence of a finding passes."""
+    reasons = checker.common([text], [], [])
+    if IDEAL.search(text):
+        reasons.append("prescribes an ideal angle or position")
+    if NOT_OBSERVABLE.search(text):
+        reasons.append("states something that is not visible")
+    if set(FRAME_ID.findall(text)) - set(checker.frames):
+        reasons.append("names a frame that was not sent")
+    if len(text.split()) > MAX_CALLOUT_WORDS:
+        reasons.append("too long for a callout")
+    return reasons
+
+
+def annotations_of(item: dict, checker: "Checker") -> list[AdviceAnnotation]:
+    """The model's marks on the frames a finding cites, kept where they hold: the frame was
+    sent and is cited by this finding, points lie in the picture and are named from the list,
+    and the callout passes the text checks. A mark that does not hold is left out on its own;
+    it never takes the finding down with it."""
+    if checker.source(item) == "measured":
+        return []
+    cited = {f["id"] for f in checker.cited_frames(item)}
+    out: list[AdviceAnnotation] = []
+    for raw in item.get("annotations") or []:
+        if not isinstance(raw, dict):
+            continue
+        fid = str(raw.get("frame") or "")
+        if fid not in cited or any(a.frame == fid for a in out):
+            continue
+        sent = checker.frames[fid]
+        crop = sent.get("crop")
+        points: list[AnnotationPoint] = []
+        for p in raw.get("points") or []:
+            name = str((p or {}).get("name") or "")
+            x, y = _unit((p or {}).get("x")), _unit((p or {}).get("y"))
+            if name not in POINT_NAMES or x is None or y is None:
+                continue
+            if any(q.name == name for q in points):
+                continue
+            at = _to_picture(crop, x, y)
+            note = str((p or {}).get("note") or "").strip()
+            if note and callout_problems(note, checker):
+                note = ""
+            points.append(AnnotationPoint(name=name, x=at.x, y=at.y, note=note[:80]))
+        names = {q.name for q in points}
+        connections = []
+        for c in raw.get("connections") or []:
+            a, _, b = str(c).partition("-")
+            if a in names and b in names and a != b and f"{a}-{b}" not in connections:
+                connections.append(f"{a}-{b}")
+        regions: list[AnnotationRegion] = []
+        for r in (raw.get("regions") or [])[:MAX_REGIONS]:
+            kind = (r or {}).get("kind")
+            pts = [
+                _to_picture(crop, x, y)
+                for q in (r or {}).get("points") or []
+                if (x := _unit((q or {}).get("x"))) is not None
+                and (y := _unit((q or {}).get("y"))) is not None
+            ]
+            if kind not in ("line", "area") or len(pts) < (2 if kind == "line" else 3):
+                continue
+            label = str((r or {}).get("label") or "").strip()
+            if label and callout_problems(label, checker):
+                label = ""
+            regions.append(AnnotationRegion(label=label[:60], kind=kind, points=pts[:24]))
+        callout = " ".join(str(raw.get("callout") or "").split())
+        if callout and callout_problems(callout, checker):
+            callout = ""
+        if not points and not regions and not callout:
+            continue
+        side = raw.get("side") if raw.get("side") in ("left", "right") else ""
+        certainty = raw.get("certainty")
+        out.append(
+            AdviceAnnotation(
+                frame=fid,
+                frame_index=int(sent.get("frame_index") or 0),
+                t_s=float(sent.get("t_s") or 0.0),
+                body_part=str(raw.get("body_part") or "")[:60],
+                side=side,
+                callout=callout,
+                points=points,
+                connections=connections,
+                regions=regions,
+                certainty=certainty if certainty in ("clear", "likely", "unsure") else "likely",
+            )
+        )
+        if len(out) >= MAX_ANNOTATED_FRAMES:
+            break
+    return out
+
+
 def _summary_of_shown(suggestions: list, noted: list) -> str:
     """One or two plain sentences on the findings a result shows. Used in place of the
     model's summary when part of its answer was dropped; "" when nothing is shown (the
@@ -1134,6 +1293,7 @@ def check(answer: dict, profile: dict, frames: list[dict] | None = None) -> dict
                 comparison_role=placement.role if comparison is not None else "",
                 focus_cycles=placement.focus,
                 assessment=AdviceAssessment(**assessment) if assessment else None,
+                annotations=annotations_of(item, checker),
             )
         )
     # Measured evidence first: an exploratory suggestion never leads the list.

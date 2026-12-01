@@ -228,3 +228,19 @@ checks on measured pieces are those of 1.6. Sections above that say the model re
 measurements only describe advice up to 1.6. Not deployed, and no model has been called
 with frames.
 
+## Advice 1.9 (2026-12-02): the model marks what it saw
+
+Prompt `2026.12-3`. For a finding it saw ("visual" or "both") the model may mark up to three of
+the frames it cites: the body points (head, shoulder, elbow, wrist, hand, hip, knee, ankle,
+foot) at x and y from 0 to 1 of the picture as it was shown, the pairs to join, a line or an
+area, a callout of at most 20 words and how clearly that frame shows it. The prompt says the
+marks show where to look and are not measurements.
+
+Checks (`advice.annotations_of`): the frame was sent and is cited by this finding; points lie
+inside the picture and are named from the list; they are mapped from the cut-out to the whole
+picture by code; the callout, point notes and region labels pass the same checks as the
+finding's sentences (numbers from the input only, no ideal angle, nothing invisible stated as
+seen, no unknown frame or cycle, short). A mark that fails is dropped on its own and never takes
+the finding down. A measured finding carries no marks. Stored as `AdviceSuggestion.annotations`
+with `source` "gpt_generated". Frames: `docs/ADVICE_FRAMES.md`, "Frames 1.5".
+

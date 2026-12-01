@@ -1185,6 +1185,12 @@ class FrameJoint(BaseModel):
     name: str  # "shoulder", "elbow", "wrist", "hip", "knee", "ankle", "head"
     at: tuple[float, float]  # 0-1 of the stored image
     verified: bool = True
+    # Frames 1.5: who placed the point. "pose_estimator" (the pose model, as before) or
+    # "gpt_generated" (placed by the coaching model on a frame it was shown and cited, for a
+    # finding it made). A generated point shows where to look; no angle or distance is ever
+    # computed from it.
+    source: Literal["pose_estimator", "gpt_generated"] = "pose_estimator"
+    note: str = ""  # the coaching model's own few words on the point, when it gave some
 
 
 class FramePoint(BaseModel):
@@ -1205,6 +1211,32 @@ class FrameSkeleton(BaseModel):
     # The path one joint took up to this frame (the model's own points, oldest first).
     trail_of: str = ""
     trail: list[FramePoint] = []
+    # Frames 1.5: where the drawn points come from as a whole: "pose_estimator", "gpt_generated"
+    # or "hybrid" (some of each; each joint names its own). "" on earlier records (the pose).
+    source: Literal["", "pose_estimator", "gpt_generated", "hybrid"] = ""
+    # Lines or areas the coaching model marked when a point alone does not show it.
+    regions: list["AnnotationRegion"] = []
+
+
+class AnnotationRegion(BaseModel):
+    """A line (two points or more, open) or an area (three or more, closed) marked on a
+    frame, 0-1 of the stored image."""
+
+    label: str = ""
+    kind: Literal["line", "area"] = "line"
+    points: list[FramePoint] = []
+    source: Literal["gpt_generated"] = "gpt_generated"
+
+
+class FrameCallout(BaseModel):
+    """Frames 1.5: one short sentence on a frame, tied to the body point it is about.
+    `source`: "model" when the coaching model wrote it for this frame, "finding" when code
+    took it from the finding's own stored text. Never a number that is not in the finding."""
+
+    text: str
+    to: tuple[float, float]  # the body point, 0-1 of the stored image
+    joint: str = ""  # e.g. "left elbow"
+    source: Literal["model", "finding"] = "finding"
 
 
 class ProblemFrame(BaseModel):
@@ -1237,6 +1269,8 @@ class ProblemFrame(BaseModel):
     # shown and cited). `focus`: the part of the picture to look at, 0-1.
     plain: bool = False
     focus: list[float] = []
+    # Frames 1.5: what a frame of a seen finding says, on the frame itself.
+    callout: FrameCallout | None = None
 
 
 class ProblemFrames(BaseModel):
@@ -1261,7 +1295,9 @@ class ProblemFrames(BaseModel):
 # 1.1: frames say which measured value they stand for. 1.2: observations have frames too.
 # 1.3: every finding (any number) has its group, with kind, domain and frame ids.
 # 1.4: a finding that rests on what was seen has the frames the model cited, as filmed.
-ADVICE_FRAMES_VERSION = "1.4"
+# 1.5: those frames are annotated: the pose model's points where it has usable ones, the
+# coaching model's own points where it does not (each point names its source), a callout.
+ADVICE_FRAMES_VERSION = "1.5"
 
 
 class SuggestionFrames(BaseModel):
@@ -1279,7 +1315,7 @@ class SuggestionFrames(BaseModel):
     # How far the frames can be relied on: "tracked" (every drawn joint is one the analysis
     # stands behind), "estimated" (some are the pose model's estimate only), "exploratory"
     # (leg positions, never a verified measurement).
-    # 1.4: "visual": the frames the model cited for what it saw; nothing is drawn on them.
+    # 1.4: "visual": the frames the model cited for what it saw (annotated from 1.5).
     evidence: Literal["tracked", "estimated", "exploratory", "visual"] = "tracked"
     frames: list[ProblemFrame] = []  # at most three
     # Why there are none: "no_frame_rule" (what the suggestion cites cannot be shown in a
@@ -1323,7 +1359,9 @@ class AdviceFrames(BaseModel):
 # 1.8: a named measurement counts as support only when it measures the claim's body part at
 # the claim's moment; the card's headline comparison is about the claim's own cycles; how
 # sure a finding is is stored in four parts (`assessment`).
-ADVICE_VERSION = "1.8"
+# 1.9: the model marks the body on the frames it cites (`annotations`), so that what it saw
+# can be drawn where the pose model has no usable point. Checked like the rest of the answer.
+ADVICE_VERSION = "1.9"
 
 AdviceCategory = Literal[
     "timing", "arm_path", "body_alignment", "legs", "head", "breathing", "other"
@@ -1459,6 +1497,37 @@ class AdviceSuggestion(BaseModel):
     comparison_role: Literal["", "primary", "supplementary"] = ""
     focus_cycles: list[int] = []
     assessment: "AdviceAssessment | None" = None
+    # Advice 1.9: where the coaching model marked the body on the frames it cited, so that
+    # the finding can be shown on the frame even where the pose model has no usable point.
+    annotations: list["AdviceAnnotation"] = []
+
+
+class AnnotationPoint(BaseModel):
+    """A body point the coaching model placed, 0-1 of the whole picture (mapped by code from
+    the cut-out it was shown)."""
+
+    name: str  # head, shoulder, elbow, wrist, hand, hip, knee, ankle, foot
+    x: float
+    y: float
+    note: str = ""
+
+
+class AdviceAnnotation(BaseModel):
+    """Advice 1.9: the coaching model's marks on one frame it cited for a finding. Checked by
+    code: the frame was sent and is cited by the finding, every point lies in the picture,
+    names are from the list, and the callout passes the same text checks as the finding."""
+
+    frame: str  # the id of the frame that was sent ("F08")
+    frame_index: int = 0  # video frame number
+    t_s: float = 0.0
+    body_part: str = ""
+    side: str = ""  # "left" / "right" when the model named one
+    callout: str = ""  # "" when it failed the checks or none was given
+    points: list[AnnotationPoint] = []
+    connections: list[str] = []  # "shoulder-elbow"
+    regions: list[AnnotationRegion] = []
+    certainty: Literal["clear", "likely", "unsure"] = "likely"
+    source: Literal["gpt_generated"] = "gpt_generated"
 
 
 class AdviceMeasurementLink(BaseModel):
@@ -1607,3 +1676,4 @@ class Advice(BaseModel):
 
 
 AdviceSuggestion.model_rebuild()
+FrameSkeleton.model_rebuild()

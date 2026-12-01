@@ -336,3 +336,12 @@ and an answer to prompt `2026.12-2` have not been produced yet.
 Mac; the plan says what recording is needed, the review checklist, the one-run procedure and
 its cost. `scripts/review_sheet.py` writes a reviewer's worksheet from a saved result.
 
+## Phase 10D: GPT visual findings drawn on their frames (2026-12-02, local)
+
+`docs/PHASE_10D_VISUAL_FINDINGS.md`. Advice 1.9 (prompt `2026.12-3`): the model may mark body
+points, lines and a callout on the frames it cites; checked, stored with their source. Frames
+1.5: a seen finding's frames carry the pose model's points, the model's points where the pose
+has none, or both (one limb from one source), and a callout. Implemented and tested (unit and
+browser, on the real 9Z result and hand-placed marks in the model's format). Not deployed; no
+model has answered prompt `2026.12-3` yet, so model-placed marks have not been seen.
+

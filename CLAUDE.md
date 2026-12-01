@@ -253,16 +253,24 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   on real data. Advice 1.8 (`docs/PHASE_10A_CLAIM_EVIDENCE.md`; deployed in
   `cpu-10b`, `docs/PHASE_10B_RELEASE.md`, no analysis run with it yet): a measurement supports a seen claim only when it measures the same body part at
   the same moment, the card's headline is the claim's own cycles, and certainty is stored in
-  four parts (visibility, strength of what was seen, measurement, interpretation). Model `gpt-6.2-astra`, reasoning high; off unless
+  four parts (visibility, strength of what was seen, measurement, interpretation). Advice 1.9,
+  prompt `2026.12-3` (`docs/PHASE_10D_VISUAL_FINDINGS.md`, local only, not deployed, no model
+  answer to it yet): the model marks body points and a callout on the frames it cites. Model `gpt-6.2-astra`, reasoning high; off unless
   `AQUATRACK_ADVICE_PROVIDER=openai` and `OPENAI_API_KEY` are set. One call per analysis,
   stored once (`videos/{id}/advice/{id}`); opening a result never calls a model. The app
   must stay useful when the API is unavailable (deterministic fallback). Bump
   `PROMPT_VERSION` / `ADVICE_VERSION` / `PROFILE_VERSION` on any change.
-- Frames for AI suggestions (`analysis/advice_frames.py`, `docs/ADVICE_FRAMES.md`): code
-  chooses the moments from the stroke events a suggestion cites; the model never picks a
-  frame or a coordinate. Only that frame's own joints are drawn, never an ideal position;
+- Frames for AI suggestions (`analysis/advice_frames.py`, `docs/ADVICE_FRAMES.md`): for a
+  measured suggestion code chooses the moments from the stroke events it cites and the model
+  picks no frame or coordinate. Only that frame's own joints are drawn, never an ideal position;
   unverified joints (arm outside a followed pull, far arm, legs) are drawn as estimates and
-  state no angle. The stage shows one topic at a time and keeps the labels apart (Measured /
+  state no angle. Seen findings (owner's direction, 2026-12-02: GPT visual findings are
+  first-class, of the same standing as the pose model's): shown on the frames the model cited
+  and drawn there (frames 1.5, `analysis/frame_annotations.py`): the pose model's usable points,
+  the model's own points where the pose has none (advice 1.9 `annotations`, checked; one limb
+  from one source), each point naming its source ("pose_estimator" / "gpt_generated", the frame
+  "hybrid" when mixed), drawn alike on the page, with a short callout from the model or the
+  finding's own text. No angle, distance or value is ever read from a generated point. The stage shows one topic at a time and keeps the labels apart (Measured /
   AI suggestion / tentative / exploratory). Stored once at
   `videos/{id}/frames/advice-{adviceId}`; opening a result generates nothing.
 - Coaching card (owner's instruction, 2026-11-30, replaces "numbers folded away" for AI

@@ -25,7 +25,7 @@ const topics = buildTopics([], null, advice, frames);
 const by = (title: string) => topics.find((t) => t.title.startsWith(title))!;
 
 test("the evidence source of every finding is read and named apart", () => {
-  assert.equal(advice.version, "1.8");
+  assert.equal(advice.version, "1.9");
   assert.ok(advice.framesShown > 0);
   assert.deepEqual(
     advice.suggestions.map((s) => s.evidenceSource),
@@ -43,13 +43,15 @@ test("the evidence source of every finding is read and named apart", () => {
   for (const t of topics) assert.ok(!/no measurement evidence/i.test(JSON.stringify(coachCopy(t))));
 });
 
-test("a seen finding is shown with the frames it cites, as filmed, and says so", () => {
+test("a seen finding is shown on the frames it cites, marked, and says who placed the marks", () => {
   const legs = by("Legs stay below");
   assert.equal(legs.evidence, "visual");
   assert.equal(legs.frames.length, 3);
-  assert.ok(legs.frames.every((f) => f.plain && f.skeleton === null && f.arrows.length === 0));
+  // frames 1.5: the pose model's points and a callout, no arrow and no value
+  assert.ok(legs.frames.every((f) => !f.plain && f.skeleton?.source === "pose_estimator"));
+  assert.ok(legs.frames.every((f) => f.arrows.length === 0 && f.callout !== null));
   assert.ok(legs.frames.every((f) => f.focus && f.focus.length === 4 && f.measure === ""));
-  assert.equal(evidenceNote(legs), "Your video as filmed: nothing is drawn on these frames");
+  assert.equal(evidenceNote(legs), "Body points placed by the pose model on this frame");
   assert.equal(legs.note, "");
   // a measured finding keeps its drawn frames, and the two kinds are never mixed in a group
   const rhythm = by("Example rhythm");

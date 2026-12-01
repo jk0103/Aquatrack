@@ -533,7 +533,9 @@ def test_the_area_review_describes_and_invents_neither_numbers_nor_frames(swim):
 # ---------- the frames a finding is shown with ----------
 
 
-def test_a_seen_finding_is_shown_with_the_frames_it_cites_and_nothing_is_drawn(swim):
+def test_a_seen_finding_is_shown_on_the_frames_it_cites_marked_from_the_pose(swim):
+    """Frames 1.5 (owner's direction, 2026-12-02): a seen finding is drawn on its frames.
+    Before, those frames were shown as filmed with nothing drawn on them."""
     pack = package(swim)
     seqs = list(by_sequence(pack).values())
     cited = [seqs[0][0], seqs[1][0], seqs[-1][0]]
@@ -555,7 +557,11 @@ def test_a_seen_finding_is_shown_with_the_frames_it_cites_and_nothing_is_drawn(s
     assert [f.frame_index for f in visual.frames] == [sent[i].frame_index for i in cited]
     assert [f.t_s for f in visual.frames] == [pytest.approx(sent[i].t_s) for i in cited]
     for f in visual.frames:
-        assert f.plain and f.skeleton is None and f.arrows == [] and f.measure == ""
+        assert not f.plain and f.arrows == [] and f.measure == ""
+        # the pose model's own points, no angle drawn from them, and a callout
+        assert f.skeleton is not None and f.skeleton.source == "pose_estimator"
+        assert all(j.source == "pose_estimator" for j in f.skeleton.joints)
+        assert f.skeleton.angle_deg is None and f.callout is not None
         assert len(f.focus) == 4 and f.frame_id == f"{visual.suggestion_id}-{f.frame_index}"
     measured = groups[next(s.id for s in made.suggestions if s.evidence_source == "measured")]
     assert measured.evidence != "visual" and all(not f.plain for f in measured.frames)

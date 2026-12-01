@@ -2,7 +2,7 @@
  "_case": "Two recommendations (body position, arm technique) from a FAKE model answer and one observation (kick & leg position), each with its own frames.",
  "_example": "EXAMPLE DATA, NOT A SWIMMER'S RESULT. A synthetic swimmer through the real pipeline; per-cycle values put in by hand and a fake model answer where the case needs them.",
  "advice": {
-  "advice_version": "1.8",
+  "advice_version": "1.9",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "analysis_schema_version": "1.4",
   "area_review": [],
@@ -281,13 +281,14 @@
   ],
   "profile_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "profile_version": "1.5",
-  "prompt_version": "2026.12-2",
+  "prompt_version": "2026.12-3",
   "reasoning_effort": "high",
   "rejected": [],
   "source": "ai",
   "suggestions": [
    {
     "agreement": "",
+    "annotations": [],
     "assessment": null,
     "body_part": "",
     "category": "body_alignment",
@@ -426,6 +427,7 @@
    },
    {
     "agreement": "",
+    "annotations": [],
     "assessment": null,
     "body_part": "",
     "category": "arm_path",
@@ -895,7 +897,7 @@
   "advice_id": "example-advice",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "created_at": "2026-11-30T00:00:00+00:00",
-  "frames_version": "1.4",
+  "frames_version": "1.5",
   "kind": "advice",
   "suggestions": [
    {
@@ -919,6 +921,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 2: body line angle: 4.5\u00b0 (typical 4.5\u00b0)",
       "cycle_end_s": 2.72,
       "cycle_index": 2,
@@ -946,6 +949,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -954,6 +959,8 @@
           0.4925
          ],
          "name": "hip",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -962,14 +969,18 @@
           0.49
          ],
          "name": "ankle",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-hip",
         "hip-ankle"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },
@@ -992,6 +1003,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 5: body line angle: 24.0\u00b0, 19.5\u00b0 more than the typical 4.5\u00b0",
       "cycle_end_s": 6.32,
       "cycle_index": 5,
@@ -1019,6 +1031,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1027,6 +1041,8 @@
           0.4925
          ],
          "name": "hip",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1035,14 +1051,18 @@
           0.49
          ],
          "name": "ankle",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-hip",
         "hip-ankle"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },
@@ -1065,6 +1085,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 6: body line angle: 4.5\u00b0 (typical 4.5\u00b0)",
       "cycle_end_s": 7.52,
       "cycle_index": 6,
@@ -1092,6 +1113,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1100,6 +1123,8 @@
           0.4925
          ],
          "name": "hip",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1108,14 +1133,18 @@
           0.49
          ],
          "name": "ankle",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-hip",
         "hip-ankle"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },
@@ -1150,6 +1179,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 3: Reach: the interval starts here",
       "cycle_end_s": 3.92,
       "cycle_index": 3,
@@ -1177,6 +1207,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1185,6 +1217,8 @@
           0.5331
          ],
          "name": "elbow",
+         "note": "",
+         "source": "pose_estimator",
          "verified": false
         },
         {
@@ -1193,14 +1227,18 @@
           0.6252
          ],
          "name": "wrist",
+         "note": "",
+         "source": "pose_estimator",
          "verified": false
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-elbow",
         "elbow-wrist"
        ],
        "side": "left",
+       "source": "",
        "trail": [
         {
          "x": 0.7347,
@@ -1260,6 +1298,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 3: catch 0.83 s after reach, 0.47 s longer than the typical 0.36 s",
       "cycle_end_s": 3.92,
       "cycle_index": 3,
@@ -1287,6 +1326,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1295,6 +1336,8 @@
           0.5647
          ],
          "name": "elbow",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1303,14 +1346,18 @@
           0.6757
          ],
          "name": "wrist",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-elbow",
         "elbow-wrist"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },
@@ -1333,6 +1380,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 4: catch 0.36 s after reach (typical 0.36 s)",
       "cycle_end_s": 5.12,
       "cycle_index": 4,
@@ -1360,6 +1408,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1368,6 +1418,8 @@
           0.5
          ],
          "name": "elbow",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1376,14 +1428,18 @@
           0.6172
          ],
          "name": "wrist",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-elbow",
         "elbow-wrist"
        ],
        "side": "left",
+       "source": "",
        "trail": [
         {
          "x": 0.8098,
@@ -1431,6 +1487,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 3: legs against the trunk line: -9.5\u00b0 (typical -9.5\u00b0)",
       "cycle_end_s": 3.92,
       "cycle_index": 3,
@@ -1458,6 +1515,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1466,6 +1525,8 @@
           0.4925
          ],
          "name": "hip",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1474,14 +1535,18 @@
           0.49
          ],
          "name": "ankle",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-hip",
         "hip-ankle"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },
@@ -1504,6 +1569,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 4: legs against the trunk line: -25.0\u00b0, 15.5\u00b0 less than the typical -9.5\u00b0",
       "cycle_end_s": 5.12,
       "cycle_index": 4,
@@ -1531,6 +1597,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1539,6 +1607,8 @@
           0.4925
          ],
          "name": "hip",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1547,14 +1617,18 @@
           0.49
          ],
          "name": "ankle",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-hip",
         "hip-ankle"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },
@@ -1577,6 +1651,7 @@
         ]
        }
       ],
+      "callout": null,
       "caption": "Cycle 7: legs against the trunk line: -9.5\u00b0 (typical -9.5\u00b0)",
       "cycle_end_s": 8.72,
       "cycle_index": 7,
@@ -1604,6 +1679,8 @@
           0.4925
          ],
          "name": "shoulder",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1612,6 +1689,8 @@
           0.4925
          ],
          "name": "hip",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         },
         {
@@ -1620,14 +1699,18 @@
           0.49
          ],
          "name": "ankle",
+         "note": "",
+         "source": "pose_estimator",
          "verified": true
         }
        ],
+       "regions": [],
        "segments": [
         "shoulder-hip",
         "hip-ankle"
        ],
        "side": "left",
+       "source": "",
        "trail": [],
        "trail_of": ""
       },

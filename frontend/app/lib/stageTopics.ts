@@ -205,7 +205,7 @@ export const LABEL_TEXT: Record<TopicLabel, string> = {
 // One line under the stage on how far the drawn joints can be relied on.
 export function evidenceNote(topic: StageTopic): string {
   if (!topic.frames.length) return "";
-  if (topic.evidence === "visual") return "Your video as filmed: nothing is drawn on these frames";
+  if (topic.evidence === "visual") return seenNote(topic.frames);
   if (topic.evidence === "exploratory")
     return "Leg positions are the pose model's drawing, not a verified measurement";
   if (topic.evidence === "estimated")
@@ -213,6 +213,21 @@ export function evidenceNote(topic: StageTopic): string {
   return topic.frames.some((f) => f.skeleton)
     ? "Joints placed from this frame's own pose"
     : "Arrows placed from this frame's pose";
+}
+
+// What is drawn on the frames of a finding the AI coach saw (frames 1.5): who placed the
+// points, said plainly. Earlier records have nothing drawn on them.
+export function seenNote(frames: StageTopic["frames"]): string {
+  const kinds = new Set(frames.map((f) => f.skeleton?.source ?? "").filter(Boolean));
+  if (!kinds.size)
+    return frames.some((f) => f.callout)
+      ? "What the AI coach pointed out, on your video"
+      : "Your video as filmed: nothing is drawn on these frames";
+  if (kinds.size > 1 || kinds.has("hybrid"))
+    return "Body points from the pose model and the AI coach, as each placed them";
+  return kinds.has("gpt_generated")
+    ? "Body points placed by the AI coach on this frame"
+    : "Body points placed by the pose model on this frame";
 }
 
 // The stage's note when it has no frame to show.
