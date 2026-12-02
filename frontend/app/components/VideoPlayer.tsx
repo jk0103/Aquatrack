@@ -16,12 +16,15 @@ export function VideoPlayer({
   strokeCycles = [],
   keyFrames = [],
   durationHint,
+  preload = "metadata",
 }: {
   src: string;
   label: string;
   strokeCycles?: StrokeCycle[];
   keyFrames?: KeyFrame[];
   durationHint?: number;
+  // "none" holds the file back until play is pressed (or the page lets it load).
+  preload?: "none" | "metadata";
 }) {
   const stage = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -78,7 +81,7 @@ export function VideoPlayer({
             src={src}
             controls
             playsInline
-            preload="metadata"
+            preload={preload}
             aria-label={label}
             onLoadedMetadata={(e) => {
               const d = e.currentTarget.duration;

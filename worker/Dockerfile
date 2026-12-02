@@ -74,12 +74,20 @@ ARG RUNTIME=cuda
 ENV PYTHONUNBUFFERED=1 UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 zlib1g ca-certificates \
     && rm -rf /var/lib/apt/lists/* && pip install --no-cache-dir uv
+# Run as an unprivileged user; the image holds no credentials of any kind. The user owns /app
+# from the start and installs into it, so its files are the worker's without a `chown -R`
+# after the source is copied: that step rewrote the whole virtualenv (several GB) into a new
+# layer on every source change, which a cached build then had to export and push again
+# (Phase 10H). Ownership is the same as before: /app and everything in it is the worker's,
+# /models stays root's.
+RUN useradd --create-home --uid 10001 worker && mkdir /app && chown worker /app
 WORKDIR /app
+USER worker
 # The dependencies first, from the lock file alone: this heavy layer (PyTorch, Ultralytics,
 # ONNX Runtime) is reused by a cached build as long as pyproject.toml and uv.lock are
 # unchanged. The application itself is installed after it (below), the same way as before:
 # editable, from /app/src, with no dependency of its own resolved again.
-COPY pyproject.toml uv.lock README.md ./
+COPY --chown=worker pyproject.toml uv.lock README.md ./
 # The locked application dependencies plus the pose extra (ultralytics 8.4.210, the version
 # that produced the reference pose; PyTorch with its CUDA 13 libraries), then the GPU build
 # of ONNX Runtime in place of the CPU one (the two cannot be installed together).
@@ -97,12 +105,9 @@ RUN uv sync --locked --no-dev --extra pose --extra llm --no-install-project \
              | grep -E '^(nvidia-|cuda-|triton$)' | xargs -r uv pip uninstall); \
        fi
 COPY --from=export /models /models
-COPY src ./src
-COPY scripts ./scripts
+COPY --chown=worker src ./src
+COPY --chown=worker scripts ./scripts
 RUN uv pip install --no-deps -e .
-# Run as an unprivileged user; the image holds no credentials of any kind.
-RUN useradd --create-home --uid 10001 worker && chown -R worker /app
-USER worker
 ENV PATH="/app/.venv/bin:$PATH" \
     AQUATRACK_MODELS_DIR=/models \
     AQUATRACK_MODELS_STRICT=1 \

@@ -46,6 +46,18 @@ EDGE = 0.02  # joints this close to the picture's edge (share of width/height) a
 BLUR_SHARE = 0.5  # sharper than this share of the median candidate, or left out
 MAX_WIDTH = 1280  # stored images are scaled down to this width
 JPEG_QUALITY = 85
+# Frames 1.8 / problem frames 1.2: a small copy of each frame for the filmstrip, which shows it
+# at most 112 px wide (224 on a 2x screen). The stage keeps the full picture.
+THUMB_WIDTH = 256
+THUMB_QUALITY = 80
+
+
+def thumb_name(name: str) -> str:
+    """The filmstrip copy's file name beside a frame's picture: `12.jpg` -> `12.thumb.jpg`."""
+    stem = name[: -len(".jpg")] if name.endswith(".jpg") else name
+    return f"{stem}.thumb.jpg"
+
+
 MAX_LABEL_WORDS = 6
 
 JOINTS = {
@@ -496,6 +508,31 @@ class FrameReader:
         ok, buf = self._cv2.imencode(".jpg", img, [self._cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
         return (buf.tobytes(), w, h) if ok else None
 
+    def thumb(self, frame_index: int) -> bytes | None:
+        """The same frame, scaled down for the filmstrip; None when it can't be made (the
+        page then shows the full picture there, as for analyses stored before it existed)."""
+        img = self.frame(frame_index)
+        if img is None:
+            return None
+        h, w = img.shape[:2]
+        if w > THUMB_WIDTH:
+            img = self._cv2.resize(
+                img, (THUMB_WIDTH, round(h * THUMB_WIDTH / w)), interpolation=self._cv2.INTER_AREA
+            )
+        ok, buf = self._cv2.imencode(".jpg", img, [self._cv2.IMWRITE_JPEG_QUALITY, THUMB_QUALITY])
+        return buf.tobytes() if ok else None
+
+
+def write_thumb(reader: FrameReader, frame_index: int, name: str, out_dir: Path) -> str:
+    """Writes the filmstrip copy of a frame next to its picture; returns its file name, or ""
+    when none could be made."""
+    data = reader.thumb(frame_index)
+    if not data:
+        return ""
+    small = thumb_name(name)
+    (out_dir / small).write_bytes(data)
+    return small
+
 
 def extract(
     feedback: Feedback,
@@ -521,7 +558,11 @@ def extract(
             path = out_dir / name
             path.write_bytes(data)
             files[name] = path
-            kept.append(f.model_copy(update={"image": name, "width": w, "height": h}))
+            small = write_thumb(reader, f.frame_index, name, out_dir)
+            if small:
+                files[small] = out_dir / small
+            update = {"image": name, "width": w, "height": h, "thumb": small}
+            kept.append(f.model_copy(update=update))
         chosen.frames = kept
         if not kept and not chosen.empty_reason:
             chosen.empty_reason = "no_trusted_frame"

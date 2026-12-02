@@ -121,6 +121,9 @@ export type ProblemFrame = {
   frameIndex: number;
   cycleIndex: number; // 1-based
   image: string; // Storage path
+  // Frames 1.8: Storage path of a small copy for the filmstrip; "" in earlier documents, whose
+  // filmstrip shows `image` itself.
+  thumb: string;
   width: number;
   height: number;
   arrows: FrameArrow[];
@@ -302,6 +305,7 @@ function parseFrame(raw: unknown): ProblemFrame[] {
       frameIndex: num(o.frame_index) ?? 0,
       cycleIndex: num(o.cycle_index) ?? 0,
       image,
+      thumb: str(o.thumb),
       width: num(o.width) ?? 0,
       height: num(o.height) ?? 0,
       arrows,

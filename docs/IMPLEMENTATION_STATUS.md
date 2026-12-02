@@ -402,3 +402,11 @@ not run the code. Not deployed.
 of which 14 min loading the image into Docker; cache written. Labels, same-day labels and the
 filmstrip checked online, read only; the filmstrip change gave no measurable gain (the slow part
 is before the frames).
+
+## Phase 10H: results loading and the worker build (2026-12-02, local)
+
+`docs/PHASE_10H_LOADING_AND_BUILD.md`. The advice frames are read with the advice; the video
+waits for the first frame; filmstrip copies for new analyses (frames 1.8, worker change, not
+built). Measured locally against the production result: first frame 5.3 → 4.4 s (median).
+Cloud Build pushes once from BuildKit and reports its digest; the release script moves the job
+only for a successful build. Not built, not deployed: build time and the copies unverified.

@@ -36,6 +36,7 @@ from aquatrack.analysis.problem_frames import (
     joint_index,
     skeleton,
     view_of,
+    write_thumb,
 )
 from aquatrack.contracts import (
     Advice,
@@ -757,6 +758,7 @@ def extract(
     reader = FrameReader(video_path, view)
     files: dict[str, Path] = {}
     sizes: dict[str, tuple[int, int]] = {}
+    thumbs: dict[str, str] = {}
     try:
         for group in chosen.suggestions:
             kept = []
@@ -772,8 +774,13 @@ def extract(
                     path.write_bytes(data)
                     files[name] = path
                     sizes[name] = (w, h)
+                    small = write_thumb(reader, f.frame_index, name, out_dir)
+                    thumbs[name] = small
+                    if small:
+                        files[small] = out_dir / small
                 w, h = sizes[name]
-                kept.append(f.model_copy(update={"image": name, "width": w, "height": h}))
+                update = {"image": name, "width": w, "height": h, "thumb": thumbs[name]}
+                kept.append(f.model_copy(update=update))
             group.frames = kept
             if not kept and not group.empty_reason:
                 group.empty_reason = "no_trusted_frame"

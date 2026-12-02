@@ -1169,7 +1169,8 @@ class Feedback(BaseModel):
 # never for anything the feedback did not report. Stored per feedback document:
 # Firestore videos/{id}/frames/{feedbackId}, images in Storage under the analysis folder.
 
-PROBLEM_FRAMES_VERSION = "1.1"  # 1.1 adds the optional skeleton, caption and role of a frame
+# 1.1 adds the optional skeleton, caption and role of a frame; 1.2 the filmstrip copy (`thumb`)
+PROBLEM_FRAMES_VERSION = "1.2"
 
 
 class FrameArrow(BaseModel):
@@ -1312,6 +1313,9 @@ class ProblemFrame(BaseModel):
     callout: FrameCallout | None = None
     # Frames 1.6: drawn when no body point can be (both pose sources failed the checks).
     highlight: FrameHighlight | None = None
+    # Frames 1.8 (problem frames 1.2): Storage path of a small copy of the same picture for the
+    # filmstrip (256 px wide). "" in every earlier document: the page then uses `image`.
+    thumb: str = ""
 
 
 class ProblemFrames(BaseModel):
@@ -1340,7 +1344,9 @@ class ProblemFrames(BaseModel):
 # coaching model's own points where it does not (each point names its source), a callout.
 # 1.6: every drawn point passes anatomy and time checks against the clip (joint_checks);
 # disagreeing candidates are resolved or left out; a band of the swimmer when nothing else.
-ADVICE_FRAMES_VERSION = "1.7"
+# 1.7: labels from what is drawn (`drawn_source`). 1.8: each frame names a small copy of its
+# picture for the filmstrip (`thumb`); earlier documents have none and keep working.
+ADVICE_FRAMES_VERSION = "1.8"
 
 
 class SuggestionFrames(BaseModel):

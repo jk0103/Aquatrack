@@ -5,7 +5,8 @@
 #   bash release_10g.sh check    # what runs now: the job's image, the live Firestore rules
 #   bash release_10g.sh build    # clone the pushed branch, one Cloud Build (async)
 #   bash release_10g.sh status   # the build's state, times and image digest
-#   bash release_10g.sh job      # point aquatrack-worker-cpu at the new digest
+#   bash release_10g.sh job      # point aquatrack-worker-cpu at the new digest (SUCCESS only)
+#   ROLLBACK=sha256:… bash release_10g.sh rollback   # back to an earlier digest
 #   bash release_10g.sh rules    # publish firebase/firestore.rules to aquaproject-ac6ab
 #   bash release_10g.sh runs     # the job's latest executions
 #
@@ -43,6 +44,20 @@ live_rules() { # the source of the ruleset released for Firestore
     python3 -c 'import json,sys; print(json.load(sys.stdin)["source"]["files"][0]["content"], end="")'
 }
 
+job_image() {
+  g run jobs describe "${JOB}" --region "${REGION}" --format='value(spec.template.spec.template.spec.containers[0].image)'
+}
+
+# The digest a build pushed, from its step output ("digest=sha256:…", base64 in the API).
+# Builds before Phase 10H pushed through `images:`; their digest is in results.images.
+built_digest() { # build-id
+  local out d
+  out="$(g builds describe "$1" --format='value(results.buildStepOutputs[0])')"
+  d="$(printf '%s' "${out}" | base64 -d 2>/dev/null | sed -n 's/^digest=\(sha256:[0-9a-f]\{64\}\)$/\1/p')"
+  [ -n "${d}" ] || d="$(g builds describe "$1" --format='value(results.images[0].digest)')"
+  case "${d}" in sha256:*) echo "${d}" ;; *) return 1 ;; esac
+}
+
 clone() {
   rm -rf "${DIR}"
   git clone -q --depth 5 -b "${BRANCH}" https://github.com/jk0103/Aquatrack.git "${DIR}"
@@ -70,15 +85,22 @@ case "${1:-}" in
     ;;
   status)
     id="$(cat "${HOME}/build_id.txt")"
-    g builds describe "${id}" --format='value(status,startTime,finishTime,results.images[0].digest)' | tee -a "${LOG}"
+    g builds describe "${id}" --format='value(status,startTime,finishTime)' | tee -a "${LOG}"
+    say "digest: $(built_digest "${id}" || echo none)"
     ;;
   job)
+    # Only a build that succeeded, only the digest that build wrote after its own push and
+    # registry check (worker/cloudbuild.yaml), and only when the registry still has it.
     id="$(cat "${HOME}/build_id.txt")"
-    digest="$(g builds describe "${id}" --format='value(results.images[0].digest)')"
-    [ -n "${digest}" ] || { say "no digest: is the build done?"; exit 2; }
-    g run jobs update "${JOB}" --region "${REGION}" \
-      --image "us-central1-docker.pkg.dev/${PROJECT}/aquatrack-test/worker@${digest}" --format='value(name)' >/dev/null
-    say "job image now: $(g run jobs describe "${JOB}" --region "${REGION}" --format='value(spec.template.spec.template.spec.containers[0].image)')"
+    state="$(g builds describe "${id}" --format='value(status)')"
+    [ "${state}" = "SUCCESS" ] || { say "build ${id} is ${state:-unknown}: job not changed"; exit 2; }
+    digest="$(built_digest "${id}")" || { say "build ${id} reported no digest: job not changed"; exit 2; }
+    repo="us-central1-docker.pkg.dev/${PROJECT}/aquatrack-test/worker"
+    g artifacts docker images describe "${repo}@${digest}" --format='value(image_summary.digest)' >/dev/null ||
+      { say "${digest} is not in the registry: job not changed"; exit 2; }
+    say "job image before (rollback): $(job_image)"
+    g run jobs update "${JOB}" --region "${REGION}" --image "${repo}@${digest}" --format='value(name)' >/dev/null
+    say "job image now: $(job_image)"
     ;;
   rules)
     [ -d "${DIR}" ] || clone
@@ -94,9 +116,20 @@ EOF
     live_rules 2>/dev/null | diff -q - "${DIR}/firebase/firestore.rules" >/dev/null && say "rules live = $(git -C "${DIR}" rev-parse --short HEAD)" || say "rules live differ!"
     say "previous ruleset kept in ~/rules_before_10g.txt"
     ;;
+  rollback)
+    # Back to an earlier image by its digest (the "job image before" line of `job`), e.g.
+    # ROLLBACK=sha256:008d3ad7… bash release_10g.sh rollback
+    case "${ROLLBACK:-}" in sha256:*) ;; *) say "set ROLLBACK=sha256:…"; exit 2 ;; esac
+    repo="us-central1-docker.pkg.dev/${PROJECT}/aquatrack-test/worker"
+    g artifacts docker images describe "${repo}@${ROLLBACK}" --format='value(image_summary.digest)' >/dev/null ||
+      { say "${ROLLBACK} is not in the registry: job not changed"; exit 2; }
+    say "job image before: $(job_image)"
+    g run jobs update "${JOB}" --region "${REGION}" --image "${repo}@${ROLLBACK}" --format='value(name)' >/dev/null
+    say "job image now: $(job_image)"
+    ;;
   runs)
     g run jobs executions list --job "${JOB}" --region "${REGION}" --limit 3 \
       --format='table(name,status.startTime,status.completionTime,status.succeededCount,status.failedCount)'
     ;;
-  *) echo "usage: $0 check|build|status|job|rules|runs"; exit 2 ;;
+  *) echo "usage: $0 check|build|status|job|rollback|rules|runs"; exit 2 ;;
 esac

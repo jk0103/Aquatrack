@@ -227,3 +227,49 @@ def test_frames_are_stored_with_the_analysis_and_deleted_with_the_video(tmp_path
     assert ProblemFrames.model_validate(store.get_problem_frames("v1", "fb1")).frames
     store.delete_video_data(video)
     assert store.get_problem_frames("v1", "fb1") is None and path not in store.files
+
+
+def test_a_frames_filmstrip_copy_is_stored_beside_its_picture():
+    """Frames 1.8 / problem frames 1.2: `thumb` becomes a Storage path next to `image`; a
+    frame without one (every earlier document) keeps an empty `thumb` and is unchanged."""
+    from types import SimpleNamespace
+
+    from aquatrack.api.store import _frames_document
+
+    doc = _frames_document(
+        SimpleNamespace(uid="u1", id="v1"),
+        "a1",
+        "fb1",
+        {"frames": [{"image": "1.jpg", "thumb": "1.thumb.jpg"}, {"image": "2.jpg", "thumb": ""}]},
+    )
+    assert doc["frames"][0] == {
+        "image": "analysis/u1/v1/a1/frames/fb1/1.jpg",
+        "thumb": "analysis/u1/v1/a1/frames/fb1/1.thumb.jpg",
+    }
+    assert doc["frames"][1] == {"image": "analysis/u1/v1/a1/frames/fb1/2.jpg", "thumb": ""}
+
+
+def test_the_filmstrip_copy_is_a_small_jpeg_of_the_same_frame(tmp_path):
+    """A 1280 x 720 frame gives a 256 x 144 copy, a fraction of the picture's size, and the
+    stored picture itself is unchanged (the stage keeps the full resolution)."""
+    import cv2
+
+    from aquatrack.analysis.problem_frames import FrameReader, thumb_name, write_thumb
+
+    path = tmp_path / "clip.mp4"
+    out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 30, (1280, 720))
+    rng = np.random.default_rng(0)
+    for _ in range(3):
+        out.write(rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8))
+    out.release()
+    reader = FrameReader(path, view=None)  # the view is only used for sharpness
+    try:
+        full, w, h = reader.jpeg(1)
+        name = write_thumb(reader, 1, "1.jpg", tmp_path)
+    finally:
+        reader.close()
+    assert (w, h) == (1280, 720) and name == thumb_name("1.jpg") == "1.thumb.jpg"
+    data = (tmp_path / name).read_bytes()
+    small = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+    assert small.shape[:2] == (144, 256)
+    assert len(data) * 5 < len(full)

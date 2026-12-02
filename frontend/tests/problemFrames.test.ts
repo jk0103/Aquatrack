@@ -220,3 +220,13 @@ test("frames with an unverified joint are never passed on as tracked", () => {
     ["", "", "no_frame_rule", "no_trusted_frame"],
   );
 });
+
+test("frames 1.8: a frame names its filmstrip copy; earlier frames have none", () => {
+  const parsed = parseProblemFrames({
+    frames: [frame(1, { thumb: "analysis/u/v/a/frames/f/1.thumb.jpg" }), frame(2)],
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.frames[0].thumb, "analysis/u/v/a/frames/f/1.thumb.jpg");
+  assert.equal(parsed.frames[0].image, "analysis/u/v/a/frames/f/1.jpg"); // the stage's picture
+  assert.equal(parsed.frames[1].thumb, ""); // the filmstrip then shows the picture itself
+});

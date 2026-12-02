@@ -256,15 +256,18 @@ export default function UploadPage() {
   const adviceFramesWanted =
     !!advice &&
     ((advice.source === "ai" && advice.suggestions.length > 0) || advice.noted.length > 0);
+  // Read at the same time as the advice, not after it (Phase 10H): the frames document is
+  // named by the advice's id alone, and waiting for the advice first put one more round trip
+  // in front of the first picture. Whether it is shown still depends on the advice.
   useEffect(() => {
-    if (!id || !adviceId || !adviceFramesWanted) return;
+    if (!id || !adviceId) return;
     // Stored a moment after the advice itself: read again while that can be.
     return loadWhenStored(
       () => loadAdviceFrames(id, adviceId),
       (value) => setAfr({ id: adviceId, value }),
       { retryUntilMs: arrivingUntil },
     );
-  }, [id, adviceId, adviceFramesWanted, arrivingUntil]);
+  }, [id, adviceId, arrivingUntil]);
   const loadedAdviceFrames = !adviceId || !adviceFramesWanted
     ? null
     : afr && afr.id === adviceId
@@ -290,6 +293,14 @@ export default function UploadPage() {
     loadedFrames === undefined ||
     loadedAdviceFrames === undefined ||
     (!!adviceId && adv?.id !== adviceId);
+  // The original video (about 200 MB) is not fetched until the first frame is on the stage
+  // (Phase 10H): before, the browser's look at the file took a megabyte or more from the
+  // frames' downloads. Play and "Play from" work either way: pressing play loads it.
+  const [pictureFor, setPictureFor] = useState<string | null>(null);
+  const pictureShown = pictureFor === id;
+  const stageHasFrames = topics.some((t) => t.frames.length > 0);
+  const videoPreload: "none" | "metadata" =
+    pictureShown || (!framesLoading && !stageHasFrames) ? "metadata" : "none";
 
   // The original video sits right under the coaching, with its "Play from" button on top
   // of it, so going to a moment is a short move or none. (With no frames to show, the
@@ -369,11 +380,15 @@ export default function UploadPage() {
       </>
     );
   }
-  if (video === undefined) {
+  // A finished analysis whose result is still being read: a loading state, not the
+  // in-progress layout for a moment (which also started fetching the video, then dropped it).
+  const readingResult =
+    !!video && video.status === "ready" && !!analysisId && current === null;
+  if (video === undefined || readingResult) {
     return (
       <>
         {back}
-        <LoadingState label="Loading your video…" />
+        <LoadingState label={video ? "Loading your results…" : "Loading your video…"} />
       </>
     );
   }
@@ -406,6 +421,7 @@ export default function UploadPage() {
       src={url}
       label={`${video.distance} ${video.stroke} video`}
       durationHint={video.durationSeconds}
+      preload={video.status === "ready" ? videoPreload : "metadata"}
     />
   ) : (
     <div className="flex aspect-video items-center justify-center rounded-3xl bg-slate-100">
@@ -485,6 +501,7 @@ export default function UploadPage() {
           videoUrl={url}
           onPlayFrom={playFrom}
           looked={looksForDifferences(advice)}
+          onPicture={() => setPictureFor(id)}
         />
         {pendingCoaching && (
           <div className="mt-4">

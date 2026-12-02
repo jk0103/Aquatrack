@@ -264,3 +264,9 @@ points, coaching-model points, both ("hybrid", which includes the coaching model
 with pose points), or `region_only` (only the coaching model's line or area). The page applies
 the same rule to any stored record (`problemFrames.drawnMarks`) and names it per frame.
 `docs/POST_10G_FIXES.md`.
+
+## Frames 1.8 (Phase 10H)
+
+Each stored frame also names `thumb`, a 256 px copy of its picture for the filmstrip (problem
+frames 1.2 likewise). The stage always shows `image`; documents without `thumb` show `image` in
+the filmstrip as before. `docs/PHASE_10H_LOADING_AND_BUILD.md`.

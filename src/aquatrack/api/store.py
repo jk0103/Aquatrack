@@ -268,12 +268,20 @@ def _frames_document(
     video: VideoRecord, analysis_id: str, frames_id: str, document: dict[str, Any]
 ) -> dict[str, Any]:
     """The frames document as stored: every frame's `image` (a file name) becomes its
-    Storage path. Frames are at the top level (problem frames) or under each suggestion
-    (advice frames)."""
+    Storage path, and so does its `thumb` when there is one. Frames are at the top level
+    (problem frames) or under each suggestion (advice frames)."""
+
+    def path(name: str) -> str:
+        return artifact_path(video, analysis_id, f"frames/{frames_id}/{name}")
 
     def placed(frames: list[dict]) -> list[dict]:
         return [
-            {**f, "image": artifact_path(video, analysis_id, f"frames/{frames_id}/{f['image']}")}
+            {
+                **f,
+                "image": path(f["image"]),
+                # the filmstrip copy (frames 1.8), beside the picture; "" when there is none
+                **({"thumb": path(f["thumb"])} if f.get("thumb") else {}),
+            }
             if f.get("image")
             else f
             for f in frames

@@ -23,7 +23,7 @@ export async function loadProblemFrames(
   const parsed = snap.exists() ? parseProblemFrames(snap.data()) : null;
   if (!parsed) return null;
   // All links at once: asked one after another, a few frames took seconds to appear.
-  const urls = await linksFor(parsed.frames.map((f) => f.image));
+  const urls = await linksFor(pictures(parsed.frames));
   // A missing image is left out rather than shown broken.
   const kept = parsed.frames.filter((f) => urls[f.image]);
   return {
@@ -47,7 +47,7 @@ export async function loadAdviceFrames(
   const snap = await getDoc(doc(db, "videos", videoId, "frames", adviceFramesId(adviceId)));
   const parsed = snap.exists() ? parseAdviceFrames(snap.data()) : null;
   if (!parsed) return null;
-  const urls = await linksFor(parsed.suggestions.flatMap((g) => g.frames.map((f) => f.image)));
+  const urls = await linksFor(pictures(parsed.suggestions.flatMap((g) => g.frames)));
   const suggestions = parsed.suggestions.map((group) => {
     const kept: ProblemFrame[] = group.frames.filter((f) => urls[f.image]);
     return {
@@ -61,6 +61,12 @@ export async function loadAdviceFrames(
     };
   });
   return { ...parsed, suggestions, urls };
+}
+
+// Every stored picture of these frames: the picture, and its filmstrip copy when one was
+// stored (frames 1.8). A copy without a link is simply not used; the picture is.
+function pictures(frames: ProblemFrame[]): string[] {
+  return frames.flatMap((f) => (f.thumb ? [f.image, f.thumb] : [f.image]));
 }
 
 // A download link for each stored image, fetched together. An image that cannot be linked

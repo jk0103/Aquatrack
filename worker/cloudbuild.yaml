@@ -7,33 +7,50 @@
 # Bounds: one build, at most 45 minutes, on the default machine (which the free build
 # minutes cover, per Google's pricing page). The upload is limited to the allowlist in
 # .gcloudignore. Passing _ACCEPT=yes is the owner's acceptance of the model terms.
+#
+# How the image leaves the build (Phase 10H, docs/PHASE_10H_LOADING_AND_BUILD.md):
+# - With _CACHE set (the default in worker/release_10g.sh), BuildKit reads and writes a layer
+#   cache in the image repository (every stage, the pose-model export included: mode=max) and
+#   pushes the image itself, straight from the build (--push). Up to 10G the image was first
+#   loaded into the local Docker daemon (--load, about 14 minutes) and then pushed a second
+#   time by `images:` (about 9 minutes); both are gone. Attestations are off so that what is
+#   pushed is one plain image manifest, as `docker push` produced before.
+# - With _CACHE empty it is the plain `docker build`, then `docker push` in the same step.
+# - Either way the pushed digest is read back from the registry and must equal the one the
+#   build produced, then it is written to this step's output ($BUILDER_OUTPUT/output, kept by
+#   Cloud Build as results.buildStepOutputs[0]). That line is written only when everything
+#   before it succeeded: the build (whose last step is `worker --check`), the push and the
+#   check. worker/release_10g.sh moves the job only to that digest, and only for a build whose
+#   status is SUCCESS. There is no `images:` list any more, so results.images stays empty.
 steps:
-  # With _CACHE set (the default in worker/release_10g.sh), BuildKit reads and writes a layer
-  # cache in the image repository: every stage, the pose-model export included (mode=max), so
-  # a build whose dependencies and export inputs are unchanged reuses those layers instead of
-  # rebuilding them on the fresh build machine. The image is loaded into the local daemon so
-  # that `images:` pushes it and records its digest exactly as before. With _CACHE empty the
-  # build is the plain `docker build` used up to Phase 10G.
   - name: gcr.io/cloud-builders/docker
     entrypoint: bash
     args:
       - -c
       - |
-        set -eu
+        set -euo pipefail
         if [ -n "${_CACHE}" ]; then
           docker buildx create --name aqcache --driver docker-container --use
-          docker buildx build --load --file=worker/Dockerfile \
+          docker buildx build --push --provenance=false --sbom=false \
+            --metadata-file=/workspace/build-metadata.json --file=worker/Dockerfile \
             --build-arg=ACCEPT_MODEL_TERMS=${_ACCEPT} --build-arg=RUNTIME=${_RUNTIME} \
             --cache-from=type=registry,ref=${_CACHE} \
             --cache-to=type=registry,ref=${_CACHE},mode=max,image-manifest=true \
             --tag=${_IMAGE} .
+          digest="$$(grep -o '"containerimage.digest": *"sha256:[0-9a-f]*"' /workspace/build-metadata.json | grep -o 'sha256:[0-9a-f]*')"
         else
           docker build --file=worker/Dockerfile \
             --build-arg=ACCEPT_MODEL_TERMS=${_ACCEPT} --build-arg=RUNTIME=${_RUNTIME} \
             --tag=${_IMAGE} .
+          docker push ${_IMAGE}
+          digest="$$(docker inspect --format='{{index .RepoDigests 0}}' ${_IMAGE} | cut -d@ -f2)"
         fi
-images:
-  - ${_IMAGE}
+        case "$${digest}" in sha256:*) ;; *) echo "no image digest: $${digest}"; exit 1 ;; esac
+        # The tag in the registry must name exactly what this build pushed.
+        remote="$$(docker buildx imagetools inspect ${_IMAGE} --format '{{.Manifest.Digest}}')"
+        [ "$${remote}" = "$${digest}" ] || { echo "registry has $${remote}, build made $${digest}"; exit 1; }
+        echo "image ${_IMAGE}@$${digest}"
+        printf 'digest=%s\n' "$${digest}" > "$$BUILDER_OUTPUT/output"
 timeout: 2700s
 options:
   diskSizeGb: "100"

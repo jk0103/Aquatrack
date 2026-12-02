@@ -82,7 +82,11 @@ export function ProblemFrameStage({
   videoUrl,
   onPlayFrom,
   looked = true,
+  onPicture,
 }: {
+  // Told once the stage's picture has loaded (or could not be): the page waits for it before
+  // it lets the original video load (Phase 10H).
+  onPicture?: () => void;
   // Whether this result's analysis looks for measured differences to show (stageNote).
   looked?: boolean;
   video: VideoRecord;
@@ -114,6 +118,21 @@ export function ProblemFrameStage({
   const cited = shown.length === 0 ? (topic?.suggestion?.timesS ?? []).slice(0, 4) : [];
   const current = shown[selected];
   const note = loading ? null : stageNote(topics, topic, looked);
+
+  // With a filmstrip of small copies (frames 1.8) the full pictures are no longer downloaded
+  // by the strip, so once the stage's picture is in, the frames either side of it are fetched
+  // ahead: moving one frame on then shows at once. Earlier analyses already have them.
+  const [pictureIn, setPictureIn] = useState(false);
+  const topicKey = topic?.id ?? "";
+  useEffect(() => {
+    if (!pictureIn) return;
+    for (const f of [shown[selected - 1], shown[selected + 1]]) {
+      const link = f?.thumb ? urls[f.image] : "";
+      if (link) new Image().src = link;
+    }
+    // the frames of the open topic, by their pictures
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pictureIn, selected, topicKey, urls]);
 
   return (
     <>
@@ -164,6 +183,10 @@ export function ProblemFrameStage({
                     overlay={overlay}
                     closeUp={closeUp}
                     delayMs={ENTER_MS}
+                    onPicture={() => {
+                      setPictureIn(true);
+                      onPicture?.();
+                    }}
                   />
                 </div>
                 {shown.length > 1 && (
@@ -204,7 +227,14 @@ export function ProblemFrameStage({
                     ))}
                   </div>
                 )}
-                {videoUrl ? (
+                {loading ? (
+                  // While the frames are still being read the stage does not put the video
+                  // up for a moment (Phase 10H): that started downloading the file, then the
+                  // frames replaced it.
+                  <p className="flex flex-1 items-center justify-center text-sm text-white/80" data-stage-loading>
+                    Loading the frames…
+                  </p>
+                ) : videoUrl ? (
                   <video
                     src={videoUrl}
                     controls
@@ -318,12 +348,14 @@ function AnnotatedFrame({
   overlay,
   closeUp,
   delayMs,
+  onPicture,
 }: {
   frame: ProblemFrame;
   url: string;
   overlay: boolean;
   closeUp: boolean;
   delayMs: number;
+  onPicture?: () => void;
 }) {
   const w = frame.width || 1280;
   const h = frame.height || 720;
@@ -337,9 +369,13 @@ function AnnotatedFrame({
   // A picture that cannot be loaded (no link for it, or the link fails) is said to be
   // missing; the joints and the measured value of that frame are still drawn in its place.
   const [failed, setFailed] = useState(false);
+  const [shown, setShown] = useState(false);
   const missing = !url || failed;
   // How many picture units one screen pixel is, so that a callout keeps a readable size on
   // a phone, where the whole frame is a few hundred pixels wide.
+  useEffect(() => {
+    if (!url) onPicture?.(); // nothing to wait for
+  }, [url, onPicture]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [unit, setUnit] = useState(0);
   useEffect(() => {
@@ -361,6 +397,7 @@ function AnnotatedFrame({
       className="feedback-enter h-full w-full"
       preserveAspectRatio="xMidYMid meet"
       role="img"
+      data-picture={missing ? "missing" : shown ? "loaded" : "loading"}
       aria-label={`Frame at ${formatClock(frame.t)}: ${said || frame.caption || "your video as filmed"}`}
     >
       <defs>
@@ -406,7 +443,14 @@ function AnnotatedFrame({
           width={w}
           height={h}
           preserveAspectRatio="xMidYMid meet"
-          onError={() => setFailed(true)}
+          onLoad={() => {
+            setShown(true);
+            onPicture?.();
+          }}
+          onError={() => {
+            setFailed(true);
+            onPicture?.();
+          }}
         />
       )}
       {overlay && frame.skeleton?.source && (
@@ -914,7 +958,8 @@ function Filmstrip({
             }`}
           >
             <Thumb
-              url={urls[f.image] ?? ""}
+              // the small copy stored for the filmstrip (frames 1.8), else the picture itself
+              url={(f.thumb && urls[f.thumb]) || urls[f.image] || ""}
               time={formatClock(f.t)}
               // the chosen frame and its neighbours first; the stage shows the same file
               priority={Math.abs(i - selected) <= 1 ? "high" : "low"}
@@ -926,8 +971,9 @@ function Filmstrip({
   );
 }
 
-// A frame's small picture, or its time when the picture cannot be loaded. The picture is the
-// same file the stage shows (no separate thumbnail is stored, so nothing extra is downloaded).
+// A frame's small picture, or its time when the picture cannot be loaded. Since frames 1.8 it is
+// a 256 px copy stored for the filmstrip; for analyses stored before, it is the same file the
+// stage shows (nothing extra is downloaded for them).
 // Loaded at once, not lazily: a finding has a handful of frames, and a lazy picture in a strip
 // that scrolls sideways is fetched late, one after another. The box keeps its size while the
 // picture arrives, so nothing moves.

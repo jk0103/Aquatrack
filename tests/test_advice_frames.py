@@ -374,6 +374,17 @@ def test_the_job_stores_frames_for_the_advice_it_just_made(advice_job, monkeypat
     for f in shown:  # an image per frame, a real JPEG, under the owner's own analysis folder
         assert f.image.startswith(prefix) and store.files[f.image][:2] == b"\xff\xd8"
         assert f.width > 0 and f.height > 0
+        # frames 1.8: a small copy for the filmstrip, beside it, much smaller than the picture
+        assert f.thumb == f.image[: -len(".jpg")] + ".thumb.jpg"
+        assert store.files[f.thumb][:2] == b"\xff\xd8"
+        if f.width > 256:
+            assert len(store.files[f.thumb]) < len(store.files[f.image])
+        import cv2
+        import numpy as np
+
+        small = cv2.imdecode(np.frombuffer(store.files[f.thumb], np.uint8), cv2.IMREAD_COLOR)
+        assert small.shape[1] == min(256, f.width)
+        assert abs(small.shape[1] / small.shape[0] - f.width / f.height) < 0.02
     # the measured frames of the feedback are a separate document, untouched
     assert store.get_problem_frames("vid1", video.latest_feedback_id)["empty_reason"] == "no_issue"
     assert fake.calls == 1

@@ -503,7 +503,7 @@
   "advice_id": "example-advice",
   "analysis_id": "EXAMPLE_ANALYSIS",
   "created_at": "2026-11-30T00:00:00+00:00",
-  "frames_version": "1.7",
+  "frames_version": "1.8",
   "kind": "advice",
   "suggestions": [
    {
@@ -631,6 +631,7 @@
       },
       "stands_out": false,
       "t_s": 3.64,
+      "thumb": "",
       "width": 640
      },
      {
@@ -715,6 +716,7 @@
       },
       "stands_out": true,
       "t_s": 3.68,
+      "thumb": "",
       "width": 640
      },
      {
@@ -812,6 +814,7 @@
       },
       "stands_out": false,
       "t_s": 4.8,
+      "thumb": "",
       "width": 640
      }
     ],

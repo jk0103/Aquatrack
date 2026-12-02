@@ -48,5 +48,6 @@ def test_the_worker_stage_installs_dependencies_before_the_source():
     worker = stage("worker")
     sync = worker.index("uv sync --locked")
     assert "--no-install-project" in worker[sync : worker.index("\n", sync)]
-    assert sync < worker.index("COPY src ./src") < worker.index("uv pip install --no-deps -e .")
-    assert worker.index("COPY pyproject.toml uv.lock") < sync
+    src = worker.index("COPY --chown=worker src ./src")
+    assert sync < src < worker.index("uv pip install --no-deps -e .")
+    assert worker.index("COPY --chown=worker pyproject.toml uv.lock") < sync

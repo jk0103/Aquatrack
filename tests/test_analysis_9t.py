@@ -19,6 +19,7 @@ from test_advice import FakeInterpreter, answer, suggestion
 from aquatrack.analysis import advice, advice_evidence, advice_frames, domains
 from aquatrack.analysis import problem_frames as pf
 from aquatrack.contracts import (
+    ADVICE_FRAMES_VERSION,
     ADVICE_VERSION,
     ANALYSIS_SCHEMA_VERSION,
     Advice,
@@ -641,7 +642,10 @@ def test_documents_serialise_for_firestore_and_read_back(swim):
 
     no_nested_lists(doc)
     no_nested_lists(frames)
-    assert AdviceFrames.model_validate(json.loads(json.dumps(frames))).frames_version == "1.7"
+    assert (
+        AdviceFrames.model_validate(json.loads(json.dumps(frames))).frames_version
+        == ADVICE_FRAMES_VERSION
+    )
     result_doc = json.loads(swim["result"].model_dump_json())
     assert AnalysisResult.model_validate(result_doc).domains == swim["result"].domains
 
