@@ -85,7 +85,16 @@ for (let run = 1; run <= RUNS; run++) {
     await cdp.send("Network.enable");
     const urlOf = new Map<string, string>();
     const got = new Map<string, number>();
-    cdp.on("Network.requestWillBeSent", (e) => urlOf.set(e.requestId, e.request.url));
+    // the browser's own priority for each request (first and last), and what asked for it
+    const prio = new Map<string, string>();
+    cdp.on("Network.requestWillBeSent", (e) => {
+      urlOf.set(e.requestId, e.request.url);
+      prio.set(e.request.url, `${e.request.initialPriority ?? ""}/${e.initiator?.type ?? ""}`);
+    });
+    cdp.on("Network.resourceChangedPriority", (e) => {
+      const u = urlOf.get(e.requestId);
+      if (u) prio.set(u, `${prio.get(u)}>${e.newPriority}`);
+    });
     cdp.on("Network.dataReceived", (e) => got.set(e.requestId, (got.get(e.requestId) ?? 0) + e.encodedDataLength));
     cdp.on("Network.loadingFinished", (e) => got.set(e.requestId, Math.max(got.get(e.requestId) ?? 0, e.encodedDataLength)));
     cdp.on("Network.loadingFailed", () => {});
@@ -140,7 +149,7 @@ for (let run = 1; run <= RUNS; run++) {
       requests: [...seen]
         .filter((s) => s.start >= origin)
         .sort((a, b) => a.start - b.start)
-        .map((s) => ({ kind: s.kind, what: name(s.url), start: rel(s.start), end: rel(s.end), bytes: s.bytes, range: s.range })),
+        .map((s) => ({ kind: s.kind, what: name(s.url), start: rel(s.start), end: rel(s.end), bytes: s.bytes, range: s.range, priority: prio.get(s.url) ?? "" })),
     };
     const wire = { video: 0, image: 0, link: 0 } as Record<string, number>;
     for (const [rid, n] of got) {

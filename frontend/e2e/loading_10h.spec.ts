@@ -57,8 +57,12 @@ const frameSvg = (page: Page) => stage(page).locator('svg[role="img"][aria-label
 
 async function open(page: Page, video: string) {
   const fetched: string[] = [];
-  page.on("request", (r) => {
-    if (r.url().includes("alt=media") && r.url().includes("%2Fframes%2F")) fetched.push(decodeURIComponent(r.url().split("/o/")[1].split("?")[0]));
+  // Downloads only (status 200). The emulator sends no Cache-Control, so the browser may check
+  // a picture it already has again (304, no body); that is not a second download.
+  page.on("response", (r) => {
+    const u = r.url();
+    if (u.includes("alt=media") && u.includes("%2Fframes%2F") && r.status() === 200)
+      fetched.push(decodeURIComponent(u.split("/o/")[1].split("?")[0]));
   });
   await page.addInitScript(WATCH);
   await page.goto(`/history/${video}`);
@@ -139,7 +143,7 @@ test("10H: a result with filmstrip copies shows them, keeps the full picture on 
   expect(small.length).toBe(sizes.length);
   // the open frame and at most its two neighbours (fetched ahead), not every frame
   expect(full.length).toBeGreaterThanOrEqual(1);
-  expect(full.length).toBeLessThanOrEqual(3);
+  expect(full.length, full.map((p) => p.split("/").pop()).join(" ")).toBeLessThanOrEqual(3);
   expect(new Set(fetched).size).toBe(fetched.length);
   await checkVideoWaited(page);
 

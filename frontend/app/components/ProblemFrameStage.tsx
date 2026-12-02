@@ -128,7 +128,11 @@ export function ProblemFrameStage({
     if (!pictureIn) return;
     for (const f of [shown[selected - 1], shown[selected + 1]]) {
       const link = f?.thumb ? urls[f.image] : "";
-      if (link) new Image().src = link;
+      if (link) {
+        const ahead = new Image();
+        ahead.fetchPriority = "low";
+        ahead.src = link;
+      }
     }
     // the frames of the open topic, by their pictures
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -371,11 +375,29 @@ function AnnotatedFrame({
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(false);
   const missing = !url || failed;
+  // The picture on the stage first (Phase 10H, measured online): an SVG image cannot carry a
+  // fetch priority, and its request was made at the browser's low priority, sharing the
+  // connection evenly with the filmstrip's pictures. The picture is fetched as a high-priority
+  // image instead and handed to the SVG once it is in; both use the browser's one in-memory
+  // copy, as the filmstrip and the stage always have, so nothing is downloaded twice.
+  const [fetched, setFetched] = useState("");
+  useEffect(() => {
+    if (!url) return;
+    let live = true;
+    const picture = new Image();
+    picture.fetchPriority = "high";
+    picture.onload = () => live && setFetched(url);
+    picture.onerror = () => live && setFailed(true);
+    picture.src = url;
+    return () => {
+      live = false;
+    };
+  }, [url]);
   // How many picture units one screen pixel is, so that a callout keeps a readable size on
   // a phone, where the whole frame is a few hundred pixels wide.
   useEffect(() => {
-    if (!url) onPicture?.(); // nothing to wait for
-  }, [url, onPicture]);
+    if (missing) onPicture?.(); // nothing to wait for
+  }, [missing, onPicture]);
   const svgRef = useRef<SVGSVGElement>(null);
   const [unit, setUnit] = useState(0);
   useEffect(() => {
@@ -438,7 +460,7 @@ function AnnotatedFrame({
           </text>
         </g>
       ) : (
-        <image
+        fetched === url && <image
           href={url}
           width={w}
           height={h}
