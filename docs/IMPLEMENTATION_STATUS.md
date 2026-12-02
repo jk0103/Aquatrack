@@ -410,3 +410,11 @@ waits for the first frame; filmstrip copies for new analyses (frames 1.8, worker
 built). Measured locally against the production result: first frame 5.3 → 4.4 s (median).
 Cloud Build pushes once from BuildKit and reports its digest; the release script moves the job
 only for a successful build. Not built, not deployed: build time and the copies unverified.
+
+## Phase 10H deployed (2026-12-02 UTC)
+
+`docs/PHASE_10H_RELEASE.md`. Web `aquatrack-2he4zhuzb`, worker `cpu-10h` `sha256:d3502e27…`
+(frames 1.8), API and rules unchanged. Builds: the first failed on its own registry check
+(image fine, job untouched; fixed in `506bef8`), the second took 19 s, all cached. On production
+the first frame comes about 0.35 s sooner (median, within run-to-run variation) and the video
+waits for it; filmstrip copies not yet produced by a real analysis.
