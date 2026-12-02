@@ -178,3 +178,62 @@ def test_rollback_goes_back_to_a_named_digest_in_the_registry_only(cloud):
     assert done.returncode != 0 and "run jobs update" not in calls and image == BEFORE
     done, _, image = cloud("rollback", ROLLBACK=DIGEST)
     assert done.returncode == 0 and image.endswith(f"@{DIGEST}")
+
+
+# ---- the step script itself, run against a fake docker that answers as the real one did
+
+FAKE_DOCKER = r"""#!/usr/bin/env bash
+echo "docker $*" >> "$CALLS"
+case "$*" in
+  "buildx create"*) echo aqcache ;;
+  "buildx build"*)
+    for a in "$@"; do case "$a" in --metadata-file=*) f="${a#--metadata-file=}" ;; esac; done
+    printf '{\n  "buildx.build.ref": "aqcache/x",\n' > "$f"
+    printf '  "containerimage.digest": "%s"\n}\n' "$BUILT" >> "$f" ;;
+  "build "*) ;;
+  "push "*) ;;
+  "inspect "*) echo "us-central1-docker.pkg.dev/p/aquatrack-test/worker@$BUILT" ;;
+  # what `docker buildx imagetools inspect` printed in build 20841bb3 (2026-12-02), with or
+  # without --format: the plain listing of a single image manifest
+  "buildx imagetools inspect"*)
+    printf 'Name:      %s\n' "${@: -1}"
+    printf 'MediaType: application/vnd.oci.image.manifest.v1+json\n'
+    printf 'Digest:    %s\n' "$REMOTE" ;;
+  *) echo "unexpected docker $*" >&2; exit 9 ;;
+esac
+"""
+
+
+@pytest.mark.parametrize(
+    "cache", ["", "us-central1-docker.pkg.dev/p/aquatrack-test/worker-cache:cpu"]
+)
+@pytest.mark.parametrize("same", [True, False])
+def test_the_step_reports_the_digest_only_when_the_registry_agrees(tmp_path, cache, same):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "docker"
+    fake.write_text(FAKE_DOCKER)
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    out = tmp_path / "out"
+    out.mkdir()
+    script = substituted(cache).replace("/workspace/", f"{tmp_path}/")
+    done = subprocess.run(
+        ["bash", "-c", script],
+        capture_output=True,
+        text=True,
+        env={
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "BUILDER_OUTPUT": str(out),
+            "CALLS": str(tmp_path / "calls.txt"),
+            "BUILT": DIGEST,
+            "REMOTE": DIGEST if same else "sha256:" + "cd" * 32,
+        },
+    )
+    calls = (tmp_path / "calls.txt").read_text()
+    if same:
+        assert done.returncode == 0, done.stdout + done.stderr
+        assert (out / "output").read_text() == f"digest={DIGEST}\n"
+    else:
+        assert done.returncode != 0 and not (out / "output").exists()
+    assert ("--push" in calls) == bool(cache) and "--load" not in calls
+    assert ("docker push" in calls) == (not cache)  # one upload either way

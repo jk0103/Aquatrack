@@ -47,7 +47,10 @@ steps:
         fi
         case "$${digest}" in sha256:*) ;; *) echo "no image digest: $${digest}"; exit 1 ;; esac
         # The tag in the registry must name exactly what this build pushed.
-        remote="$$(docker buildx imagetools inspect ${_IMAGE} --format '{{.Manifest.Digest}}')"
+        # The first "Digest:" line of the plain listing. (--format '{{.Manifest.Digest}}' is
+        # ignored for a single image manifest by the buildx in this builder: it printed the
+        # whole listing, and the first build with this step failed on it, 2026-12-02.)
+        remote="$$(docker buildx imagetools inspect ${_IMAGE} | awk '/^Digest:/ {print $$2; exit}')"
         [ "$${remote}" = "$${digest}" ] || { echo "registry has $${remote}, build made $${digest}"; exit 1; }
         echo "image ${_IMAGE}@$${digest}"
         printf 'digest=%s\n' "$${digest}" > "$$BUILDER_OUTPUT/output"
