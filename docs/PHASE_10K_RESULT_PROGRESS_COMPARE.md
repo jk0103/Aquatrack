@@ -74,3 +74,20 @@ measurement or judgement criterion changed; no analysis was run, no AI call made
   `result_10k.spec.ts` at 1440, 1024 and 390 px on a private re-seed of the real 9Z result (strip
   buttons, page does not move, frame and finding unchanged, four graphics, practice layout,
   no sideways scroll). Screenshots are private (`docs/private/ui_review/phase10k`).
+
+## 7. Release (2026-12-03)
+
+- Commits `961c73a` (10K) and `20d9e96` (Progress lead card names a measurement once; the
+  read-only deployed check `e2e/live_10k.spec.ts`), pushed to `feature/aquatrack-production`.
+- API first (added fields only): `aquatrack-dkh90rdl2` (`/health` 200, version 0.5.0). Web:
+  `aquatrack-23pgwjyie`, then `aquatrack-4jm5dkdxd` with the lead-card fix. No Firestore rule,
+  worker, image, model or prompt change; no analysis run, no AI call.
+- Read-only check on the deployed app with the QA account (`live_10k.spec.ts`, 1440 and 390 px;
+  screenshots private in `docs/private/validation/live_10k`): no separate Pace panel; one group
+  "50 m · Freestyle · Sprint" (1 swim, 0 with video, 0 analysed) and "Swims needing details";
+  a result page with an overflowing strip, 4 area graphics and a 2-session practice card; the
+  compare page of the account's two videos says `incomplete` (purpose not specified on both,
+  swim distance missing on the earlier one) and compares nothing. That account's records were
+  not completed: only the swimmer completes them.
+- Not seen on real data: a compare page in the `same` or `different` state (tested on the
+  emulator and in unit tests only).

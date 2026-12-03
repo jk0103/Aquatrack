@@ -444,3 +444,5 @@ session count. Progress is one section per group (pace leads, technique follows)
 Pace panel is gone. Compare uses the Progress groups (`compare_in_group`): same group, each
 measurement says whether it can be compared; different or incomplete groups compare nothing.
 Tested on unit tests and the emulator (real 9Z result re-seeded privately); no analysis run.
+Deployed 2026-12-03: API `aquatrack-dkh90rdl2`, web `aquatrack-4jm5dkdxd`; rules and worker
+unchanged. On the deployed app the compare page has only been seen in the `incomplete` state.
