@@ -214,7 +214,7 @@ export function TrendSection({
                     tabIndex={on ? 0 : -1}
                     data-metric-card={m.metricKey}
                     data-active={on}
-                    aria-label={`${title}, ${shortMetricLabel(m)}: latest ${valueOf(m, last.value)}${last.status === "limited" ? " (limited)" : ""}, ${state.toLowerCase()}${m.overall && m.overall.change !== null ? `, first to latest ${signed(m, m.overall.change)}` : ""}`}
+                    aria-label={`${title}${shortMetricLabel(m).toLowerCase() !== title.toLowerCase() ? `, ${shortMetricLabel(m)}` : ""}: latest ${valueOf(m, last.value)}${last.status === "limited" ? " (limited)" : ""}, ${state.toLowerCase()}${m.overall && m.overall.change !== null ? `, first to latest ${signed(m, m.overall.change)}` : ""}`}
                     onClick={() => setMetricKey(m.metricKey)}
                     className="aq-card aq-metric flex min-w-0 flex-col p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
@@ -228,7 +228,9 @@ export function TrendSection({
                         </span>
                       )}
                     </span>
-                    <span className="text-xs text-slate-500">{shortMetricLabel(m)}</span>
+                    {shortMetricLabel(m).toLowerCase() !== title.toLowerCase() && (
+                      <span className="text-xs text-slate-500">{shortMetricLabel(m)}</span>
+                    )}
                     <span
                       className={`mt-2 font-[family-name:var(--font-display)] text-3xl leading-none font-semibold tabular-nums ${last.status === "limited" ? "text-slate-500" : "text-slate-900"}`}
                     >
