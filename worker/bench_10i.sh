@@ -52,7 +52,7 @@ EOF
     ;;
   bench-run) # BENCH="base t2:torch=2 ..." [FRAMES=60]
     gcloud --project "${PROJECT}" run jobs execute aquatrack-bench-10i --region "${REGION}" --wait \
-      --update-env-vars "^@^BENCH=${BENCH:?settings}@BENCH_FRAMES=${FRAMES:-60}" \
+      --update-env-vars "^@^BENCH=${BENCH:?settings}@BENCH_FRAMES=${FRAMES:-60}${REF:+@BENCH_REF=${REF}}" \
       --format='value(metadata.name)' | tee "${HOME}/bench_exec.txt"
     ;;
   bench-logs)
