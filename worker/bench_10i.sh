@@ -59,10 +59,13 @@ EOF
     ex="${2:-$(cat "${HOME}/bench_exec.txt")}"
     gcloud --project "${PROJECT}" logging read \
       "resource.type=\"cloud_run_job\" AND labels.\"run.googleapis.com/execution_name\"=\"${ex}\"" \
-      --order=asc --limit=500 --format='value(textPayload)' >"${HOME}/bench_${ex}.log"
-    python3 - "${HOME}/bench_${ex}.log" <<'EOF'
+      --order=asc --limit=500 --format=json >"${HOME}/bench_${ex}.json"
+    python3 - "${HOME}/bench_${ex}.json" <<'EOF'
 import json, sys
-for line in open(sys.argv[1]):
+# Cloud Run stores a printed JSON line as jsonPayload, anything else as textPayload
+entries = json.load(open(sys.argv[1]))
+lines = [json.dumps(e["jsonPayload"]) if "jsonPayload" in e else e.get("textPayload", "") for e in entries]
+for line in lines:
     line = line.strip()
     if not line.startswith("{"):
         if line.startswith(("bench", "Traceback", "Error")) or "rror" in line[:40]:
