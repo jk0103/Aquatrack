@@ -53,20 +53,28 @@ export type ProgressPoint = {
   recordedAt: string;
   value: number;
   cycles: number;
+  // Phase 10J: "limited" points are reference only (never in a line, a change or a statistic),
+  // with the stored reason; points of different segments are never joined.
+  status: "reliable" | "limited";
+  reason: string;
+  segment: string;
 };
 export type ProgressMetric = {
   metricKey: string;
   label: string;
   unit: string;
-  points: ProgressPoint[];
+  points: ProgressPoint[]; // reliable values only: the line
+  referencePoints: ProgressPoint[]; // limited values, for reference (Phase 10J)
+  notes: string[]; // why some points are not joined (Phase 10J)
   overall: MetricComparison | null;
 };
 export type ProgressSeries = {
-  key: string;
+  key: string; // Phase 10J: "<swim distance>|<stroke>|<purpose>"
+  label: string; // "50 m · Freestyle · Sprint"
   stroke: string;
-  camera: string;
-  distance: string;
-  swimType: string; // "sprint" / "endurance" / "technique", "" when not given (Phase 10F)
+  camera: string; // "" when the group's swims were filmed from different angles
+  distance: string; // the swim distance, "50 m" (not the clip's)
+  swimType: string; // the purpose: "sprint" / "endurance" / "technique"
   sessions: SessionSummary[];
   metrics: ProgressMetric[];
 };
@@ -227,6 +235,7 @@ export function parseProgress(raw: unknown): ProgressView | null {
     return [
       {
         key: str(s.key),
+        label: str(s.label),
         stroke: str(s.stroke),
         camera: str(s.camera),
         distance: str(s.distance),
@@ -235,28 +244,37 @@ export function parseProgress(raw: unknown): ProgressView | null {
         metrics: list(s.metrics).flatMap((y): ProgressMetric[] => {
           const m = obj(y);
           if (!m) return [];
-          // A point must belong to a session of this series: nothing is drawn from elsewhere.
-          const points = list(m.points).flatMap((z): ProgressPoint[] => {
-            const pt = obj(z);
-            const value = num(pt?.value);
-            return pt && value !== null && known.has(str(pt.video_id))
-              ? [
-                  {
-                    videoId: str(pt.video_id),
-                    recordedAt: str(pt.recorded_at),
-                    value,
-                    cycles: num(pt.n_cycles ?? pt.cycles) ?? 0,
-                  },
-                ]
-              : [];
-          });
-          return points.length
+          // A point must belong to a session of this series: nothing is drawn from elsewhere,
+          // and a value that is not a finite number is no point (never a 0).
+          const read = (raw: unknown, status: ProgressPoint["status"]) =>
+            list(raw).flatMap((z): ProgressPoint[] => {
+              const pt = obj(z);
+              const value = num(pt?.value);
+              return pt && value !== null && Number.isFinite(value) && known.has(str(pt.video_id))
+                ? [
+                    {
+                      videoId: str(pt.video_id),
+                      recordedAt: str(pt.recorded_at),
+                      value,
+                      cycles: num(pt.n_cycles ?? pt.cycles) ?? 0,
+                      status,
+                      reason: str(pt.reason),
+                      segment: str(pt.segment),
+                    },
+                  ]
+                : [];
+            });
+          const points = read(m.points, "reliable");
+          const referencePoints = read(m.reference_points, "limited");
+          return points.length || referencePoints.length
             ? [
                 {
                   metricKey: str(m.metric_key),
                   label: str(m.label),
                   unit: str(m.unit),
                   points,
+                  referencePoints,
+                  notes: strings(m.notes),
                   overall:
                     points.length >= 2
                       ? (parseMetric(m.overall)[0] ?? null)
@@ -464,27 +482,17 @@ export const shortMetricLabel = (m: { metricKey: string; label: string }) =>
 
 // One name per comparable group. Two groups of the same stroke, distance and camera are
 // told apart by the stroke rate their own swims were measured at, never by a guess.
+// Phase 10J: a group's name is its swim distance, stroke and purpose, as the backend names it
+// ("50 m · Freestyle · Sprint"). Nothing measured (no stroke rate, no group number) is added: two
+// groups never share these three, so their names never clash.
 export function seriesLabels(series: ProgressSeries[]): Record<string, string> {
-  const base = (s: ProgressSeries) =>
-    `${s.distance ? `${s.distance} ` : ""}${s.stroke || "Swim"}${
-      SWIM_KIND[s.swimType] ? ` · ${SWIM_KIND[s.swimType]}` : ""
-    }`;
-  const out: Record<string, string> = {};
-  series.forEach((s, i) => {
-    let label = base(s);
-    if (series.some((o) => o !== s && base(o) === label)) {
-      const rates = s.sessions
-        .map((v) => v.strokeRate)
-        .filter((r): r is number => r !== null)
-        .sort((a, b) => a - b);
-      label += rates.length
-        ? ` · ${Math.round(rates[Math.floor(rates.length / 2)])}/min`
-        : ` · group ${i + 1}`;
-    }
-    if (Object.values(out).includes(label)) label += ` (${i + 1})`;
-    out[s.key] = label;
-  });
-  return out;
+  return Object.fromEntries(
+    series.map((s) => [
+      s.key,
+      s.label ||
+        [s.distance, s.stroke || "Swim", SWIM_KIND[s.swimType] ?? ""].filter(Boolean).join(" · "),
+    ]),
+  );
 }
 
 // What to write under each session on a chart: its date, numbered when a day repeats.

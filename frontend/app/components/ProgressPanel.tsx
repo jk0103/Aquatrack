@@ -11,6 +11,7 @@ import {
   Start,
   type SessionRow,
 } from "@/app/components/progress/Overview";
+import { SWIMS_CHANGED } from "@/app/components/progress/SwimDetails";
 import { TrendSection } from "@/app/components/progress/TrendSection";
 import { Badge, LoadingState } from "@/app/components/ui";
 import { gradeLabel, gradeTone } from "@/app/lib/analysisV1";
@@ -52,11 +53,15 @@ export function ProgressPanel() {
   useEffect(() => {
     if (!uid) return;
     let live = true;
-    fetchProgress().then((res) => {
-      if (!live) return;
-      if (res.ok) setView(res.data);
-      else setError(res.error);
-    });
+    const load = () =>
+      fetchProgress().then((res) => {
+        if (!live) return;
+        if (res.ok) setView(res.data);
+        else setError(res.error);
+      });
+    load();
+    // a swim's details added on this page move it into its group
+    window.addEventListener(SWIMS_CHANGED, load);
     loadProfile(uid)
       .then((p) => live && setProfile(p))
       .catch(() => live && setProfile(null));
@@ -66,6 +71,7 @@ export function ProgressPanel() {
       .catch(() => {});
     return () => {
       live = false;
+      window.removeEventListener(SWIMS_CHANGED, load);
     };
   }, [uid]);
 
@@ -233,8 +239,8 @@ export function ProgressPanel() {
 
   const leftOut = left > 0 && (
     <Disclosure
-      title="What could not be included"
-      hint={`${view.notIncluded.length} ${view.notIncluded.length === 1 ? "swim" : "swims"} left out${view.repeatedLimitations.length ? ` · ${view.repeatedLimitations.length} filming ${view.repeatedLimitations.length === 1 ? "note" : "notes"}` : ""}`}
+      title="Not in a group yet"
+      hint={`${view.notIncluded.length} ${view.notIncluded.length === 1 ? "video needs" : "videos need"} details${view.repeatedLimitations.length ? ` · ${view.repeatedLimitations.length} filming ${view.repeatedLimitations.length === 1 ? "note" : "notes"}` : ""}`}
     >
       <ul className="space-y-2.5">
         {view.repeatedLimitations.map((text) => (
@@ -253,7 +259,10 @@ export function ProgressPanel() {
                 ? ` · ${fileNames[session.videoId]}`
                 : ""}
             </Link>
-            <span className="text-slate-600"> · {reasons.join(" ")}</span>
+            <span className="text-slate-600"> · {reasons.join(" · ")}</span>{" "}
+            <a href="#swim-details" className="font-medium text-sky-700 hover:text-sky-900">
+              Add details
+            </a>
           </li>
         ))}
       </ul>

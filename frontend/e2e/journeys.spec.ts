@@ -211,6 +211,7 @@ test("B. a video is uploaded, analysed by the worker and its feedback shown (dev
   await page.locator('input[type="file"]').setInputFiles(PUBLIC_CLIP);
   await page.locator("#stroke").selectOption("Freestyle");
   await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
+  await page.locator("#purpose").selectOption("sprint"); // Phase 10J: required
   await page.getByRole("button", { name: /Upload|Analyze|Save/ }).last().click();
   await expect(page.getByRole("link", { name: /result|analysis|video|View|Open/i }).first()).toBeVisible({ timeout: 90_000 });
   await page.getByRole("link", { name: /result|analysis|video|View|Open/i }).first().click();

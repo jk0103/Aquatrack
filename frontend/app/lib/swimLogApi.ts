@@ -4,7 +4,7 @@
 // starts a job or calls a model.
 
 import { api, type ApiResult } from "@/app/lib/api";
-import { parsePerformance, parseSwimLog, type PerfGroup, type SwimLog } from "@/app/lib/swimLog";
+import { parsePerformance, parseSwimLog, type PerfView, type SwimLog } from "@/app/lib/swimLog";
 
 export type SwimLogInput = {
   distance_m: number;
@@ -55,9 +55,22 @@ export async function listSwimLogs(): Promise<SwimLog[]> {
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function fetchPerformance(): Promise<ApiResult<PerfGroup[]>> {
+export async function fetchPerformance(): Promise<ApiResult<PerfView>> {
   const res = await api<unknown>("/performance");
   if (!res.ok) return res;
-  const groups = parsePerformance(res.data);
-  return groups ? { ok: true, data: groups } : UNREADABLE;
+  const view = parsePerformance(res.data);
+  return view ? { ok: true, data: view } : UNREADABLE;
+}
+
+// Phase 10J: add or correct an earlier upload's swim distance, purpose and (if wanted) time. The
+// backend checks that the video is the caller's own and changes only these entries: no job,
+// no analysis, no model.
+export async function editVideoSwim(
+  videoId: string,
+  body: { distance_m: number; purpose: string; time?: string },
+): Promise<ApiResult<unknown>> {
+  return api<unknown>(`/videos/${encodeURIComponent(videoId)}/swim`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
 }

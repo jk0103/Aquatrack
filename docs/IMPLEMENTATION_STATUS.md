@@ -425,3 +425,10 @@ waits for it; filmstrip copies not yet produced by a real analysis.
 intra-op threads with spinning off (it was taking CPU from the detector). Measured on the Cloud
 Run job, 60 frames of the public clip: about 19% less time per frame, identical output. Image
 `cpu-10i` `sha256:a7b83a41…` on the job; not yet used by a real analysis.
+
+## Phase 10J: Progress groups and the required purpose (2026-12-03)
+
+`docs/PHASE_10J_PROGRESS_GROUPS.md`. Progress groups are swim distance + stroke + purpose as
+entered, for pace and technique alike; the purpose is required on new uploads and logs (form,
+backend, Firestore rules); earlier records missing an entry are listed apart and completed by
+the swimmer; one swim keeps the full layout. Tested on unit tests and the emulator.

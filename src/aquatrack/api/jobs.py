@@ -1209,6 +1209,8 @@ def reinterpret(store: Store, video_id: str, uid: str) -> Interpretation:
 
 def load_sessions(store: Store, uid: str) -> tuple[list[Session], list[VideoRecord]]:
     """The swimmer's own analysed videos as comparison sessions, plus all their video records."""
+    from aquatrack import performance as perf
+
     videos = [v for v in store.list_videos(uid) if v.uid == uid]
     sessions = []
     for v in videos:
@@ -1217,6 +1219,9 @@ def load_sessions(store: Store, uid: str) -> tuple[list[Session], list[VideoReco
         stored = store.get_analysis(v.id, v.latest_analysis_id)
         if stored is None or stored.get("uid") != uid:
             continue
+        # Phase 10J: the group comes from the video record's own entries (swim distance,
+        # stroke, purpose), as the swimmer last gave them, never from the analysis.
+        group = perf.group_key(v.swim_distance_m, v.session.stroke, v.session.swim_type)
         try:
             sessions.append(
                 Session(
@@ -1225,6 +1230,14 @@ def load_sessions(store: Store, uid: str) -> tuple[list[Session], list[VideoReco
                     v.latest_analysis_id,
                     v.created_at,
                     swim_type=v.session.swim_type,
+                    group=group or "",
+                    group_label=perf.group_name(
+                        v.swim_distance_m, v.session.stroke, v.session.swim_type
+                    )
+                    if group
+                    else "",
+                    missing=perf.missing(v.swim_distance_m, v.session.stroke, v.session.swim_type),
+                    swim_distance_m=v.swim_distance_m,
                 )
             )
         except ValueError:
@@ -1466,31 +1479,67 @@ class InlineRunner:
 
 
 def performance_for(store: Store, uid: str) -> dict:
-    """The swimmer's performance records (Phase 10G): swims logged without a video and videos
-    with the swim entered at upload, grouped by the swim. A video's rhythm is attached only when
-    it passed its checks in the technique comparison (its existing camera, clip and effort
-    rules); a logged swim never has one. Reads stored data only: no job, no model."""
+    """The swimmer's performance records: swims logged without a video and videos, grouped by
+    swim distance, stroke and purpose (Phase 10J, the same groups as the technique trends). A
+    video's rhythm is its own analysis's value when it passed its checks (current definition);
+    a logged swim never has one. Reads stored data only: no job, no model."""
     from aquatrack import performance as perf
+    from aquatrack.analysis.interpretation import _metric, _passed
 
     sessions, videos = load_sessions(store, uid)
-    rhythm: dict[str, tuple[float, str]] = {}
-    for series in comparison.build_progress(sessions, len(videos)).series:
-        for metric in series.metrics:
-            if metric.metric_key == "rhythm_variation":
-                for p in metric.points:
-                    rhythm[p.video_id] = (p.value, series.key)
+    rhythm: dict[str, float] = {}
+    for s in sessions:
+        m = _metric(s.result, "rhythm_variation")
+        since = comparison._version(comparison.DEFINED_SINCE["rhythm_variation"])
+        if _passed(m) and comparison._version(s.result.schema_version) >= since:
+            rhythm[s.video_id] = m.value
     records = []
     for v in videos:
         if v.status == Status.DELETING:
             continue
         r = perf.from_video(v)
-        if r is None:
-            continue
-        if v.id in rhythm:
-            r.rhythm, r.rhythm_series = rhythm[v.id]
+        r.rhythm = rhythm.get(v.id)
         records.append(r)
     for doc in perf.list_logs(store, uid):
         r = perf.from_log(doc)
         if r is not None:
             records.append(r)
     return perf.build(records)
+
+
+def complete_video_swim(store: Store, uid: str, video_id: str, body: dict) -> dict:
+    """Phase 10J: the swimmer adds what an earlier upload lacks (its swim distance, purpose and,
+    if they like, the swim time) or corrects it. Only these entries change, on the swimmer's own
+    video: never its status, job, analysis or owner. Starts no job and calls no model."""
+    from aquatrack import performance as perf
+
+    v = store.get_video(video_id)
+    if v is None or v.uid != uid or v.status == Status.DELETING:
+        raise JobRequestError(404, "Video not found.")
+    if not isinstance(body, dict):
+        raise JobRequestError(422, "Send the details as a JSON object.")
+    unknown = set(body) - {"distance_m", "purpose", "time"}
+    if unknown:
+        raise JobRequestError(422, "Only the swim distance, purpose and time can be changed here.")
+    try:
+        purpose = perf._purpose(body.get("purpose"))
+        distance = perf.parse_distance(body.get("distance_m"))
+        fields: dict = {"swimDistanceM": distance, "swimType": purpose}
+        time = body.get("time")
+        if time not in (None, ""):
+            t = perf.parse_time(time)
+            perf.check(distance, t)
+            fields["swimTimeS"] = t
+        elif v.swim_time_s is not None:
+            perf.check(distance, v.swim_time_s)  # the time already entered must still fit
+    except perf.PerformanceError as e:
+        raise JobRequestError(e.status_code, e.detail) from None
+    fields["swimDetailsUpdatedAt"] = perf._now()
+    store.update_video(video_id, fields)
+    log.info("swim details updated video=%s", video_id)
+    return {
+        "id": video_id,
+        "swim_distance_m": distance,
+        "purpose": purpose,
+        **({"swim_time_s": fields["swimTimeS"]} if "swimTimeS" in fields else {}),
+    }

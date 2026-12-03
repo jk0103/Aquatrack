@@ -138,3 +138,9 @@ for videos showing minors; deletion from any CDN or cache; an audit trail.
 - Series are anchored on their first session; a slow drift in effort across many sessions is
   not detected.
 - A change in a number is not shown to relate to swimming faster or better.
+
+## Phase 10J
+
+Progress grouping is now swim distance + stroke + purpose only (no pool split, no effort,
+camera or first-session rule for groups; the compare page keeps its own rules), and the purpose
+is required on new swims: `docs/PHASE_10J_PROGRESS_GROUPS.md`.

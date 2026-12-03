@@ -15,6 +15,8 @@ import {
   formatPace,
   formatTime,
   PURPOSE_LABEL,
+  PURPOSE_REQUIRED,
+  purposeOf,
   type SwimLog,
 } from "@/app/lib/swimLog";
 import { deleteSwim, editSwim, getSwim } from "@/app/lib/swimLogApi";
@@ -100,7 +102,7 @@ export default function SwimRecordPage() {
   const dps = distancePerStroke(log.distanceM, log.strokeCount);
   const details: [string, string][] = [
     ["Stroke", log.stroke],
-    ["Purpose", log.purpose ? PURPOSE_LABEL[log.purpose] : ""],
+    ["Purpose", log.purpose ? PURPOSE_LABEL[log.purpose] : "Purpose not specified: add it with Edit"],
     ["Pool length", log.poolLength],
     ["Strokes", log.strokeCount ? `${log.strokeCount} (each arm pull)` : ""],
     ["Distance per stroke", dps !== null ? `${dps.toFixed(2)} m` : ""],
@@ -215,13 +217,17 @@ function EditSwim({
     const form = new FormData(event.currentTarget);
     const swim = checkSwim(String(form.get("e_distance")), String(form.get("e_time")), String(form.get("e_strokes") ?? ""));
     if (!swim.ok) return setError(swim.error);
+    // Phase 10J: an edit needs the stroke and purpose too (an earlier swim may lack the
+    // purpose: choosing it here places the swim in its Progress group).
+    const purpose = purposeOf(form.get("e_purpose"));
+    if (!purpose) return setError(PURPOSE_REQUIRED);
     setBusy(true);
     const res = await editSwim(log.id, {
       distance_m: swim.value.distanceM,
       time: String(form.get("e_time")).trim(),
       date: String(form.get("e_date") || "") || undefined,
-      stroke: String(form.get("e_stroke") || "") || undefined,
-      purpose: String(form.get("e_purpose") || "") || undefined,
+      stroke: String(form.get("e_stroke") || ""),
+      purpose,
       pool_length: String(form.get("e_pool") || "") || undefined,
       stroke_count: swim.value.strokeCount,
       notes: String(form.get("e_notes") || "").trim() || undefined,
@@ -246,8 +252,7 @@ function EditSwim({
       {field(
         "e_stroke",
         "Stroke",
-        <select id="e_stroke" name="e_stroke" defaultValue={log.stroke} className={inputClass}>
-          <option value="">Not specified</option>
+        <select id="e_stroke" name="e_stroke" defaultValue={log.stroke || "Freestyle"} className={inputClass}>
           {STROKES.map((s) => (
             <option key={s}>{s}</option>
           ))}
@@ -256,8 +261,10 @@ function EditSwim({
       {field(
         "e_purpose",
         "Purpose",
-        <select id="e_purpose" name="e_purpose" defaultValue={log.purpose} className={inputClass}>
-          <option value="">Not specified</option>
+        <select id="e_purpose" name="e_purpose" defaultValue={log.purpose || ""} required className={inputClass}>
+          <option value="" disabled>
+            Select a purpose
+          </option>
           {Object.entries(PURPOSE_LABEL).map(([v, l]) => (
             <option key={v} value={v}>
               {l}

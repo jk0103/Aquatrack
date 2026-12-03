@@ -8,6 +8,7 @@ import {
   labelClass,
   MoreDetails,
   StrokeCountField,
+  StrokePurposeFields,
   SwimFields,
 } from "@/app/components/analyze/SwimFields";
 import { FormError } from "@/app/components/fields";
@@ -17,14 +18,15 @@ import {
   formatDistance,
   formatPace,
   formatTime,
-  PURPOSE_LABEL,
+  PURPOSE_REQUIRED,
+  purposeOf,
   type SwimLog,
 } from "@/app/lib/swimLog";
 import { logSwim } from "@/app/lib/swimLogApi";
-import { POOL_LENGTHS, STROKES } from "@/app/lib/videos";
+import { POOL_LENGTHS } from "@/app/lib/videos";
 
-// "Log swim" (Phase 10G): a completed swim without a video. Distance and time are all that is
-// needed; the rest is folded under "More details". Saving writes one record through the
+// "Log swim" (Phase 10G): a completed swim without a video. Distance, time, stroke and purpose
+// (Phase 10J) are asked for; the rest is folded under "More details". Saving writes one record through the
 // backend: no upload, no analysis, no AI.
 export function LogSwimForm({ today }: { today: string }) {
   const [busy, setBusy] = useState(false);
@@ -41,6 +43,8 @@ export function LogSwimForm({ today }: { today: string }) {
       String(form.get("stroke_count") ?? ""),
     );
     if (!swim.ok) return setError(swim.error);
+    const purpose = purposeOf(form.get("log_purpose"));
+    if (!purpose) return setError(PURPOSE_REQUIRED);
     const date = String(form.get("log_date") ?? "");
     if (date && today && date > today) return setError("The swim date can't be in the future.");
     setError(null);
@@ -49,8 +53,8 @@ export function LogSwimForm({ today }: { today: string }) {
       distance_m: swim.value.distanceM,
       time: String(form.get("swim_time")).trim(),
       date: date || undefined,
-      stroke: String(form.get("log_stroke") ?? "") || undefined,
-      purpose: String(form.get("log_purpose") ?? "") || undefined,
+      stroke: String(form.get("log_stroke") ?? ""),
+      purpose,
       pool_length: String(form.get("log_pool") ?? "") || undefined,
       stroke_count: swim.value.strokeCount,
       notes: String(form.get("log_notes") ?? "").trim() || undefined,
@@ -102,36 +106,13 @@ export function LogSwimForm({ today }: { today: string }) {
         <p className="mt-0.5 text-sm text-slate-600">Your distance and time. No video needed.</p>
       </div>
       <SwimFields />
+      <StrokePurposeFields strokeName="log_stroke" purposeName="log_purpose" />
       <MoreDetails>
         <div className="min-w-0 space-y-1">
           <label htmlFor="log_date" className={labelClass}>
             Date
           </label>
           <input id="log_date" name="log_date" type="date" key={today} defaultValue={today} max={today || undefined} className={inputClass} />
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="log_stroke" className={labelClass}>
-            Stroke
-          </label>
-          <select id="log_stroke" name="log_stroke" className={inputClass} defaultValue="Freestyle">
-            <option value="">Not specified</option>
-            {STROKES.map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </div>
-        <div className="space-y-1">
-          <label htmlFor="log_purpose" className={labelClass}>
-            Purpose
-          </label>
-          <select id="log_purpose" name="log_purpose" className={inputClass} defaultValue="">
-            <option value="">Not specified</option>
-            {Object.entries(PURPOSE_LABEL).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
         </div>
         <div className="space-y-1">
           <label htmlFor="log_pool" className={labelClass}>

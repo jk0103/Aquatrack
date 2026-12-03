@@ -39,10 +39,11 @@ async function logSwim(
     await form.getByLabel("Swim distance in meters").fill(s.custom);
   } else await form.getByRole("radio", { name: s.distance ?? "50 m", exact: true }).click();
   await form.locator("#swim_time").fill(s.time);
-  if (s.date || s.purpose || s.strokes) {
+  // Phase 10J: the purpose is chosen every time, next to the distance and time
+  await form.locator("#log_purpose").selectOption(s.purpose ?? "endurance");
+  if (s.date || s.strokes) {
     await form.locator("[data-more-details] > summary").click();
     if (s.date) await form.locator("#log_date").fill(s.date);
-    if (s.purpose) await form.locator("#log_purpose").selectOption(s.purpose);
     if (s.strokes) await form.locator("#stroke_count").fill(s.strokes);
   }
   await form.getByRole("button", { name: "Save swim" }).click();
@@ -87,6 +88,13 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
   await page.locator("#swim_time").fill("5.00");
   await page.getByRole("button", { name: "Save swim" }).click();
   await expect(page.getByText(/doesn't fit that distance/)).toBeVisible();
+  // Phase 10J: no purpose chosen, nothing saved; the placeholder is not a choice
+  await expect(page.locator("#log_purpose")).toHaveValue("");
+  await expect(page.locator("#log_purpose option", { hasText: "Not specified" })).toHaveCount(0);
+  await page.locator("#swim_time").fill("48.20");
+  await page.getByRole("button", { name: "Save swim" }).click();
+  await expect(page.getByText("Choose a purpose: Sprint, Endurance or Technique practice.")).toBeVisible();
+  expect(await adminOwned("swim_logs", owner)).toHaveLength(0);
   await page.locator("#swim_time").fill("");
   await shot(page, "02-add-log-swim-1440");
 
@@ -119,6 +127,12 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
   await expect(page.getByText("Enter both the distance and the time.")).toBeVisible();
   expect(await adminOwned("videos", owner)).toHaveLength(0); // nothing was sent
   await page.locator("#swim_time").fill("47.00");
+  // Phase 10J: the upload needs a purpose too, chosen by the swimmer
+  await expect(page.locator("#purpose")).toHaveValue("");
+  await page.getByRole("button", { name: "Upload and analyze" }).click();
+  await expect(page.getByText("Choose a purpose: Sprint, Endurance or Technique practice.")).toBeVisible();
+  expect(await adminOwned("videos", owner)).toHaveLength(0);
+  await page.locator("#purpose").selectOption("endurance");
   await page.locator("[data-more-details] > summary").click();
   await page.locator("#session_date").fill("2026-11-28");
   await page.getByRole("button", { name: "Upload and analyze" }).click();
@@ -128,6 +142,7 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
   expect(Number(f.swimDistanceM.integerValue ?? f.swimDistanceM.doubleValue)).toBe(50);
   expect(Number(f.swimTimeS.doubleValue ?? f.swimTimeS.integerValue)).toBe(47);
   expect(Number(f.durationSeconds?.doubleValue ?? f.durationSeconds?.integerValue ?? 0)).not.toBe(47);
+  expect((video.fields as Record<string, { stringValue?: string }>).swimType.stringValue).toBe("endurance");
   // the existing analysis still runs and shows its result and session details
   await page.getByRole("link", { name: /See the analysis|Open your video/ }).click();
   await expect(page.getByRole("heading", { name: "No clear technique issue in this clip" })).toBeVisible({
@@ -173,11 +188,11 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
   await expect(page).toHaveURL(/\/history$/);
   await expect(page.locator("[data-swim-log]")).toHaveCount(4);
 
-  // ---------- Progress: comparable swims share a line; others are their own ----------
+  // ---------- Progress: swim distance + stroke + purpose make a group (Phase 10J) ----------
   await page.goto("/progress");
   const perf = page.locator("[data-performance]");
   await expect(perf).toBeVisible({ timeout: 60_000 });
-  await expect(perf.locator("[data-context]")).toHaveText("50 m · Freestyle · 25 m pool");
+  await expect(perf.locator("[data-context]")).toHaveText("50 m · Freestyle · Endurance");
   await expect(perf).toContainText("3 swims, 1 with video");
   await expect(perf.locator("[data-latest-value]")).toContainText("1:34.0");
   await expect(perf.locator("[data-change-text]")).toHaveText("2.4 s faster per 100 m than your first");
@@ -186,28 +201,33 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
   await shot(page, "07-progress-selector-closed-1440");
   await perf.locator("[data-change]").click();
   const options = perf.locator("#perf-groups [role=radio]");
-  await expect(options).toHaveCount(3); // 50 m, 50 m sprint, 400 m endurance: never merged
+  await expect(options).toHaveCount(3); // 50 m endurance, 50 m sprint, 400 m endurance: never merged
   await shot(page, "08-progress-selector-open-1440");
   await options.filter({ hasText: "Sprint" }).click();
   await expect(perf.locator("[data-context]")).toContainText("Sprint");
   await expect(perf.locator("[data-metric-tabs]")).toHaveCount(0); // pace only
-  await expect(perf).toContainText("One swim so far");
+  // one swim is one point on the same chart, never a line or a change
+  await expect(perf.locator("[data-perf-chart] svg circle")).toHaveCount(1);
+  await expect(perf.locator("[data-change-text]")).toHaveText("Measured once");
   await shot(page, "09-progress-pace-only-1440");
   await perf.locator("[data-change]").click();
-  await perf.locator("#perf-groups [role=radio]").filter({ hasText: "25 m pool" }).click();
+  await perf.locator("#perf-groups [role=radio]").filter({ hasText: "50 m · Freestyle · Endurance" }).click();
   await perf.getByRole("radio", { name: "Distance per stroke" }).click();
   await expect(perf.locator("[data-latest-value]")).toContainText("1.14"); // 50 / 44
   await shot(page, "10-progress-more-metrics-1440");
 
   // the API: pace for every swim, no rhythm for a swim without a video, nothing made up
   const api = await page.request.get(`${API}/performance`, { headers: { Authorization: `Bearer ${await idToken(page)}` } });
-  const groups = (await api.json()).groups as { label: string; records: { source: string; rhythm: number | null; distance_per_stroke: number | null; pace: number }[] }[];
+  const body = await api.json();
+  expect(body.grouping).toBe("distance-stroke-purpose");
+  expect(body.incomplete).toEqual([]);
+  const groups = body.groups as { label: string; records: { source: string; rhythm: number | null; distance_per_stroke: number | null; pace: number }[] }[];
   for (const g of groups)
     for (const r of g.records) {
       if (r.source === "log") expect(r.rhythm).toBeNull();
       expect(r.pace).toBeGreaterThan(0);
     }
-  const main = groups.find((g) => g.label === "50 m · Freestyle · 25 m pool")!;
+  const main = groups.find((g) => g.label === "50 m · Freestyle · Endurance")!;
   expect(main.records.map((r) => r.pace)).toEqual([96.4, 95.2, 94]);
   expect(main.records.filter((r) => r.distance_per_stroke !== null)).toHaveLength(1);
 

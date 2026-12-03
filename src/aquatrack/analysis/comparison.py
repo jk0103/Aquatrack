@@ -13,7 +13,8 @@ insufficient evidence, not comparable. Nothing here says better or worse.
 """
 # ruff: noqa: E501
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
 
 from aquatrack.analysis.interpretation import (
     CONTEXT_ONLY,
@@ -96,6 +97,12 @@ class Session:
     # What kind of swim the swimmer said it was (sprint / endurance / technique), from the
     # video record; falls back to the one stored with the analysis; "" when not given.
     swim_type: str = ""
+    # Phase 10J: the Progress group from the video record's own entries (swim distance, stroke,
+    # purpose), never from the analysis; "" with `missing` saying which entry is not there.
+    group: str = ""
+    group_label: str = ""
+    missing: list[str] = field(default_factory=list)
+    swim_distance_m: float | None = None
 
     @property
     def kind(self) -> str:
@@ -343,91 +350,114 @@ def follow_up(checkpoints: list[dict], source: Session, now: Session) -> list[Ch
 
 # ---------- progress across all sessions ----------
 
+LIMITED_NOTE = "Limited: shown for reference, not part of the line or the change."
+VIEW_NOTE = (
+    "The camera view changed during this clip, so this picture measurement is for reference only."
+)
+ANGLE_NOTE = "Filmed from different angles: picture measurements from another angle are shown but not joined or compared."
+VERSION_NOTE = "Some values were measured before this measurement got its current definition: they are shown but not joined or compared."
+
+
+def _finite(v: float | None) -> bool:
+    return v is not None and math.isfinite(v)
+
+
+def _segment(key: str, s: Session) -> str:
+    """Values of one measurement that may share a line: the same definition of it and, for a
+    picture measurement, the same filming angle. Nothing else (Phase 10J)."""
+    since = _version(DEFINED_SINCE.get(key, "0"))
+    part = "" if _version(s.result.schema_version) >= since else f"v{s.result.schema_version}"
+    if key in GEOMETRIC:
+        part += f"|{(s.result.session.camera or '').strip().lower()}"
+    return part
+
+
+def _metric_series(key: str, group: list[Session]) -> ProgressMetric | None:
+    label, unit = LABELS[key]
+    points, reference = [], []
+    for s in group:
+        if s.result.quality.grade is QualityGrade.INSUFFICIENT:
+            continue  # the swimmer could not be followed: the swim is listed, adds no value
+        m = _metric(s.result, key)
+        if m is None or not _finite(m.value):
+            continue  # not measured: no point, nothing filled in
+        point = dict(
+            video_id=s.video_id,
+            recorded_at=s.recorded_at,
+            value=m.value,
+            low=m.low,
+            high=m.high,
+            cycles=m.n_cycles,
+            segment=_segment(key, s),
+        )
+        if _passed(m) and not (key in GEOMETRIC and _view_changing(s.result)):
+            points.append(ProgressPoint(**point))
+        elif m.status is MetricStatus.LIMITED or _passed(m):
+            why = VIEW_NOTE if _passed(m) else (m.reason or LIMITED_NOTE)
+            reference.append(ProgressPoint(**point, status="limited", reason=why))
+    if not points and not reference:
+        return None
+    by_id = {s.video_id: s for s in group}
+    overall = None
+    if points:
+        # The change, first to last, within the latest segment only: points of another angle
+        # or definition are never compared with these.
+        latest = [p for p in points if p.segment == points[-1].segment]
+        if len(latest) >= 2:
+            overall = _one(key, by_id[latest[-1].video_id], by_id[latest[0].video_id], [])
+    segments = {p.segment for p in points + reference}
+    notes = []
+    if len(segments) > 1:
+        cameras = {seg.split("|")[-1] for seg in segments} if key in GEOMETRIC else set()
+        notes.append(ANGLE_NOTE if len(cameras) > 1 else VERSION_NOTE)
+    return ProgressMetric(
+        metric_key=key,
+        label=label,
+        unit=unit,
+        points=points,
+        overall=overall,
+        reference_points=reference,
+        notes=notes,
+    )
+
 
 def build_progress(sessions: list[Session], videos: int) -> Progress:
-    """Group the swimmer's analysed sessions into series that may share a line, oldest first.
-    A session joins the first series whose first session it is comparable with; otherwise it
-    starts its own. Nothing is interpolated and incompatible sessions are never joined."""
+    """Group the swimmer's analysed sessions by their swim distance, stroke and purpose, as the
+    swimmer entered them (Phase 10J), oldest first. Nothing else separates sessions: not the
+    stroke rate, the filming angle, the tracking grade or the analysis version. Within a group
+    each measurement keeps its own checks: only values that passed them make the line, limited
+    values are reference points, and values that cannot be compared (another angle for a
+    picture measurement, another definition) are never joined. Nothing is interpolated."""
     ordered = sorted(sessions, key=lambda s: s.recorded_at)
-    groups: list[list[Session]] = []
+    by_group: dict[str, list[Session]] = {}
     left_out: list[Session] = []
     reasons: dict[str, list[str]] = {}
     for s in ordered:
-        if not s.result.metrics:
+        if not s.group:
             left_out.append(s)
-            reasons[s.video_id] = [
-                "Analysed before technique measurements existed. Analyse this video again to include it."
-            ]
+            reasons[s.video_id] = list(s.missing) or ["The swim's details are not complete."]
             continue
-        if s.result.quality.grade is QualityGrade.INSUFFICIENT:
-            left_out.append(s)
-            reasons[s.video_id] = ["The swimmer could not be followed well enough in this clip."]
-            continue
-        home = next(
-            (
-                g
-                for g in groups
-                if not any(kind_reasons(s, m) for m in g)
-                and not session_reasons(s.result, g[0].result)
-            ),
-            None,
-        )
-        if home is None:
-            groups.append([s])
-        else:
-            home.append(s)
+        by_group.setdefault(s.group, []).append(s)
+    groups = list(by_group.values())
 
     series = []
-    for n, group in enumerate(groups):
+    for group in groups:
         first = group[0]
-        metrics = []
-        for key in ORDER:
-            if key not in DESCRIBE_AND_COMPARE:
-                continue
-            label, unit = LABELS[key]
-            points = []
-            for s in group:
-                m = _metric(s.result, key)
-                comparable = (
-                    _one(key, s, first, []).state != "not_comparable" if s is not first else True
-                )
-                if (
-                    not _passed(m)
-                    or not comparable
-                    or (key in GEOMETRIC and _view_changing(s.result))
-                ):
-                    continue
-                points.append(
-                    ProgressPoint(
-                        video_id=s.video_id,
-                        recorded_at=s.recorded_at,
-                        value=m.value,
-                        low=m.low,
-                        high=m.high,
-                        cycles=m.n_cycles,
-                    )
-                )
-            if not points:
-                continue
-            by_id = {s.video_id: s for s in group}
-            overall = (
-                _one(key, by_id[points[-1].video_id], by_id[points[0].video_id], [])
-                if len(points) >= 2
-                else None
-            )
-            metrics.append(
-                ProgressMetric(
-                    metric_key=key, label=label, unit=unit, points=points, overall=overall
-                )
-            )
+        metrics = [
+            m
+            for key in ORDER
+            if key in DESCRIBE_AND_COMPARE and (m := _metric_series(key, group)) is not None
+        ]
+        cameras = {(s.result.session.camera or "").strip() for s in group}
         series.append(
             ProgressSeries(
-                key=f"series-{n + 1}",
+                key=first.group,
+                label=first.group_label,
                 stroke=first.result.session.stroke,
-                camera=first.result.session.camera,
-                distance=first.result.session.distance,
-                # The kind given for the series: the first one any of its sessions names.
-                swim_type=next((s.kind for s in group if s.kind), ""),
+                camera=cameras.pop() if len(cameras) == 1 else "",
+                distance=f"{first.swim_distance_m:g} m" if first.swim_distance_m else "",
+                distance_m=first.swim_distance_m,
+                swim_type=first.kind,
                 sessions=[summary(s) for s in group],
                 metrics=metrics,
             )
@@ -459,9 +489,9 @@ def build_progress(sessions: list[Session], videos: int) -> Progress:
     if not ordered:
         note = "No analysed videos yet."
     elif baseline:
-        note = "This is your baseline. Trends need at least two videos of the same stroke and distance, filmed the same way at a similar effort."
+        note = "One swim so far in each group. A group is your swim distance, stroke and purpose: another swim of the same three continues its line."
     else:
-        note = "Only videos that may be compared share a line. A change means a number moved by more than the measurement can account for; it is not a judgement."
+        note = "A group is your swim distance, stroke and purpose. Only values that passed their checks make the line; a change means a number moved by more than the measurement can account for, not that it is better."
     return Progress(
         videos=videos,
         analyzed=len(ordered),

@@ -88,3 +88,9 @@ No record is migrated.
 A real new upload online (nothing deployed; the deployed rules and API don't have this yet);
 rhythm on a pace line with more than one analysed video (the local account has one); yards
 (25 yd pools are a pool length only; distances are entered in meters).
+
+## Phase 10J
+
+Progress grouping is now swim distance + stroke + purpose only (no pool split, no effort,
+camera or first-session rule for groups; the compare page keeps its own rules), and the purpose
+is required on new swims: `docs/PHASE_10J_PROGRESS_GROUPS.md`.

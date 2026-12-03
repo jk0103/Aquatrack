@@ -116,10 +116,10 @@ export function progressLabel(job: AnalysisJob | null): string | null {
 }
 
 export type SwimType = "sprint" | "endurance" | "technique";
-export const SWIM_TYPE_OPTIONS: [SwimType | "", string][] = [
-  ["", "Not specified"],
-  ["sprint", "Sprint / short distance"],
-  ["endurance", "Endurance / long distance"],
+// Phase 10J: no "Not specified" for a new swim; the swimmer chooses one.
+export const SWIM_TYPE_OPTIONS: [SwimType, string][] = [
+  ["sprint", "Sprint"],
+  ["endurance", "Endurance"],
   ["technique", "Technique practice"],
 ];
 export const SWIM_TYPE_LABEL: Record<SwimType, string> = {
@@ -143,9 +143,9 @@ export type VideoDetails = {
   wantPlan: boolean;
   // Optional: missing on records uploaded before these were asked for.
   poolLength?: string;
-  // What kind of swim it was (Phase 10F): sprint, endurance or technique; absent when the
-  // swimmer did not say and on every earlier upload. Keeps different kinds of swim off one
-  // progress line; never a measurement.
+  // The purpose (Phase 10F; required on new uploads since 10J, the Firestore rules check it):
+  // sprint, endurance or technique. Absent on earlier uploads, never guessed. With the swim
+  // distance and stroke it places the swim in its Progress group; never a measurement.
   swimType?: SwimType;
   // The completed swim the clip comes from, as entered (Phase 10G): required on new uploads
   // (the Firestore rules check it), absent on earlier ones. Never the clip's own length.

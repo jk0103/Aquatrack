@@ -23,6 +23,7 @@ from aquatrack.api.jobs import (
     JobRunner,
     cancel_analysis,
     compare_videos,
+    complete_video_swim,
     delete_video,
     performance_for,
     progress_for,
@@ -345,6 +346,19 @@ def delete_swim(log_id: str, user: CurrentUser, runner: Runner) -> dict:
 def performance(user: CurrentUser, runner: Runner) -> dict:
     limits.check(user.uid, "read")
     return performance_for(runner.store, user.uid)
+
+
+@app.put("/videos/{video_id}/swim")
+def edit_video_swim(
+    video_id: str, body: Annotated[dict, Body()], user: CurrentUser, runner: Runner
+) -> dict:
+    """Phase 10J: add or correct one of the caller's own videos' swim distance, purpose and
+    time (an earlier upload may lack them). Only those entries change; no job, no model."""
+    _guard(runner, user.uid)
+    try:
+        return complete_video_swim(runner.store, user.uid, video_id, body)
+    except JobRequestError as e:
+        raise HTTPException(e.status_code, e.detail) from e
 
 
 # ---- Training and calendar. Every route acts only on the caller's own data. Dates are the

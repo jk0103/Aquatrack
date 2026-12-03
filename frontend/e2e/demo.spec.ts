@@ -45,6 +45,7 @@ async function upload(page: Page, file: string) {
   await page.locator('input[type="file"]').setInputFiles(file);
   await page.locator("#stroke").selectOption("Freestyle");
   await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
+  await page.locator("#purpose").selectOption("sprint"); // Phase 10J: required
   await page.getByRole("button", { name: /Upload|Analyze|Save/ }).last().click();
   const link = page.getByRole("link", { name: /result|analysis|video|View|Open/i }).first();
   await expect(link).toBeVisible({ timeout: 90_000 });

@@ -6,9 +6,11 @@ a video, a pose or a model: the clip's length is never a swim time and the pose'
 are never a stroke count (a clip may show part of the swim). A logged swim starts no job and
 calls no model; it is one document in `swim_logs`, written by the backend only.
 
-Comparison is by the swim itself: same stroke, same distance, same purpose (sprint / endurance /
-technique, or none given) and the same pool length where swims name different ones. A camera plays no part in it. Technique
-measurements keep their own comparison (`analysis/comparison.py`).
+Grouping (Phase 10J): the swim distance, the stroke and the purpose (sprint / endurance /
+technique practice), exactly as the swimmer entered them, and nothing else: not the time, the
+stroke rate, the camera, the pool, the tracking grade or the analysis. The same key groups the
+technique trends (`analysis/comparison.build_progress`). A swim missing one of the three is not
+put in any group; it is listed with what is missing, for the swimmer to add.
 """
 
 # ruff: noqa: E501
@@ -26,7 +28,11 @@ PERFORMANCE_VERSION = "1.0"
 
 STROKES = ("Freestyle", "Backstroke", "Breaststroke", "Butterfly")
 POOL_LENGTHS = ("25 m", "50 m", "25 yd")
-PURPOSE_TEXT = {"sprint": "Sprint", "endurance": "Endurance", "technique": "Technique"}
+PURPOSE_TEXT = {"sprint": "Sprint", "endurance": "Endurance", "technique": "Technique practice"}
+PERFORMANCE_GROUPING = "distance-stroke-purpose"  # Phase 10J
+NO_DISTANCE = "Swim distance not recorded"
+NO_PURPOSE = "Purpose not specified"
+NO_STROKE = "Stroke not recorded"
 
 # What a completed swim may be. A choice to refuse typing errors, not a judgement of anyone:
 # a distance from 10 m to 10 km, and a pace between 40 s and 15 min per 100 m (faster than
@@ -134,6 +140,52 @@ def _stroke_count(value: Any) -> int | None:
     return int(n)
 
 
+def swim_distance(value: Any) -> float | None:
+    """A recorded swim distance in meters, the same number however it was written (50, 50.0,
+    "50", "50 m"), or None when there is none. Never from a clip."""
+    if isinstance(value, bool) or value in (None, ""):
+        return None
+    if isinstance(value, str):
+        value = value.strip().lower().removesuffix("m").strip()
+    try:
+        d = float(value)
+    except (TypeError, ValueError):
+        return None
+    return round(d, 1) if d > 0 and d == d and d != float("inf") else None
+
+
+def stroke_name(value: Any) -> str:
+    """One of STROKES, whatever its case; "" otherwise."""
+    text = str(value or "").strip().lower()
+    return next((s for s in STROKES if s.lower() == text), "")
+
+
+def missing(distance_m: float | None, stroke: str, purpose: str) -> list[str]:
+    """Which of the three grouping entries a swim lacks (Phase 10J)."""
+    out = []
+    if distance_m is None:
+        out.append(NO_DISTANCE)
+    if not stroke_name(stroke):
+        out.append(NO_STROKE)
+    if not swim_type(purpose):
+        out.append(NO_PURPOSE)
+    return out
+
+
+def group_key(distance_m: Any, stroke: Any, purpose: Any) -> str | None:
+    """The group a swim belongs to: its swim distance, stroke and purpose as entered, or None
+    when one is missing. Stable: 50, 50.0 and "50 m" give the same key."""
+    d, st, pu = swim_distance(distance_m), stroke_name(stroke), swim_type(purpose)
+    if d is None or not st or not pu:
+        return None
+    return f"{d:g}|{st}|{pu}"
+
+
+def group_name(distance_m: float, stroke: str, purpose: str) -> str:
+    """ "50 m · Freestyle · Sprint" """
+    return " · ".join([f"{distance_m:g} m", stroke_name(stroke), PURPOSE_TEXT[swim_type(purpose)]])
+
+
 def _choice(value: Any, allowed: tuple[str, ...], what: str) -> str:
     if value in (None, ""):
         return ""
@@ -143,11 +195,17 @@ def _choice(value: Any, allowed: tuple[str, ...], what: str) -> str:
 
 
 def _purpose(value: Any) -> str:
-    if value in (None, ""):
-        return ""
+    """Required since Phase 10J: Sprint, Endurance or Technique practice, chosen by the swimmer.
+    Nothing is assumed when it is missing."""
     if not swim_type(value):
-        raise PerformanceError(422, "Choose a purpose from the list.")
+        raise PerformanceError(422, "Choose a purpose: Sprint, Endurance or Technique practice.")
     return swim_type(value)
+
+
+def _stroke(value: Any) -> str:
+    if not stroke_name(value) or value not in STROKES:
+        raise PerformanceError(422, "Choose a stroke from the list.")
+    return str(value)
 
 
 def _date(value: Any, today: date) -> str:
@@ -165,8 +223,10 @@ def _date(value: Any, today: date) -> str:
 
 
 def clean_log(body: dict, today: date | None = None) -> dict:
-    """The fields of a logged swim, checked. Distance and time are required; the rest is
-    optional and left out (never filled in) when not given."""
+    """The fields of a logged swim, checked. Distance, time, stroke and purpose are required (the
+    last two since Phase 10J: they place the swim in its group); the rest is optional and left
+    out (never filled in) when not given. Only new entries and edits are checked this way; a
+    stored swim is read as it is."""
     if not isinstance(body, dict):
         raise PerformanceError(422, "Send the swim as a JSON object.")
     if body.get("distance_m") in (None, "") or body.get("time") in (None, ""):
@@ -182,7 +242,7 @@ def clean_log(body: dict, today: date | None = None) -> dict:
         "distance_m": distance,
         "time_s": time_s,
         "pace_s_per_100m": pace_per_100(distance, time_s),
-        "stroke": _choice(body.get("stroke"), STROKES, "stroke"),
+        "stroke": _stroke(body.get("stroke")),
         "purpose": _purpose(body.get("purpose")),
         "pool_length": _choice(body.get("pool_length"), POOL_LENGTHS, "pool length"),
         "stroke_count": _stroke_count(body.get("stroke_count")),
@@ -253,40 +313,46 @@ class Record:
     source: str  # "video" or "log"
     date: str
     stroke: str
-    distance_m: float
-    time_s: float
-    pace: float
+    distance_m: float | None  # the swim distance as entered; None when it never was
+    time_s: float | None  # the swim time as entered; None when it never was
+    pace: float | None  # only from a distance and a time both entered for this swim
     purpose: str = ""
     pool_length: str = ""
     stroke_count: int | None = None
     distance_per_stroke: float | None = None
     rhythm: float | None = None  # a video's rhythm variation, only when it passed its checks
-    rhythm_series: str = ""  # the technique series it belongs to (camera, clip, effort)
     label: str = ""  # file name of a video, "" for a logged swim
     saved_at: str = ""  # when it was added: orders swims of the same day
     extra: dict[str, Any] = field(default_factory=dict)
 
-    def base(self) -> str:
-        return "|".join([self.stroke, f"{self.distance_m:g}", self.purpose])
+    def key(self) -> str | None:
+        return group_key(self.distance_m, self.stroke, self.purpose)
+
+    def missing(self) -> list[str]:
+        return missing(self.distance_m, self.stroke, self.purpose)
+
+
+def _positive(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    v = float(value)
+    return v if v > 0 and v == v and v != float("inf") else None
 
 
 def from_log(doc: dict) -> Record | None:
-    try:
-        d, t = float(doc["distance_m"]), float(doc["time_s"])
-    except (KeyError, TypeError, ValueError):
-        return None
-    if d <= 0 or t <= 0:
-        return None
+    d, t = swim_distance(doc.get("distance_m")), _positive(doc.get("time_s"))
+    if d is None or t is None:
+        return None  # a logged swim always had both; anything else is not a swim
     count = doc.get("stroke_count") if isinstance(doc.get("stroke_count"), int) else None
     return Record(
         id=str(doc.get("id", "")),
         source="log",
         date=str(doc.get("date", "")),
-        stroke=str(doc.get("stroke", "")),
+        stroke=stroke_name(doc.get("stroke")),
         distance_m=d,
         time_s=t,
         pace=pace_per_100(d, t),
-        purpose=str(doc.get("purpose", "")),
+        purpose=swim_type(doc.get("purpose")),
         pool_length=str(doc.get("pool_length", "")),
         stroke_count=count,
         distance_per_stroke=distance_per_stroke(d, count),
@@ -294,100 +360,87 @@ def from_log(doc: dict) -> Record | None:
     )
 
 
-def from_video(v: VideoRecord) -> Record | None:
-    """A video's own entry of the swim, when it has one (uploads from Phase 10G on). An older
-    upload's clip distance and optional time are not read as a completed swim: they were not
-    asked for as one."""
-    p = v.performance
-    if not p.get("distance_m") or not p.get("time_s"):
-        return None
-    d, t = float(p["distance_m"]), float(p["time_s"])
-    count = p.get("stroke_count") if isinstance(p.get("stroke_count"), int) else None
+def from_video(v: VideoRecord) -> Record:
+    """A video as a swim: its swim distance, time, stroke and purpose as the swimmer entered
+    them (at upload, or added later). An older upload's clip distance ("Distance shown in the
+    clip") and the clip's length are never read as the swim's."""
+    d, t = v.swim_distance_m, v.swim_time_s
+    count = v.performance.get("stroke_count")
+    count = count if isinstance(count, int) else None
     return Record(
         id=v.id,
         source="video",
         date=v.session_date or v.created_at[:10],
-        stroke=v.session.stroke,
+        stroke=stroke_name(v.session.stroke),
         distance_m=d,
         time_s=t,
-        pace=pace_per_100(d, t),
+        pace=pace_per_100(d, t) if d and t else None,
         purpose=v.session.swim_type,
         pool_length=v.session.pool_length,
         stroke_count=count,
-        distance_per_stroke=distance_per_stroke(d, count),
+        distance_per_stroke=distance_per_stroke(d, count) if d else None,
         label=v.file_name,
         saved_at=v.created_at,
     )
 
 
-def group_label(r: Record, pool: str) -> str:
-    parts = [f"{r.distance_m:g} m", r.stroke or "Any stroke"]
-    if r.purpose:
-        parts.append(PURPOSE_TEXT.get(r.purpose, r.purpose))
-    if pool:
-        parts.append(f"{pool} pool")
-    return " · ".join(parts)
-
-
-def _split_by_pool(rs: list[Record]) -> list[tuple[str, list[Record]]]:
-    """Pool length matters (turns), but often isn't given. Swims that name different pools are
-    kept apart; a swim with no pool given joins the one pool the others name, and stays on its
-    own when they name several."""
-    pools = sorted({r.pool_length for r in rs if r.pool_length})
-    if len(pools) <= 1:
-        return [(pools[0] if pools else "", rs)]
-    out = [(p, [r for r in rs if r.pool_length == p]) for p in pools]
-    unknown = [r for r in rs if not r.pool_length]
-    return out + ([("", unknown)] if unknown else [])
+def _row(r: Record) -> dict:
+    return {
+        "id": r.id,
+        "source": r.source,
+        "date": r.date,
+        "time_s": r.time_s,
+        "pace": r.pace,
+        "stroke_count": r.stroke_count,
+        "distance_per_stroke": r.distance_per_stroke,
+        "rhythm": r.rhythm,
+        "label": r.label,
+        "pool_length": r.pool_length,
+    }
 
 
 def build(records: list[Record]) -> dict:
-    """Records grouped by the swim (stroke, distance, purpose, pool). Only one group's records
-    share a line; nothing is converted between distances or purposes. Within a group the rhythm
-    line keeps to one technique series (the existing camera, clip and effort checks)."""
-    by_swim: dict[str, list[Record]] = {}
+    """Records grouped by swim distance, stroke and purpose (Phase 10J), each group oldest
+    first. Within a group each measurement has a point only where that swim has the value: a
+    logged swim never has a rhythm, a swim without a counted stroke has no distance per stroke.
+    A swim missing one of the three entries is in no group; it is listed with what is missing."""
+    by_key: dict[str, list[Record]] = {}
+    incomplete = []
     for r in sorted(records, key=lambda r: (r.date, r.saved_at, r.id)):
-        by_swim.setdefault(r.base(), []).append(r)
-    groups = [
-        (f"{base}|{pool}", pool, rs)
-        for base, all_rs in by_swim.items()
-        for pool, rs in _split_by_pool(all_rs)
-    ]
+        key = r.key()
+        if key is None:
+            incomplete.append(r)
+        else:
+            by_key.setdefault(key, []).append(r)
     out = []
-    for key, pool, rs in groups:
-        series_counts: dict[str, int] = {}
-        for r in rs:
-            if r.rhythm is not None and r.rhythm_series:
-                series_counts[r.rhythm_series] = series_counts.get(r.rhythm_series, 0) + 1
-        rhythm_series = max(series_counts, key=lambda k: series_counts[k]) if series_counts else ""
+    for key, rs in by_key.items():
+        first = rs[0]
         out.append(
             {
                 "key": key,
-                "label": group_label(rs[0], pool),
-                "stroke": rs[0].stroke,
-                "distance_m": rs[0].distance_m,
-                "purpose": rs[0].purpose,
-                "pool_length": pool,
+                "label": group_name(first.distance_m, first.stroke, first.purpose),
+                "stroke": first.stroke,
+                "distance_m": first.distance_m,
+                "purpose": first.purpose,
                 "latest": rs[-1].date,
-                "records": [
-                    {
-                        "id": r.id,
-                        "source": r.source,
-                        "date": r.date,
-                        "time_s": r.time_s,
-                        "pace": r.pace,
-                        "stroke_count": r.stroke_count,
-                        "distance_per_stroke": r.distance_per_stroke,
-                        "rhythm": r.rhythm if r.rhythm_series == rhythm_series else None,
-                        "label": r.label,
-                    }
-                    for r in rs
-                ],
-                "rhythm_left_out": sum(
-                    1 for r in rs if r.rhythm is not None and r.rhythm_series != rhythm_series
-                ),
+                "records": [_row(r) for r in rs],
+                "rhythm_left_out": 0,  # kept for earlier pages; nothing is left out since 10J
             }
         )
     # The group to open first: the one with the most swims, then the most recent.
     out.sort(key=lambda g: (len(g["records"]), g["latest"]), reverse=True)
-    return {"version": PERFORMANCE_VERSION, "groups": out}
+    return {
+        "version": PERFORMANCE_VERSION,
+        "grouping": PERFORMANCE_GROUPING,
+        "groups": out,
+        "incomplete": [
+            {
+                **_row(r),
+                "stroke": r.stroke,
+                "distance_m": r.distance_m,
+                "purpose": r.purpose,
+                "missing": r.missing(),
+            }
+            for r in incomplete
+        ],
+    }

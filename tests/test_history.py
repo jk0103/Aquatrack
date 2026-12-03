@@ -17,11 +17,31 @@ from aquatrack.contracts import MetricStatus, QualityGrade
 UID, OTHER = "swimmer-1", "swimmer-2"
 
 
-def session(vid="s", day=1, times=EVEN, edit=None, **session_fields) -> Session:
+def session(
+    vid="s", day=1, times=EVEN, edit=None, swim=(50, "sprint"), **session_fields
+) -> Session:
+    """A synthetic session in the group of its swim distance, stroke and purpose (Phase 10J:
+    the entries of its video record; `swim=(None, "")` for an upload without them)."""
+    from aquatrack import performance as perf
+
     r = result(times, **session_fields)
     for key, value in (edit or {}).items():
         metric(r, key).value = value
-    return Session(vid, r, f"a-{vid}", f"2026-10-{day:02d}T10:00:00+00:00", synthetic=True)
+    distance, purpose = swim
+    stroke = r.session.stroke
+    key = perf.group_key(distance, stroke, purpose)
+    return Session(
+        vid,
+        r,
+        f"a-{vid}",
+        f"2026-10-{day:02d}T10:00:00+00:00",
+        synthetic=True,
+        swim_type=purpose,
+        group=key or "",
+        group_label=perf.group_name(distance, stroke, purpose) if key else "",
+        missing=perf.missing(distance, stroke, purpose),
+        swim_distance_m=distance,
+    )
 
 
 def states(c) -> dict[str, str]:
@@ -141,47 +161,108 @@ def test_no_videos_and_one_video_are_a_baseline_with_nothing_invented():
     empty = build_progress([], 0)
     assert empty.baseline and empty.series == [] and empty.note == "No analysed videos yet."
     one = build_progress([session("a", 1)], 1)
-    assert one.baseline and len(one.series) == 1 and "baseline" in one.note
-    assert all(len(m.points) == 1 and m.overall is None for m in one.series[0].metrics)
+    assert one.baseline and len(one.series) == 1 and "One swim so far" in one.note
+    assert one.series[0].label == "50 m · Freestyle · Sprint"
+    assert all(len(m.points) <= 1 and m.overall is None for m in one.series[0].metrics)
 
 
-def test_compatible_sessions_share_a_series_and_incompatible_ones_never_join_it():
+def test_a_group_is_distance_stroke_and_purpose_and_the_stroke_rate_never_splits_it():
     a = session("a", 1)
     leg = metric(a.result, "leg_line_angle").value
     sessions = [
         a,
+        session("fast", 5, [0.8, 0.8, 0.84, 0.8, 0.76, 0.8, 0.8]),  # 75/min against 50/min
         session("b", 8, edit={"leg_line_angle": leg + 5.0}),
         session("c", 15, edit={"leg_line_angle": leg + 10.0}),
-        session("sprint", 16, [0.8, 0.8, 0.84, 0.8, 0.76, 0.8, 0.8]),  # 75/min against 50/min
         session("back", 17, stroke="Backstroke"),
+        session("long", 18, swim=(400, "sprint")),
+        session("easy", 19, swim=(50, "endurance")),
     ]
-    p = build_progress(sessions, 5)
-    assert not p.baseline and [len(s.sessions) for s in p.series] == [3, 1, 1]
+    p = build_progress(sessions, 7)
+    groups = {s.label: [x.video_id for x in s.sessions] for s in p.series}
+    assert groups == {
+        "50 m · Freestyle · Sprint": ["a", "fast", "b", "c"],
+        "50 m · Backstroke · Sprint": ["back"],
+        "400 m · Freestyle · Sprint": ["long"],
+        "50 m · Freestyle · Endurance": ["easy"],
+    }
     main = p.series[0]
+    assert main.key == "50|Freestyle|sprint" and main.distance == "50 m"
     leg_metric = next(m for m in main.metrics if m.metric_key == "leg_line_angle")
-    assert [pt.video_id for pt in leg_metric.points] == ["a", "b", "c"]  # oldest first
-    assert [pt.value for pt in leg_metric.points] == [leg, leg + 5.0, leg + 10.0]
+    assert [pt.video_id for pt in leg_metric.points] == ["a", "fast", "b", "c"]  # oldest first
     assert leg_metric.overall.state == "increased" and leg_metric.overall.change == 10.0
-    ids = {pt.video_id for s in p.series for m in s.metrics for pt in m.points}
-    # Every point is a stored session. Backstroke gets a series but no points: its
-    # measurements are only "limited" (checked on freestyle only), so nothing is drawn.
-    assert ids == {"a", "b", "c", "sprint"} and p.series[2].metrics == []
-    assert not ({"sprint", "back"} & {s.video_id for s in main.sessions})
+    rate = next(m for m in main.metrics if m.metric_key == "stroke_rate")
+    assert len(rate.points) == 4 and rate.overall is not None  # 50 then 75/min: still one line
+    # Backstroke's measurements are only limited (checked on freestyle only): reference points,
+    # never a line
+    back = p.series[1]
+    assert all(m.points == [] and m.overall is None for m in back.metrics)
+    assert any(m.reference_points for m in back.metrics)
 
 
-def test_unreliable_or_distorted_values_are_left_off_the_line_not_drawn():
+def test_stroke_rate_24_30_40_stays_one_group_with_the_same_name():
+    rates = {"r24": 2.5, "r30": 2.0, "r40": 1.5}  # seconds per cycle: 24, 30, 40 cycles/min
+    sessions = [session(v, d + 1, [t] * 7) for d, (v, t) in enumerate(rates.items())]
+    p = build_progress(sessions, 3)
+    assert [s.label for s in p.series] == ["50 m · Freestyle · Sprint"]
+    assert [x.video_id for x in p.series[0].sessions] == ["r24", "r30", "r40"]
+    rate = next(m for m in p.series[0].metrics if m.metric_key == "stroke_rate")
+    assert [round(pt.value) for pt in rate.points] == [24, 30, 40]
+
+
+def test_unreliable_or_distorted_values_are_reference_points_not_the_line():
     a, b, c = session("a", 1), session("b", 8), session("c", 15)
     b.result.coverage.view.status = "changing"
     metric(c.result, "leg_line_angle").status = MetricStatus.LIMITED
+    metric(c.result, "leg_line_angle").reason = "Few cycles were side-on."
     weak = session("weak", 20)
     weak.result.quality.grade = QualityGrade.INSUFFICIENT
-    p = build_progress([a, b, c, weak, session("d", 22)], 5)
+    nan = session("nan", 21)
+    metric(nan.result, "leg_line_angle").value = float("nan")
+    p = build_progress([a, b, c, weak, nan, session("d", 22)], 6)
+    assert len(p.series) == 1 and p.not_in_any_series == []  # every swim stays in its group
+    assert [x.video_id for x in p.series[0].sessions] == ["a", "b", "c", "weak", "nan", "d"]
     leg = next(m for m in p.series[0].metrics if m.metric_key == "leg_line_angle")
     assert [pt.video_id for pt in leg.points] == ["a", "d"]
+    ref = {pt.video_id: pt for pt in leg.reference_points}
+    assert set(ref) == {"b", "c"} and all(pt.status == "limited" for pt in ref.values())
+    assert (
+        "camera view changed" in ref["b"].reason and ref["c"].reason == "Few cycles were side-on."
+    )
     rate = next(m for m in p.series[0].metrics if m.metric_key == "stroke_rate")
-    assert [pt.video_id for pt in rate.points] == ["a", "b", "c", "d"]  # timing is unaffected
-    assert [s.video_id for s in p.not_in_any_series] == ["weak"]
-    assert "could not be followed" in p.not_included_reasons["weak"][0]
+    # timing is unaffected by the view; a swimmer who could not be followed adds nothing
+    assert [pt.video_id for pt in rate.points] == ["a", "b", "c", "nan", "d"]
+
+
+def test_another_filming_angle_keeps_the_group_but_picture_values_are_not_joined():
+    a, b = session("a", 1), session("b", 8, camera="Above water")
+    p = build_progress([a, b], 2)
+    assert len(p.series) == 1 and p.series[0].camera == ""
+    leg = next(m for m in p.series[0].metrics if m.metric_key == "leg_line_angle")
+    segments = [pt.segment for pt in leg.points + leg.reference_points]
+    assert len(set(segments)) == 2  # two angles: shown, never joined
+    assert leg.overall is None and any("different angles" in n for n in leg.notes)
+    rate = next(m for m in p.series[0].metrics if m.metric_key == "stroke_rate")
+    # above water the analysis itself only gives a limited stroke rate: reference, not line
+    assert [pt.video_id for pt in rate.points] == ["a"] and rate.overall is None
+    assert [pt.video_id for pt in rate.reference_points] == ["b"]
+
+
+def test_a_swim_missing_its_distance_or_purpose_is_listed_with_why_never_grouped():
+    p = build_progress(
+        [
+            session("a", 1),
+            session("old", 2, swim=(None, "sprint")),
+            session("np", 3, swim=(50, "")),
+        ],
+        3,
+    )
+    assert [[x.video_id for x in s.sessions] for s in p.series] == [["a"]]
+    assert [x.video_id for x in p.not_in_any_series] == ["old", "np"]
+    assert p.not_included_reasons == {
+        "old": ["Swim distance not recorded"],
+        "np": ["Purpose not specified"],
+    }
 
 
 def test_repeated_limitations_are_reported_as_filming_issues_not_technique():
@@ -325,6 +406,9 @@ def two_videos(store, source):
             "camera",
             "distance",
             "poolLength",
+            "swimDistanceM",
+            "swimTimeS",
+            "swimType",
         )
     }
     store.videos["vid2"] |= {"status": "uploaded", "createdAt": "2026-11-08T10:00:00+00:00"}
@@ -350,6 +434,9 @@ def store(swim_video):
         "camera": "Underwater",
         "distance": "50 m",
         "poolLength": "25 m",
+        "swimDistanceM": 50,
+        "swimTimeS": 48.2,
+        "swimType": "sprint",
         "createdAt": "2026-11-01T10:00:00+00:00",
     }
     return s
@@ -492,9 +579,7 @@ def test_an_analysis_that_finishes_after_deletion_started_stores_nothing(
 
 
 def kinded(vid: str, day: int, kind: str) -> Session:
-    s = session(vid, day)
-    s.swim_type = kind
-    return s
+    return session(vid, day, swim=(50, kind))
 
 
 def test_a_sprint_and_an_endurance_swim_never_share_a_progress_line():
@@ -508,18 +593,15 @@ def test_a_sprint_and_an_endurance_swim_never_share_a_progress_line():
     assert any("different kind of swim" in r for r in c.session_reasons)
 
 
-def test_a_swim_without_a_kind_is_not_ruled_out_by_it_but_never_bridges_two_kinds():
-    # earlier records have no kind: they still compare on every other rule
+def test_a_swim_without_a_purpose_is_never_put_in_a_group():
+    # earlier records have no purpose: the compare page still compares them on its own rules
     assert compare(kinded("b", 2, ""), kinded("a", 1, "")).comparable
-    assert compare(kinded("b", 2, "technique"), kinded("a", 1, "")).comparable
-    # an unspecified first swim does not let a sprint and an endurance swim into one line
     p = build_progress(
         [kinded("a", 1, ""), kinded("b", 2, "sprint"), kinded("c", 3, "endurance")], 3
     )
-    for s in p.series:
-        kinds = {x.swim_type for x in s.sessions} - {""}
-        assert len(kinds) <= 1
-    assert [x.swim_type for x in p.series[0].sessions] == ["", "sprint"]
+    assert sorted(s.swim_type for s in p.series) == ["endurance", "sprint"]
+    assert [x.video_id for x in p.not_in_any_series] == ["a"]
+    assert p.not_included_reasons["a"] == ["Purpose not specified"]
 
 
 def test_the_kind_is_read_from_the_upload_and_anything_else_is_not_given():

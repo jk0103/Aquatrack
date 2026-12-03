@@ -276,6 +276,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
 
   // real UI: no file at all
   await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
+  await page.locator("#purpose").selectOption("sprint"); // Phase 10J: required
   await page.getByRole("button", { name: "Upload and analyze" }).click();
   await expect(alert).toHaveText("Choose a video first.");
 
@@ -305,6 +306,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
     await shots(page, "upload-too-long");
     // and it is not sent: the form stays, with the warning
     await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
+    await page.locator("#purpose").selectOption("sprint"); // Phase 10J: required
     await page.getByRole("button", { name: "Upload and analyze" }).click();
     await page.waitForTimeout(800);
     await expect(page.getByRole("heading", { name: "Video uploaded" })).toHaveCount(0);
@@ -332,6 +334,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
     await route.continue().catch(() => {});
   });
   await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
+  await page.locator("#purpose").selectOption("sprint"); // Phase 10J: required
   await page.getByRole("button", { name: "Upload and analyze" }).click();
   const bar = page.getByRole("progressbar", { name: "Upload progress" });
   await expect(bar).toBeVisible();
@@ -358,6 +361,7 @@ test("upload: refused files, a chosen file, progress, done", async ({ page }) =>
   await page.getByRole("button", { name: "Upload another" }).click();
   await input.setInputFiles(short!);
   await page.locator("#swim_time").fill("48.20"); // Phase 10G: the swim's time is required
+  await page.locator("#purpose").selectOption("sprint"); // Phase 10J: required
   await page.getByRole("button", { name: "Upload and analyze" }).click();
   await expect(page.getByRole("heading", { name: "Video uploaded" })).toBeVisible({ timeout: 60_000 });
   unfinished = (await page.getByRole("link", { name: /See the analysis|Open your video/ }).getAttribute("href"))!

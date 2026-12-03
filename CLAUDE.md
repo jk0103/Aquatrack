@@ -102,14 +102,19 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   owner read; no video, no job, no model, no coaching); uploads carry `swimDistanceM`,
   `swimTimeS`, optional `strokeCount` (every arm pull counts), required by the Firestore rules.
   Pace = time × 100 / distance; distance per stroke only from a stroke count entered for that
-  swim; rhythm only from a video's own checked measurement. Progress compares swims of the same
-  stroke, distance, purpose and (where named differently) pool; no camera rule for pace, and
-  the technique comparison keeps its own rules. Earlier uploads without the entry are not in
-  pace and are never back-filled.
-- Kind of swim (Phase 10F): optional at upload (`swimType`: sprint / endurance / technique;
-  `SessionInfo.swim_type`, "" when not given and on every earlier record). Sessions of two
-  different given kinds never share a progress line or a comparison
-  (`comparison.kind_reasons`); it is never read as a measurement.
+  swim; rhythm only from a video's own checked measurement. Progress groups (owner's decision,
+  Phase 10J, `docs/PHASE_10J_PROGRESS_GROUPS.md`): swim distance + stroke + purpose as the
+  swimmer entered them (`performance.group_key`), for both pace and technique trends, and
+  nothing else (not time, stroke rate, camera, pool, tracking grade or analysis version); within
+  a group each measurement keeps its own checks (reliable points make the line, limited ones are
+  reference points, another angle or definition is never joined). A swim missing one of the
+  three is listed apart with what is missing, never guessed; earlier records are completed by
+  the swimmer (`PUT /videos/{id}/swim`, the log's Edit), never back-filled or migrated.
+- Purpose (Phase 10F; required on new uploads and logs since 10J, checked by the form, the
+  backend and the Firestore rules): `swimType` sprint / endurance / technique, shown as Sprint /
+  Endurance / Technique practice; "" on earlier records (never assumed). Swims of two purposes
+  never share a progress line or a comparison (`comparison.kind_reasons`); it is never read as a
+  measurement.
 - Profile (`profiles/{uid}`): optional `goals`, `primary_goal`, `target`, `weak_note`; the
   free-text note is never analysed or sent to a model.
 - `src/aquatrack/training/`: `library.py` (curated activities and their checked sources;
@@ -230,9 +235,11 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   a rule. Bump `EVIDENCE_VERSION` on any change and update `docs/EVIDENCE_LIBRARY.md`.
 - Comparing sessions: a change in a number is not an improvement. Use only "increased",
   "decreased", "no clearly measurable change", "insufficient evidence", "not comparable";
-  never colour one direction as good. Never put incompatible sessions (stroke, filming angle,
-  distance, effort, metric definition) on one line, never interpolate, never compare a sprint
-  with an easy swim. Times typed in by the swimmer are labelled as theirs and never linked to
+  never colour one direction as good. On the compare page incompatible sessions (stroke, filming
+  angle, distance, effort, metric definition) are not compared; on Progress the group is the
+  swimmer's swim distance, stroke and purpose (10J) and, inside it, values of another angle or
+  definition are never joined and limited ones never make the line. Never interpolate, never
+  compare a sprint with an easy swim. Times typed in by the swimmer are labelled as theirs and never linked to
   a technique measurement. Synthetic history is for tests and must be labelled as such.
 - Training: a recommendation is analysis-based only when a stored, supported finding (a focus
   or priority whose rule is mapped in `planner.RULE_ACTIVITIES`) backs it; otherwise it is

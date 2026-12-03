@@ -108,6 +108,8 @@ test("one real cloud analysis, recorded", async ({ page }) => {
       await page.getByLabel("Swim distance in meters").fill(SWIM_DISTANCE);
     }
     await page.locator("#swim_time").fill(SWIM_TIME);
+    // Phase 10J: the purpose is required; the run names it (CLOUD_SWIM_PURPOSE), never a default
+    await page.locator("#purpose").selectOption(process.env.CLOUD_SWIM_PURPOSE ?? "");
     if (SWIM_NOTE) {
       await page.locator("[data-more-details] > summary").click();
       await page.locator("#comments").fill(SWIM_NOTE);

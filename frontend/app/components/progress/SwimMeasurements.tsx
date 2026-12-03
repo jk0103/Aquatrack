@@ -113,11 +113,15 @@ export function SwimMeasurements({
   facts,
   title,
   fallback,
+  embedded = false,
 }: {
   videoId: string;
   facts: VideoFacts | null;
   title: string; // "Nov 30 · file name"
   fallback: ProgressMetric[];
+  // Phase 10J: shown inside the group's layout (a fold under the swims): no card, heading or
+  // "Open result" of its own, which the layout already has.
+  embedded?: boolean;
 }) {
   const analysisId = facts?.analysisId ?? null;
   const [loaded, setLoaded] = useState<{ id: string; metrics: MetricV1[] } | null>(null);
@@ -149,8 +153,12 @@ export function SwimMeasurements({
         }),
       ),
   })).filter((g) => g.tiles.length > 0);
+  // Until the analysis document is read: the values the progress API returned for this swim,
+  // a limited one marked with its reason (Phase 10J), never as if it had passed.
   const flat: Tile[] = fallback.flatMap((m) => {
-    const p = m.points.find((x) => x.videoId === videoId);
+    const p =
+      m.points.find((x) => x.videoId === videoId) ??
+      m.referencePoints.find((x) => x.videoId === videoId);
     return p
       ? [
           {
@@ -158,9 +166,9 @@ export function SwimMeasurements({
             label: shortMetricLabel(m),
             value: p.value,
             unit: m.unit,
-            status: "reliable" as const,
+            status: p.status,
             cycles: p.cycles,
-            reason: "",
+            reason: p.reason,
           },
         ]
       : [];
@@ -173,8 +181,12 @@ export function SwimMeasurements({
   const flatGrid = tileGrid(flat.length);
 
   return (
-    <section aria-label="This swim's measurements" className="aq-card p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+    <section
+      aria-label="This swim's measurements"
+      className={embedded ? "" : "aq-card p-4 sm:p-6"}
+      data-swim-measurements
+    >
+      <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-3 ${embedded ? "hidden" : ""}`}>
         <div className="min-w-0">
           <h2 className="text-xl font-semibold text-slate-900">
             This swim&apos;s measurements
@@ -195,7 +207,7 @@ export function SwimMeasurements({
       </div>
 
       {groups.length > 0 ? (
-        <div className="aq-fade mt-5 flex flex-wrap gap-x-8 gap-y-6">
+        <div className={`aq-fade flex flex-wrap gap-x-8 gap-y-6 ${embedded ? "" : "mt-5"}`}>
           {groups.map((g) => {
             const grid = tileGrid(g.tiles.length);
             return (
@@ -233,7 +245,7 @@ export function SwimMeasurements({
         </p>
       )}
 
-      <div className="aq-card-tint mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
+      <div className={`aq-card-tint mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5 ${embedded ? "hidden" : ""}`}>
         <p className="flex min-w-0 items-center gap-3 text-sm text-slate-700">
           <svg viewBox="0 0 64 20" className="h-5 w-16 shrink-0" aria-hidden="true">
             <line x1="2" x2="62" y1="10" y2="10" className="stroke-sky-300" strokeDasharray="2 4" />
@@ -250,7 +262,7 @@ export function SwimMeasurements({
               />
             ))}
           </svg>
-          A second swim filmed the same way starts the line
+          Another swim of the same distance, stroke and purpose continues the line
         </p>
         <Link
           href="/analyze"

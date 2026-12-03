@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 
-import { SWIM_DISTANCES } from "@/app/lib/swimLog";
+import { PURPOSE_LABEL, SWIM_DISTANCES } from "@/app/lib/swimLog";
+import { STROKES } from "@/app/lib/videos";
 
 // The completed swim, as both ways of adding a swim ask for it (Phase 10G): its distance (a
 // common one or a custom number of meters) and its time. Both are required; nothing is taken
@@ -72,6 +73,58 @@ export function SwimFields({ note }: { note?: string }) {
           className={inputClass}
         />
         {note && <p className="text-xs text-slate-500">{note}</p>}
+      </div>
+    </div>
+  );
+}
+
+// The stroke and the purpose, next to the distance and time (Phase 10J): with the swim distance
+// they name the swim's Progress group. The purpose starts empty ("Select a purpose") and must be
+// chosen: nothing is picked for the swimmer.
+export function StrokePurposeFields({
+  strokeName = "stroke",
+  purposeName = "purpose",
+  stroke = "Freestyle",
+  purpose = "",
+}: {
+  strokeName?: string;
+  purposeName?: string;
+  stroke?: string;
+  purpose?: string;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3" data-stroke-purpose>
+      <div className="min-w-0 space-y-1">
+        <label htmlFor={strokeName} className={labelClass}>
+          Stroke <span className="text-red-700">*</span>
+        </label>
+        <select id={strokeName} name={strokeName} className={inputClass} defaultValue={stroke}>
+          {STROKES.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+        </select>
+      </div>
+      <div className="min-w-0 space-y-1">
+        <label htmlFor={purposeName} className={labelClass}>
+          Purpose <span className="text-red-700">*</span>
+        </label>
+        <select
+          id={purposeName}
+          name={purposeName}
+          className={inputClass}
+          defaultValue={purpose}
+          required
+          aria-required="true"
+        >
+          <option value="" disabled>
+            Select a purpose
+          </option>
+          {Object.entries(PURPOSE_LABEL).map(([v, l]) => (
+            <option key={v} value={v}>
+              {l}
+            </option>
+          ))}
+        </select>
       </div>
     </div>
   );

@@ -6,6 +6,10 @@ export type SessionPoint = {
   label: string; // under the axis
   value: number | null; // null: not measured in that swim, drawn as a gap
   detail: string; // second line of the tooltip
+  // Phase 10J: a limited value is a reference point (a hollow diamond), never part of a line;
+  // values of different segments (another filming angle, another definition) are never joined.
+  limited?: boolean;
+  segment?: string;
 };
 
 function niceStep(span: number, count: number): number {
@@ -84,11 +88,20 @@ export function SessionChart({
 
   const runs: { i: number; v: number }[][] = [];
   let run: { i: number; v: number }[] = [];
+  let runSegment: string | undefined;
   points.forEach((p, i) => {
-    if (p.value === null) {
+    if (p.value === null || p.limited) {
       if (run.length) runs.push(run);
       run = [];
-    } else run.push({ i, v: p.value });
+    } else {
+      // a line never crosses into another segment, even between neighbouring values
+      if (run.length && (p.segment ?? "") !== runSegment) {
+        runs.push(run);
+        run = [];
+      }
+      runSegment = p.segment ?? "";
+      run.push({ i, v: p.value });
+    }
   });
   if (run.length) runs.push(run);
   const lines = runs.filter((r) => r.length > 1);
@@ -225,16 +238,31 @@ export function SessionChart({
               strokeWidth="1"
             />
           )}
-          {measured.map((m) => (
-            <circle
-              key={m.i}
-              cx={x(m.i)}
-              cy={y(m.v)}
-              r={m.i === shown ? 6.5 : 4.5}
-              className={`transition-[r] duration-150 ${m.i === shown ? "fill-sky-700 stroke-white" : "fill-white stroke-sky-600"}`}
-              strokeWidth="2.5"
-            />
-          ))}
+          {measured.map((m) =>
+            points[m.i].limited ? (
+              <rect
+                key={m.i}
+                data-limited-point
+                x={x(m.i) - (m.i === shown ? 6 : 4.5)}
+                y={y(m.v) - (m.i === shown ? 6 : 4.5)}
+                width={m.i === shown ? 12 : 9}
+                height={m.i === shown ? 12 : 9}
+                transform={`rotate(45 ${x(m.i)} ${y(m.v)})`}
+                className={m.i === shown ? "fill-amber-200 stroke-amber-700" : "fill-white stroke-amber-500"}
+                strokeWidth="2"
+                strokeDasharray={m.i === shown ? undefined : "2 1.5"}
+              />
+            ) : (
+              <circle
+                key={m.i}
+                cx={x(m.i)}
+                cy={y(m.v)}
+                r={m.i === shown ? 6.5 : 4.5}
+                className={`transition-[r] duration-150 ${m.i === shown ? "fill-sky-700 stroke-white" : "fill-white stroke-sky-600"}`}
+                strokeWidth="2.5"
+              />
+            ),
+          )}
         </svg>
       )}
       {shown !== null && width > 0 && (

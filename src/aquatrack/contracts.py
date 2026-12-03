@@ -1096,6 +1096,13 @@ class ProgressPoint(BaseModel):
     low: float | None = None
     high: float | None = None
     cycles: int = 0
+    # Phase 10J. "reliable" points make the line; "limited" ones are reference points only
+    # (shown apart, never in a line, a change or a statistic), with the stored reason.
+    status: str = "reliable"
+    reason: str = ""
+    # Points of different segments are never joined or compared (another filming angle for a
+    # picture measurement, another definition of the measurement). "" when it does not apply.
+    segment: str = ""
 
 
 class ProgressMetric(BaseModel):
@@ -1103,30 +1110,43 @@ class ProgressMetric(BaseModel):
     label: str
     unit: str = ""
     points: list[ProgressPoint] = []
-    # First point against last, when there are at least two: the same neutral states.
+    # First point against last of the latest segment, when it has at least two reliable
+    # points: the same neutral states.
     overall: MetricComparison | None = None
+    reference_points: list[ProgressPoint] = []  # Phase 10J: limited values, for reference
+    notes: list[str] = []  # Phase 10J: why some points are not joined, said once
 
 
 class ProgressSeries(BaseModel):
-    """Sessions that may be put on one line: same stroke, filming angle, distance and a
-    similar effort. Sessions that do not fit start a series of their own."""
+    """Phase 10J: the swimmer's swims of one swim distance, stroke and purpose, exactly as they
+    entered them (`performance.group_key`). Nothing else splits a group: not the stroke rate,
+    the filming angle, the pool, the tracking grade or the analysis version. Whether a value
+    may join a line is decided per measurement (points, reference points, segments)."""
 
     key: str
     stroke: str = ""
-    camera: str = ""
-    distance: str = ""
-    swim_type: str = ""  # the kind of swim the series' sessions share ("" when not given)
+    camera: str = ""  # the filming angle all its sessions share, "" when they differ
+    distance: str = ""  # the swim distance, "50 m" (not the clip's)
+    swim_type: str = ""  # the purpose: sprint / endurance / technique
+    label: str = ""  # "50 m · Freestyle · Sprint"
+    distance_m: float | None = None
     sessions: list[SessionSummary] = []
     metrics: list[ProgressMetric] = []
 
 
+# 1.1 (Phase 10J): series are the swimmer's own swim distance, stroke and purpose groups.
+PROGRESS_VERSION = "1.1"
+
+
 class Progress(BaseModel):
-    progress_version: str = COMPARISON_VERSION
+    progress_version: str = PROGRESS_VERSION
     videos: int = 0  # uploaded
     analyzed: int = 0
     baseline: bool = True  # no two sessions can be compared yet
     series: list[ProgressSeries] = []
     not_in_any_series: list[SessionSummary] = []
+    # Phase 10J: only swims whose swim distance, stroke or purpose was never entered, with which
+    # one is missing ("Swim distance not recorded", "Purpose not specified").
     not_included_reasons: dict[str, list[str]] = {}  # video id -> why
     repeated_limitations: list[str] = []
     note: str = ""

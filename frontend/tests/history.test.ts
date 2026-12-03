@@ -10,6 +10,7 @@ import {
   parseComparison,
   parseProgress,
   recordViews,
+  seriesLabels,
   stateLabel,
   stateTone,
 } from "../app/lib/history.ts";
@@ -168,4 +169,50 @@ test("self-reported times: a target only applies to the same event and pool", ()
     null,
   );
   assert.deepEqual(recordViews([], null), []);
+});
+
+
+test("phase 10J: a group is named by distance, stroke and purpose; limited values are reference points; nothing non-finite is a point", () => {
+  const session = (id: string, rate: number) => ({ video_id: id, recorded_at: `2026-11-0${id.slice(1)}T10:00:00+00:00`, stroke: "Freestyle", camera: "Underwater", stroke_rate: rate, tracking_grade: "good" });
+  const p = parseProgress({
+    progress: {
+      progress_version: "1.1",
+      videos: 3,
+      analyzed: 3,
+      series: [
+        {
+          key: "50|Freestyle|sprint",
+          label: "50 m · Freestyle · Sprint",
+          stroke: "Freestyle",
+          distance: "50 m",
+          swim_type: "sprint",
+          sessions: [session("v1", 24), session("v2", 30), session("v3", 40)],
+          metrics: [
+            {
+              metric_key: "stroke_rate",
+              label: "Stroke rate",
+              unit: "cycles/min",
+              points: [
+                { video_id: "v1", value: 24, segment: "" },
+                { video_id: "v2", value: 30, segment: "" },
+                { video_id: "v3", value: "NaN" },
+              ],
+              reference_points: [{ video_id: "v3", value: 40, status: "limited", reason: "Only 3 cycles." }],
+              notes: [],
+            },
+            { metric_key: "leg_line_angle", label: "Legs", unit: "deg", points: [], reference_points: [{ video_id: "v2", value: Infinity }] },
+          ],
+        },
+      ],
+    },
+    history: [],
+  })!;
+  const s = p.series[0];
+  assert.equal(seriesLabels(p.series)[s.key], "50 m · Freestyle · Sprint"); // no "/min", no group number
+  const rate = s.metrics.find((m) => m.metricKey === "stroke_rate")!;
+  assert.deepEqual(rate.points.map((x) => x.value), [24, 30]); // "NaN" is not a point
+  assert.equal(rate.referencePoints[0].status, "limited");
+  assert.equal(rate.referencePoints[0].reason, "Only 3 cycles.");
+  // a metric whose only value is not finite has nothing to draw and is left out
+  assert.equal(s.metrics.some((m) => m.metricKey === "leg_line_angle"), false);
 });

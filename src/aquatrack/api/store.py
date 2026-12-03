@@ -64,6 +64,10 @@ class VideoRecord:
     # optionally stroke_count. Empty on earlier uploads. Never derived from the clip.
     performance: dict[str, Any] = field(default_factory=dict)
     session_date: str = ""  # YYYY-MM-DD, the day of the swim as entered; "" when not given
+    # Phase 10J: the swim distance and time each on their own (a swimmer may add a missing
+    # distance and purpose to an older upload without a time). None when not entered.
+    swim_distance_m: float | None = None
+    swim_time_s: float | None = None
 
 
 # Given the current record (None if the video doesn't exist), return the fields to merge
@@ -214,6 +218,8 @@ def _record(video_id: str, data: dict[str, Any]) -> VideoRecord:
         created_at=_iso(data.get("createdAt")),
         performance=_performance(data),
         session_date=str(data.get("sessionDate") or ""),
+        swim_distance_m=_positive_number(data.get("swimDistanceM")),
+        swim_time_s=_positive_number(data.get("swimTimeS")),
         session=SessionInfo(
             stroke=str(data.get("stroke", "")),
             camera=str(data.get("camera", "")),
@@ -235,6 +241,13 @@ def _performance(data: dict[str, Any]) -> dict[str, Any]:
     if ok(n) and float(n) == int(n):
         out["stroke_count"] = int(n)
     return out
+
+
+def _positive_number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    v = float(value)
+    return v if 0 < v < float("inf") else None
 
 
 SWIM_TYPES = ("sprint", "endurance", "technique")

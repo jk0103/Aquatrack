@@ -120,6 +120,7 @@ def video_fields(uid: str, video_id: str) -> dict:
             "storagePath": {"stringValue": f"videos/{uid}/{video_id}.webm"},
             "swimDistanceM": {"integerValue": "50"},
             "swimTimeS": {"doubleValue": 48.2},
+            "swimType": {"stringValue": "sprint"},  # Phase 10J: required on new uploads
         }
     }
 

@@ -8,8 +8,14 @@ export type Purpose = "sprint" | "endurance" | "technique";
 export const PURPOSE_LABEL: Record<Purpose, string> = {
   sprint: "Sprint",
   endurance: "Endurance",
-  technique: "Technique",
+  technique: "Technique practice",
 };
+// Phase 10J: the purpose is required on every new swim (it places the swim in its Progress
+// group with the swim distance and stroke). Nothing is assumed when it is missing.
+export const PURPOSE_REQUIRED = "Choose a purpose: Sprint, Endurance or Technique practice.";
+export function purposeOf(v: unknown): Purpose | null {
+  return v === "sprint" || v === "endurance" || v === "technique" ? v : null;
+}
 
 export const SWIM_DISTANCES = [25, 50, 100, 200, 400];
 const MIN_DISTANCE = 10;
@@ -143,8 +149,8 @@ export type PerfRecord = {
   id: string;
   source: "video" | "log";
   date: string;
-  timeS: number;
-  pace: number;
+  timeS: number | null; // null: a video whose swim time was never entered (no pace then)
+  pace: number | null;
   strokeCount: number | null;
   distancePerStroke: number | null;
   rhythm: number | null;
@@ -159,35 +165,67 @@ export type PerfGroup = {
   poolLength: string;
   latest: string;
   records: PerfRecord[];
-  rhythmLeftOut: number;
 };
+// A swim that is in no group because the swimmer never entered one of the three (Phase 10J):
+// listed with what is missing, for the swimmer to add. Nothing is guessed for it.
+export type IncompleteSwim = PerfRecord & {
+  stroke: string;
+  distanceM: number | null;
+  purpose: string;
+  missing: string[];
+};
+export type PerfView = { groups: PerfGroup[]; incomplete: IncompleteSwim[] };
 
-export function parsePerformance(raw: unknown): PerfGroup[] | null {
+function parseRecord(r: unknown): PerfRecord | null {
+  if (!r || typeof r !== "object") return null;
+  const x = r as Record<string, unknown>;
+  const timeS = num(x.time_s);
+  const pace = num(x.pace);
+  return {
+    id: str(x.id),
+    source: x.source === "video" ? "video" : "log",
+    date: str(x.date),
+    timeS,
+    pace: timeS === null ? null : pace, // a pace only with a time entered for the swim
+    strokeCount: num(x.stroke_count),
+    distancePerStroke: num(x.distance_per_stroke),
+    rhythm: num(x.rhythm),
+    label: str(x.label),
+  };
+}
+
+export function parsePerformance(raw: unknown): PerfView | null {
   if (!raw || typeof raw !== "object") return null;
   const groups = (raw as { groups?: unknown }).groups;
   if (!Array.isArray(groups)) return null;
+  const incomplete = (raw as { incomplete?: unknown }).incomplete;
+  return {
+    groups: parseGroups(groups),
+    incomplete: (Array.isArray(incomplete) ? incomplete : []).flatMap((r): IncompleteSwim[] => {
+      const rec = parseRecord(r);
+      const x = r as Record<string, unknown>;
+      return rec
+        ? [
+            {
+              ...rec,
+              stroke: str(x.stroke),
+              distanceM: num(x.distance_m),
+              purpose: str(x.purpose),
+              missing: Array.isArray(x.missing) ? x.missing.map(String) : [],
+            },
+          ]
+        : [];
+    }),
+  };
+}
+
+function parseGroups(groups: unknown[]): PerfGroup[] {
   return groups.flatMap((g): PerfGroup[] => {
     if (!g || typeof g !== "object") return [];
     const o = g as Record<string, unknown>;
     const records = (Array.isArray(o.records) ? o.records : []).flatMap((r): PerfRecord[] => {
-      if (!r || typeof r !== "object") return [];
-      const x = r as Record<string, unknown>;
-      const timeS = num(x.time_s);
-      const pace = num(x.pace);
-      if (timeS === null || pace === null) return [];
-      return [
-        {
-          id: str(x.id),
-          source: x.source === "video" ? "video" : "log",
-          date: str(x.date),
-          timeS,
-          pace,
-          strokeCount: num(x.stroke_count),
-          distancePerStroke: num(x.distance_per_stroke),
-          rhythm: num(x.rhythm),
-          label: str(x.label),
-        },
-      ];
+      const rec = parseRecord(r);
+      return rec ? [rec] : [];
     });
     if (!records.length) return [];
     return [
@@ -200,7 +238,6 @@ export function parsePerformance(raw: unknown): PerfGroup[] | null {
         poolLength: str(o.pool_length),
         latest: str(o.latest),
         records,
-        rhythmLeftOut: num(o.rhythm_left_out) ?? 0,
       },
     ];
   });
@@ -212,7 +249,7 @@ export type PerfMetric = "pace" | "dps" | "rhythm";
 // has a stroke count; rhythm only when at least one video measured it. Nothing is drawn for
 // a metric with no value.
 export function availableMetrics(g: PerfGroup): PerfMetric[] {
-  const out: PerfMetric[] = ["pace"];
+  const out: PerfMetric[] = ["pace"]; // always offered: a group without times says so
   if (g.records.some((r) => r.distancePerStroke !== null)) out.push("dps");
   if (g.records.some((r) => r.rhythm !== null)) out.push("rhythm");
   return out;

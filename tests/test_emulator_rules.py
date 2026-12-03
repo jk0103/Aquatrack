@@ -95,6 +95,7 @@ def create_video(user: User, video_id: str, **overrides) -> httpx.Response:
         "sizeBytes": 1234,
         "swimDistanceM": 50,
         "swimTimeS": 48.2,
+        "swimType": "sprint",
     } | overrides
     name = f"projects/{PROJECT}/databases/(default)/documents/videos/{video_id}"
     write = {
@@ -424,6 +425,17 @@ def test_a_new_upload_needs_the_swim_distance_and_time(alice):
     ):
         video_id = f"swim-bad-{run}-{len(str(bad))}-{list(bad)[0]}"
         assert create_video(alice, video_id, **bad).status_code == 403, bad
+
+
+def test_a_new_upload_needs_a_purpose_from_the_list(alice):
+    """Phase 10J: Sprint, Endurance or Technique practice, chosen by the swimmer; nothing is
+    assumed. Earlier documents without it stay readable (only creation is checked)."""
+    run = uuid.uuid4().hex[:8]
+    for kind in ("sprint", "endurance", "technique"):
+        assert create_video(alice, f"purpose-{kind}-{run}", swimType=kind).status_code == 200
+    for bad in (None, "", "Sprint", "race", 1):
+        video_id = f"purpose-bad-{run}-{bad!s}"
+        assert create_video(alice, video_id, swimType=bad).status_code == 403, bad
 
 
 def test_logged_swims_are_read_only_for_clients_and_private(alice, bob):

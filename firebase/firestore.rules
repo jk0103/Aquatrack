@@ -95,7 +95,10 @@ service cloud.firestore {
         && request.resource.data.status == 'uploaded'
         && request.resource.data.storagePath.matches('videos/' + request.auth.uid + '/.*')
         && request.resource.data.createdAt == request.time
-        && validSwim(request.resource.data);
+        && validSwim(request.resource.data)
+        // Phase 10J: the purpose is required on every new upload (it places the swim in its
+        // Progress group). Earlier documents without it stay readable; only creation checks it.
+        && request.resource.data.swimType in ['sprint', 'endurance', 'technique'];
       // Job state and analysis results are written by the backend, which bypasses these
       // rules. Clients can never change a video's status or forge a result.
       allow update, delete: if false;

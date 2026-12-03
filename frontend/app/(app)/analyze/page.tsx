@@ -19,6 +19,7 @@ import {
   labelClass,
   MoreDetails,
   StrokeCountField,
+  StrokePurposeFields,
   SwimFields,
 } from "@/app/components/analyze/SwimFields";
 import { FormError } from "@/app/components/fields";
@@ -27,7 +28,7 @@ import { HeroPanel, PageIntro, Segmented } from "@/app/components/kit";
 import { ButtonLink } from "@/app/components/ui";
 import { DEMO } from "@/app/lib/access";
 import { describeFirebaseError } from "@/app/lib/firebase";
-import { checkSwim } from "@/app/lib/swimLog";
+import { checkSwim, PURPOSE_REQUIRED, purposeOf } from "@/app/lib/swimLog";
 import {
   CAMERAS,
   checkVideoFile,
@@ -37,9 +38,6 @@ import {
   MAX_VIDEO_BYTES,
   POOL_LENGTHS,
   requestAnalysis,
-  STROKES,
-  SWIM_TYPE_OPTIONS,
-  swimTypeOf,
   uploadVideo,
 } from "@/app/lib/videos";
 
@@ -212,6 +210,8 @@ function AnalyzeVideo() {
       String(form.get("stroke_count") ?? ""),
     );
     if (!swim.ok) return setError(swim.error);
+    const purpose = purposeOf(form.get("purpose"));
+    if (!purpose) return setError(PURPOSE_REQUIRED);
     const sessionDate = String(form.get("session_date") ?? "");
     if (sessionDate && sessionDate > today)
       return setError("The swim date can't be in the future.");
@@ -227,7 +227,7 @@ function AnalyzeVideo() {
           camera,
           distance: String(form.get("distance")),
           poolLength: String(form.get("pool_length")),
-          swimType: swimTypeOf(form.get("swim_type")) || undefined,
+          swimType: purpose,
           swimDistanceM: swim.value.distanceM,
           swimTimeS: swim.value.timeS,
           strokeCount: swim.value.strokeCount ?? undefined,
@@ -483,6 +483,7 @@ function AnalyzeVideo() {
 
         <div className="aq-card min-w-0 space-y-4 p-4 sm:p-5 lg:col-span-2 lg:row-span-2 lg:self-start">
           <SwimFields note="For the whole swim the clip comes from, not the clip's length." />
+          <StrokePurposeFields />
           <fieldset>
             <legend className={`${labelClass} mb-1.5`}>Filming angle</legend>
             <div className="grid grid-cols-2 gap-2">
@@ -519,18 +520,6 @@ function AnalyzeVideo() {
             </p>
           </fieldset>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2 space-y-1">
-              <label htmlFor="stroke" className={labelClass}>
-                Stroke
-              </label>
-              <select id="stroke" name="stroke" className={inputClass} defaultValue="Freestyle">
-                {STROKES.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-          </div>
 
           <MoreDetails>
             <div className="min-w-0 space-y-1">
@@ -546,18 +535,6 @@ function AnalyzeVideo() {
                 max={today || undefined}
                 className={inputClass}
               />
-            </div>
-            <div className="space-y-1">
-              <label htmlFor="swim_type" className={labelClass}>
-                Purpose
-              </label>
-              <select id="swim_type" name="swim_type" className={inputClass} defaultValue="">
-                {SWIM_TYPE_OPTIONS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
             </div>
             <div className="space-y-1">
               <label htmlFor="pool_length" className={labelClass}>

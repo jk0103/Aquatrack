@@ -15,6 +15,8 @@ import {
   parsePerformance,
   parseSwimLog,
   parseTime,
+  PURPOSE_LABEL,
+  purposeOf,
 } from "../app/lib/swimLog.ts";
 
 test("common time formats become seconds; anything else is refused", () => {
@@ -71,7 +73,7 @@ const record = (over: Record<string, unknown>) => ({
 });
 
 test("a group shows pace, and only the other measures some swim actually has", () => {
-  const [onlyPace] = parsePerformance({ groups: [{ key: "a", label: "50 m · Freestyle", records: [record({})] }] })!;
+  const [onlyPace] = parsePerformance({ groups: [{ key: "a", label: "50 m · Freestyle", records: [record({})] }] })!.groups;
   assert.deepEqual(availableMetrics(onlyPace), ["pace"]);
   const [more] = parsePerformance({
     groups: [
@@ -81,8 +83,28 @@ test("a group shows pace, and only the other measures some swim actually has", (
         records: [record({ distance_per_stroke: 1.14, stroke_count: 44 }), record({ source: "video", rhythm: 9.1 })],
       },
     ],
-  })!;
+  })!.groups;
   assert.deepEqual(availableMetrics(more), ["pace", "dps", "rhythm"]);
+});
+
+test("phase 10J: a video without a swim time stays in its group with no pace, and incomplete swims say what is missing", () => {
+  const view = parsePerformance({
+    groups: [{ key: "50|Freestyle|sprint", label: "50 m · Freestyle · Sprint", records: [record({ source: "video", time_s: null, pace: null })] }],
+    incomplete: [{ ...record({ id: "old", source: "video", time_s: null, pace: null }), distance_m: null, purpose: "", stroke: "Freestyle", missing: ["Swim distance not recorded", "Purpose not specified"] }],
+  })!;
+  assert.equal(view.groups.length, 1);
+  assert.equal(view.groups[0].records[0].pace, null); // no time entered: no pace made up
+  assert.deepEqual(view.incomplete[0].missing, ["Swim distance not recorded", "Purpose not specified"]);
+  assert.equal(view.incomplete[0].distanceM, null); // never the clip's distance
+  // a pace without a time is not read
+  assert.equal(parsePerformance({ groups: [{ key: "k", label: "l", records: [record({ time_s: null })] }] })!.groups[0].records[0].pace, null);
+});
+
+test("phase 10J: the purpose is required and only the three are accepted", () => {
+  assert.equal(purposeOf("sprint"), "sprint");
+  assert.equal(purposeOf("technique"), "technique");
+  for (const bad of ["", null, undefined, "Sprint", "race"]) assert.equal(purposeOf(bad), null);
+  assert.equal(PURPOSE_LABEL.technique, "Technique practice");
 });
 
 test("a change is described in neutral words", () => {
