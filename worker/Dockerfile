@@ -113,7 +113,14 @@ ENV PATH="/app/.venv/bin:$PATH" \
     AQUATRACK_MODELS_STRICT=1 \
     AQUATRACK_POSE_SOURCE=local \
     AQUATRACK_WORKER=external \
-    AQUATRACK_POSE_DEVICE=$RUNTIME
+    AQUATRACK_POSE_DEVICE=$RUNTIME \
+    AQUATRACK_ORT_THREADS=4 \
+    AQUATRACK_ORT_SPIN=0
+# The pose model's ONNX Runtime session on the CPU (Phase 10I, docs/PHASE_10I_CPU_THREADS.md):
+# 4 intra-op threads for the job's 4 vCPU, and idle threads sleep instead of spinning, so they
+# leave the CPU to the detector between pose runs. Measured on the Cloud Run job: about 19%
+# less time per frame, identical outputs. A job may override them (0 / 1 restore the
+# library's own behaviour); the detector's PyTorch threads stay as Ultralytics sets them.
 # Fails the build if the files, manifest or pose model contract are wrong. The GPU itself
 # can only be checked where there is one: the same check runs again when the worker starts.
 RUN AQUATRACK_POSE_DEVICE=cpu AQUATRACK_ENV=test python -m aquatrack.worker --check

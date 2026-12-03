@@ -5,6 +5,7 @@ the target swimmer (by tracking: the box that continues the previous one), then 
 through rtmlib on onnxruntime, places 133 keypoints inside that box.
 """
 
+import logging
 import os
 import time
 from dataclasses import dataclass, field
@@ -164,6 +165,41 @@ class BoxTracker:
         self.last = None
 
 
+log = logging.getLogger(__name__)
+
+
+def cpu_runtime() -> dict:
+    """How the pose model's ONNX Runtime session uses the CPU (Phase 10I,
+    docs/PHASE_10I_CPU_THREADS.md). From the environment, so the worker image sets it and a
+    developer's machine keeps the library defaults:
+
+    AQUATRACK_ORT_THREADS  intra-op threads; unset or 0: ONNX Runtime's own default
+    AQUATRACK_ORT_SPIN     "0": idle threads sleep between runs instead of spinning, so they
+                           do not take CPU from the detector, which runs between pose runs
+
+    Neither changes what is computed (same model, same inputs, same operations); measured on
+    the 4 vCPU Cloud Run job, outputs were identical to the defaults'."""
+    threads = int(os.environ.get("AQUATRACK_ORT_THREADS", "0") or 0)
+    spin = os.environ.get("AQUATRACK_ORT_SPIN", "").strip()
+    if threads < 0 or spin not in ("", "0", "1"):
+        raise ValueError("AQUATRACK_ORT_THREADS must be 0 or more and AQUATRACK_ORT_SPIN 0 or 1")
+    return {"threads": threads, "spin": spin}
+
+
+def cpu_limits() -> dict:
+    """The CPUs this process may use, as the kernel reports them (for the start log)."""
+    found: dict = {"cpu_count": os.cpu_count()}
+    if hasattr(os, "sched_getaffinity"):
+        found["affinity"] = len(os.sched_getaffinity(0))
+    for path in ("/sys/fs/cgroup/cpu.max", "/sys/fs/cgroup/cpu/cpu.cfs_quota_us"):
+        try:
+            found["quota"] = Path(path).read_text().strip()
+            break
+        except OSError:
+            continue
+    return found
+
+
 class YoloPersonDetector:
     """Person boxes from a YOLO model: our swim model if present, else stock YOLO."""
 
@@ -290,6 +326,31 @@ class RtmwEstimator:
                 # rtmlib can't take provider options, so swap in our own session.
                 providers = [("CoreMLExecutionProvider", _COREML_OPTIONS), "CPUExecutionProvider"]
                 pose_model.session = ort.InferenceSession(str(onnx_path), providers=providers)
+            elif device == "cpu":
+                import onnxruntime as ort
+
+                runtime = cpu_runtime()
+                if runtime["threads"] or runtime["spin"]:
+                    # rtmlib can't take session options either: the same model file on the
+                    # same CPU provider, with the thread settings named in the environment.
+                    options = ort.SessionOptions()
+                    if runtime["threads"]:
+                        options.intra_op_num_threads = runtime["threads"]
+                    if runtime["spin"]:
+                        options.add_session_config_entry(
+                            "session.intra_op.allow_spinning", runtime["spin"]
+                        )
+                    pose_model.session = ort.InferenceSession(
+                        str(onnx_path), options, providers=["CPUExecutionProvider"]
+                    )
+                log.info(
+                    "pose model on onnxruntime %s, %s; intra-op threads %s, spinning %s; CPUs %s",
+                    ort.__version__,
+                    ",".join(pose_model.session.get_providers()),
+                    runtime["threads"] or "library default",
+                    {"0": "off", "1": "on"}.get(runtime["spin"], "library default"),
+                    cpu_limits(),
+                )
             self._onnx_path = onnx_path
         self.model_name = Path(onnx_path).name
         self._pose_model = pose_model
