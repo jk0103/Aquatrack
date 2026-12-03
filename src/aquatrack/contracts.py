@@ -1058,6 +1058,12 @@ class SessionSummary(BaseModel):
     stroke_rate: float | None = None
     synthetic: bool = False
     swim_type: str = ""  # as the swimmer gave it at upload; "" when not given
+    # Phase 10K: the swim as the video record names it now (swim distance, the 10J group) and
+    # which of the three entries it lacks. Never the clip's distance.
+    swim_distance_m: float | None = None
+    group: str = ""
+    group_label: str = ""
+    missing: list[str] = []
 
 
 class SessionComparisonResult(BaseModel):
@@ -1068,6 +1074,13 @@ class SessionComparisonResult(BaseModel):
     session_reasons: list[str] = []  # reasons that rule out every metric
     metrics: list[MetricComparison] = []
     summary: str = ""
+    # Phase 10K (the compare page): "same" when both swims are in one Progress group (swim
+    # distance, stroke, purpose), "different" when an entry differs, "incomplete" when one lacks
+    # an entry; "" from the earlier whole-session comparison. Within one group nothing rules out
+    # every metric: each says its own reason.
+    group_state: str = ""
+    group_label: str = ""
+    group_differences: list[str] = []
 
 
 class CheckpointFollowUp(BaseModel):

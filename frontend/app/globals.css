@@ -672,3 +672,17 @@ h3 {
     animation: aq-bar-fill 0.7s 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
+
+/* Phase 10K: the frame strip under the stage keeps a thin scrollbar where the system shows one;
+   the Previous / Next frames buttons are the way that never depends on it. */
+.aq-strip {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.45) transparent;
+}
+.aq-strip::-webkit-scrollbar {
+  height: 6px;
+}
+.aq-strip::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.45);
+}

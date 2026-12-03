@@ -235,9 +235,10 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   a rule. Bump `EVIDENCE_VERSION` on any change and update `docs/EVIDENCE_LIBRARY.md`.
 - Comparing sessions: a change in a number is not an improvement. Use only "increased",
   "decreased", "no clearly measurable change", "insufficient evidence", "not comparable";
-  never colour one direction as good. On the compare page incompatible sessions (stroke, filming
-  angle, distance, effort, metric definition) are not compared; on Progress the group is the
-  swimmer's swim distance, stroke and purpose (10J) and, inside it, values of another angle or
+  never colour one direction as good. On Progress and, since Phase 10K, on the compare page
+  (`comparison.compare_in_group`, `docs/PHASE_10K_RESULT_PROGRESS_COMPARE.md`; the checkpoint
+  follow-up keeps `compare`) the group is the swimmer's swim distance, stroke and purpose (10J):
+  swims of different groups or with a missing entry are not compared, and, inside a group, values of another angle or
   definition are never joined and limited ones never make the line. Never interpolate, never
   compare a sprint with an easy swim. Times typed in by the swimmer are labelled as theirs and never linked to
   a technique measurement. Synthetic history is for tests and must be labelled as such.

@@ -38,12 +38,30 @@ def main(uid: str) -> None:
 
     store = FirebaseStore()
     fast = [0.8, 0.8, 0.84, 0.8, 0.76, 0.8, 0.8]  # 75 cycles/min: a clearly different effort
+    # Phase 10K: each record names its swim (distance, time, purpose) as an upload does; the two
+    # easy swims share a Progress group, the fast one is a sprint (another group).
     plan = [
-        ("synthetic-1", 1, {"distance": "100 m"}, {"leg_line_angle": 0.0}, EVEN),
-        ("synthetic-2", 8, {"distance": "100 m"}, {"leg_line_angle": 10.0}, EVEN),
-        ("synthetic-sprint", 15, {"distance": "100 m"}, {}, fast),
+        (
+            "synthetic-1",
+            1,
+            {"distance": "100 m"},
+            {"leg_line_angle": 0.0},
+            EVEN,
+            "endurance",
+            105.0,
+        ),
+        (
+            "synthetic-2",
+            8,
+            {"distance": "100 m"},
+            {"leg_line_angle": 10.0},
+            EVEN,
+            "endurance",
+            103.0,
+        ),
+        ("synthetic-sprint", 15, {"distance": "100 m"}, {}, fast, "sprint", 75.0),
     ]
-    for vid, day, fields, edit, times in plan:
+    for vid, day, fields, edit, times, purpose, swim_time in plan:
         s = session(vid, day, times=times, edit=edit, **fields)
         video_id = f"{vid}-{uid[:6]}"
         store._db.collection("videos").document(video_id).set(
@@ -56,6 +74,9 @@ def main(uid: str) -> None:
                 "stroke": "Freestyle",
                 "camera": "Underwater",
                 "distance": "100 m",
+                "swimDistanceM": 100,
+                "swimTimeS": swim_time,
+                "swimType": purpose,
                 "createdAt": datetime.fromisoformat(s.recorded_at),
                 "synthetic": True,
             }

@@ -1256,8 +1256,12 @@ def compare_videos(store: Store, uid: str, first_id: str, second_id: str) -> dic
         raise JobRequestError(
             409, "Both videos need a finished analysis before they can be compared."
         )
-    before, now = sorted((by_id[first_id], by_id[second_id]), key=lambda s: s.recorded_at)
-    return comparison.compare(now, before).model_dump(mode="json")
+    # earlier first, whichever order they were asked in; the same moment is broken by the id
+    before, now = sorted(
+        (by_id[first_id], by_id[second_id]), key=lambda s: (s.recorded_at, s.video_id)
+    )
+    # Phase 10K: the Progress group decides, and each measurement says its own reason
+    return comparison.compare_in_group(now, before).model_dump(mode="json")
 
 
 def progress_for(store: Store, uid: str) -> dict:

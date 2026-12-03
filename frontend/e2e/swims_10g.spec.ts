@@ -188,32 +188,36 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
   await expect(page).toHaveURL(/\/history$/);
   await expect(page.locator("[data-swim-log]")).toHaveCount(4);
 
-  // ---------- Progress: swim distance + stroke + purpose make a group (Phase 10J) ----------
+  // ---------- Progress (Phase 10K): one group section, pace among its measurements ----------
   await page.goto("/progress");
-  const perf = page.locator("[data-performance]");
-  await expect(perf).toBeVisible({ timeout: 60_000 });
-  await expect(perf.locator("[data-context]")).toHaveText("50 m · Freestyle · Endurance");
-  await expect(perf).toContainText("3 swims, 1 with video");
-  await expect(perf.locator("[data-latest-value]")).toContainText("1:34.0");
-  await expect(perf.locator("[data-change-text]")).toHaveText("2.4 s faster per 100 m than your first");
-  await expect(perf.getByRole("radio", { name: "Distance per stroke" })).toBeVisible();
+  const trend = page.locator("[data-trend-chart]");
+  await expect(trend).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator("[data-performance]")).toHaveCount(0); // no separate pace panel
+  await expect(page.locator("[data-group-label]")).toHaveText("50 m · Freestyle · Endurance");
+  await expect(page.locator("[data-group-counts]")).toContainText("3 swims · 1 with video · 1 analysed");
+  // pace leads, from the times entered: first to latest in the same words as before
+  await expect(page.locator('[data-metric-card="pace"]')).toHaveAttribute("data-active", "true");
+  await expect(page.locator('[data-metric-card="pace"]')).toContainText("1:34.0");
+  await expect(trend).toContainText("2.4 s faster per 100 m than your first");
+  await expect(page.locator('[data-group-swims] tbody tr[data-row-source="log"]')).toHaveCount(2);
+  await expect(page.locator('[data-group-swims] tbody tr[data-row-source="video"]')).toHaveCount(1);
   await shot(page, "06-progress-manual-and-video-1440");
-  await shot(page, "07-progress-selector-closed-1440");
-  await perf.locator("[data-change]").click();
-  const options = perf.locator("#perf-groups [role=radio]");
+  const options = page.getByRole("radiogroup", { name: "Group" }).getByRole("radio");
   await expect(options).toHaveCount(3); // 50 m endurance, 50 m sprint, 400 m endurance: never merged
-  await shot(page, "08-progress-selector-open-1440");
   await options.filter({ hasText: "Sprint" }).click();
-  await expect(perf.locator("[data-context]")).toContainText("Sprint");
-  await expect(perf.locator("[data-metric-tabs]")).toHaveCount(0); // pace only
+  await expect(page.locator("[data-group-label]")).toContainText("Sprint");
+  await expect(page.locator("[data-group-counts]")).toContainText("1 swim · 0 with video · 0 analysed");
   // one swim is one point on the same chart, never a line or a change
-  await expect(perf.locator("[data-perf-chart] svg circle")).toHaveCount(1);
-  await expect(perf.locator("[data-change-text]")).toHaveText("Measured once");
+  await expect(trend.locator("svg circle")).toHaveCount(1);
+  await expect(trend).toContainText("Measured once");
+  await expect(page.locator('[data-indicator-missing="Technique"]')).toContainText("No analysed video in this group yet");
+  await expect(trend.getByRole("link", { name: "Open record" })).toBeVisible();
+  await expect(trend.getByRole("link", { name: "Compare with the swim before" })).toHaveCount(0);
   await shot(page, "09-progress-pace-only-1440");
-  await perf.locator("[data-change]").click();
-  await perf.locator("#perf-groups [role=radio]").filter({ hasText: "50 m · Freestyle · Endurance" }).click();
-  await perf.getByRole("radio", { name: "Distance per stroke" }).click();
-  await expect(perf.locator("[data-latest-value]")).toContainText("1.14"); // 50 / 44
+  await page.getByRole("radiogroup", { name: "Group" }).getByRole("radio").filter({ hasText: "50 m · Freestyle · Endurance" }).click();
+  await page.locator('[data-metric-card="distance_per_stroke"]').click();
+  await page.locator('[data-group-swims] tbody tr[data-row-source="log"]').nth(0).click(); // the latest log: 47.60 with 44 strokes
+  await expect(page.getByRole("status", { name: "Selected swim" })).toContainText("1.14"); // 50 / 44
   await shot(page, "10-progress-more-metrics-1440");
 
   // the API: pace for every swim, no rhythm for a swim without a video, nothing made up
@@ -238,7 +242,7 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
     ["/analyze?mode=log", "02-add-log-swim-390", "[data-log-form]"],
     ["/history", "04-history-mixed-390", "[data-swim-log]"],
     [`/history/swim/${firstLogId}`, "05-manual-record-detail-390", "[data-swim-record]"],
-    ["/progress", "06-progress-manual-and-video-390", "[data-performance]"],
+    ["/progress", "06-progress-manual-and-video-390", "[data-trend-chart]"],
   ] as const) {
     await page.goto(url);
     await expect(page.locator(sel).first()).toBeVisible({ timeout: 60_000 });
@@ -246,8 +250,6 @@ test("Phase 10G: add a swim with or without a video, History and Progress", asyn
     await noSideScroll(page);
     await shot(page, name);
   }
-  await page.locator("[data-change]").click();
   await noSideScroll(page);
-  await shot(page, "08-progress-selector-open-390");
   expect(errors).toEqual([]);
 });

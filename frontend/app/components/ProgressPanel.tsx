@@ -11,7 +11,7 @@ import {
   Start,
   type SessionRow,
 } from "@/app/components/progress/Overview";
-import { SWIMS_CHANGED } from "@/app/components/progress/SwimDetails";
+import { SWIMS_CHANGED, SwimsNeedingDetails } from "@/app/components/progress/SwimDetails";
 import { TrendSection } from "@/app/components/progress/TrendSection";
 import { Badge, LoadingState } from "@/app/components/ui";
 import { gradeLabel, gradeTone } from "@/app/lib/analysisV1";
@@ -27,6 +27,9 @@ import {
   type VideoFacts,
 } from "@/app/lib/history";
 import { fetchProgress, fetchVideoFacts } from "@/app/lib/historyApi";
+import { buildGroups } from "@/app/lib/progressGroups";
+import type { PerfView } from "@/app/lib/swimLog";
+import { fetchPerformance } from "@/app/lib/swimLogApi";
 import {
   formatSwimTime,
   goalLabel,
@@ -36,14 +39,19 @@ import {
 
 const RECENT = 6;
 
-// The swimmer's own progress, from their stored analyses (GET /progress) and the summary
-// the backend keeps on each analysed video. Only sessions that may be compared share a
-// line. There is no example data in here: with nothing analysed, nothing is drawn.
+// The swimmer's own progress (Phase 10K: one place for all of it): their swims grouped by swim
+// distance, stroke and purpose (GET /performance), with the technique measured in their analysed
+// videos (GET /progress) in the same groups, pace among the measurements, and the summary the
+// backend keeps on each analysed video. There is no example data in here: with nothing stored,
+// nothing is drawn. Either source may fail without hiding what the other one has.
 export function ProgressPanel() {
   const user = useUser();
   const uid = user?.uid;
   const [view, setView] = useState<ProgressView | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  // the swims (pace, logged swims, swims needing details): undefined while loading
+  const [perf, setPerf] = useState<PerfView | null | undefined>(undefined);
+  const [perfError, setPerfError] = useState<string | null>(null);
   // undefined until the profile has been read (or could not be): goals order the chart.
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
   const [facts, setFacts] = useState<Record<string, VideoFacts>>({});
@@ -53,12 +61,21 @@ export function ProgressPanel() {
   useEffect(() => {
     if (!uid) return;
     let live = true;
-    const load = () =>
+    const load = () => {
       fetchProgress().then((res) => {
         if (!live) return;
         if (res.ok) setView(res.data);
         else setError(res.error);
       });
+      fetchPerformance().then((res) => {
+        if (!live) return;
+        if (res.ok) setPerf(res.data);
+        else {
+          setPerf(null);
+          setPerfError(res.error);
+        }
+      });
+    };
     load();
     // a swim's details added on this page move it into its group
     window.addEventListener(SWIMS_CHANGED, load);
@@ -86,7 +103,12 @@ export function ProgressPanel() {
     [view, profile],
   );
 
-  if (error)
+  const groups = useMemo(
+    () => buildGroups(series, perf?.groups ?? []),
+    [series, perf],
+  );
+
+  if (error && perf === null)
     return (
       <section className="aq-card p-5">
         <p role="alert" className="text-sm text-red-700">
@@ -94,32 +116,56 @@ export function ProgressPanel() {
         </p>
       </section>
     );
-  if (view === undefined || profile === undefined)
+  if ((view === undefined && !error) || perf === undefined || profile === undefined)
     return (
       <section className="aq-card p-5">
         <LoadingState label="Loading your progress…" />
       </section>
     );
-  if (view === null)
-    return (
-      <section className="aq-card p-5">
-        <p className="text-sm text-slate-600">
-          Your progress is in a format this page can&apos;t show.
-        </p>
-      </section>
-    );
-
   const records = profile ? recordViews(profile.pbs, profile.target) : [];
   const times = (
     <YourTimes records={records} target={profile?.target ?? null} />
   );
-  if (view.analyzed === 0)
+  const needing = <SwimsNeedingDetails swims={perf?.incomplete ?? []} />;
+  const partial = (error || perfError) && (
+    <p role="status" className="rounded-2xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
+      {error
+        ? `Technique from your videos couldn't be loaded (${error}). Your swims are shown.`
+        : `Your swim times couldn't be loaded (${perfError}). Technique from your videos is shown.`}
+    </p>
+  );
+  // Nothing analysed yet: the start, and still every logged swim in its group.
+  if (!view || view.analyzed === 0) {
+    const first = groups[0];
     return (
       <>
-        <Start waiting={view.videos} />
+        {partial}
+        {view === null && !error && (
+          <p className="text-sm text-slate-600">Your progress is in a format this page can&apos;t show.</p>
+        )}
+        <Start waiting={view?.videos ?? 0} />
+        {first && (
+          <TrendSection
+            key={groups.find((g) => g.key === groupKey)?.key ?? first.key}
+            group={groups.find((g) => g.key === groupKey) ?? first}
+            groups={groups.map((g) => ({ id: g.key, label: g.label }))}
+            onGroup={(key) => {
+              setGroupKey(key);
+              setSelected(null);
+            }}
+            fileNames={{}}
+            facts={facts}
+            note={view?.note ?? ""}
+            goalsNote={null}
+            selected={selected}
+            onSelect={setSelected}
+          />
+        )}
+        {needing}
         {records.length > 0 && times}
       </>
     );
+  }
 
   const rows: SessionRow[] = view.history.map((h) => ({
     videoId: h.videoId,
@@ -133,18 +179,14 @@ export function ProgressPanel() {
   const names = seriesLabels(series);
   // The group shown first is the one the latest analysis belongs to, else the fullest.
   const current =
-    series.find((s) => s.key === groupKey) ??
-    series.find((s) =>
-      s.sessions.some((v) => v.videoId === view.latestVideoId),
-    ) ??
-    [...series].sort((a, b) => b.sessions.length - a.sessions.length)[0];
+    groups.find((g) => g.key === groupKey) ??
+    groups.find((g) => g.rows.some((r) => r.rowId === view.latestVideoId)) ??
+    [...groups].sort((a, b) => b.rows.length - a.rows.length)[0];
   // Pointing at a swim highlights it; choosing it also brings up the group it belongs to.
   const select = (videoId: string, click: boolean) => {
     setSelected(videoId);
     if (!click) return;
-    const home = series.find((s) =>
-      s.sessions.some((v) => v.videoId === videoId),
-    );
+    const home = groups.find((g) => g.rows.some((r) => r.rowId === videoId));
     if (home && home.key !== current?.key) setGroupKey(home.key);
   };
   const goalsNote =
@@ -152,7 +194,9 @@ export function ProgressPanel() {
       ? `Your goals (${profile.goals.map(goalLabel).join(", ")}) decide what is shown first; they are not evidence that anything needs fixing.`
       : null;
   const recent = [...view.history].reverse();
-  const left = view.notIncluded.length + view.repeatedLimitations.length;
+  // Swims missing a detail are listed once, with the way to add it (SwimsNeedingDetails); this
+  // fold keeps the filming notes.
+  const left = view.repeatedLimitations.length;
 
   const analyses = recent.length > 0 && (
     <section className="aq-card p-4 sm:p-6">
@@ -239,30 +283,13 @@ export function ProgressPanel() {
 
   const leftOut = left > 0 && (
     <Disclosure
-      title="Not in a group yet"
-      hint={`${view.notIncluded.length} ${view.notIncluded.length === 1 ? "video needs" : "videos need"} details${view.repeatedLimitations.length ? ` · ${view.repeatedLimitations.length} filming ${view.repeatedLimitations.length === 1 ? "note" : "notes"}` : ""}`}
+      title="Filming notes"
+      hint={`${view.repeatedLimitations.length} ${view.repeatedLimitations.length === 1 ? "note" : "notes"}`}
     >
       <ul className="space-y-2.5">
         {view.repeatedLimitations.map((text) => (
           <li key={text} className="text-slate-600">
             {text}
-          </li>
-        ))}
-        {view.notIncluded.map(({ session, reasons }) => (
-          <li key={session.videoId}>
-            <Link
-              href={`/history/${session.videoId}`}
-              className="font-medium text-sky-700 hover:text-sky-900"
-            >
-              {shortDate(session.recordedAt) || "Video"}
-              {fileNames[session.videoId]
-                ? ` · ${fileNames[session.videoId]}`
-                : ""}
-            </Link>
-            <span className="text-slate-600"> · {reasons.join(" · ")}</span>{" "}
-            <a href="#swim-details" className="font-medium text-sky-700 hover:text-sky-900">
-              Add details
-            </a>
           </li>
         ))}
       </ul>
@@ -288,11 +315,12 @@ export function ProgressPanel() {
         onSelect={select}
       />
 
+      {partial}
       {current && (
         <TrendSection
           key={current.key}
-          series={current}
-          groups={series.map((s) => ({ id: s.key, label: names[s.key] }))}
+          group={current}
+          groups={groups.map((g) => ({ id: g.key, label: names[g.key] ?? g.label }))}
           onGroup={(key) => {
             setGroupKey(key);
             setSelected(null);
@@ -306,6 +334,7 @@ export function ProgressPanel() {
         />
       )}
 
+      {needing}
       <BalancedStacks items={lower} />
     </>
   );

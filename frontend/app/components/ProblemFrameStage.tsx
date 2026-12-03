@@ -1,7 +1,7 @@
 "use client";
 
 import { placeCallout, wrapWords } from "@/app/lib/callout";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   GaugeTile,
@@ -962,35 +962,119 @@ function Filmstrip({
   selected: number;
   onSelect: (i: number) => void;
 }) {
-  return (
-    <ol className="flex shrink-0 gap-1.5 overflow-x-auto sm:gap-2" aria-label="Frames">
-      {frames.map((f, i) => (
-        <li
-          key={f.image}
-          className="feedback-enter shrink-0"
-          style={{ animationDelay: `${i * ENTER_STAGGER_MS}ms` }}
-        >
-          <button
-            type="button"
-            onClick={() => onSelect(i)}
-            aria-pressed={i === selected}
-            aria-label={`Frame at ${formatClock(f.t)}`}
-            className={`block overflow-hidden rounded-lg ring-2 transition duration-300 ${
-              i === selected ? "ring-amber-400" : "ring-white/20 hover:ring-white/60"
-            }`}
-          >
-            <Thumb
-              // the small copy stored for the filmstrip (frames 1.8), else the picture itself
-              url={(f.thumb && urls[f.thumb]) || urls[f.image] || ""}
-              time={formatClock(f.t)}
-              // the chosen frame and its neighbours first; the stage shows the same file
-              priority={Math.abs(i - selected) <= 1 ? "high" : "low"}
-            />
-          </button>
-        </li>
-      ))}
-    </ol>
+  // Phase 10K: the strip scrolls on its own (a mouse could not reach frames past the edge: a
+  // vertical wheel does not move a horizontal list, and macOS hides the scrollbar). Buttons
+  // appear only when it overflows; they move the strip, never the chosen frame or finding.
+  const list = useRef<HTMLOListElement>(null);
+  const [edges, setEdges] = useState({ overflow: false, start: true, end: true });
+  const measure = useCallback(() => {
+    const el = list.current;
+    if (!el) return;
+    const overflow = el.scrollWidth > el.clientWidth + 1;
+    const next = {
+      overflow,
+      start: el.scrollLeft <= 1,
+      end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1,
+    };
+    setEdges((e) =>
+      e.overflow === next.overflow && e.start === next.start && e.end === next.end ? e : next,
+    );
+  }, []);
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    for (const child of Array.from(el.children)) seen.observe(child);
+    return () => seen.disconnect();
+  }, [measure, frames.length]);
+
+  // Keep a frame inside the strip without scrolling the page (scrollIntoView would).
+  const reveal = useCallback((i: number, smooth: boolean) => {
+    const el = list.current;
+    const item = el?.children[i] as HTMLElement | undefined;
+    if (!el || !item) return;
+    const pad = 8;
+    const left = item.offsetLeft - el.offsetLeft;
+    const right = left + item.offsetWidth;
+    let to: number | null = null;
+    if (left - pad < el.scrollLeft) to = Math.max(0, left - pad);
+    else if (right + pad > el.scrollLeft + el.clientWidth) to = right + pad - el.clientWidth;
+    if (to !== null) el.scrollTo({ left: to, behavior: smooth && !reducedMotion() ? "smooth" : "auto" });
+  }, []);
+  // the chosen frame comes into view when it changes (a click, a key, another finding)
+  useEffect(() => {
+    reveal(selected, true);
+  }, [selected, reveal, frames]);
+
+  const page = (direction: -1 | 1) => {
+    const el = list.current;
+    if (!el) return;
+    el.scrollBy({
+      left: direction * Math.max(el.clientWidth * 0.8, 80),
+      behavior: reducedMotion() ? "auto" : "smooth",
+    });
+  };
+  const arrow = (direction: -1 | 1) => (
+    <button
+      type="button"
+      onClick={() => page(direction)}
+      disabled={direction < 0 ? edges.start : edges.end}
+      aria-label={direction < 0 ? "Previous frames" : "Next frames"}
+      data-strip-button={direction < 0 ? "previous" : "next"}
+      className="flex h-12 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-950/55 text-white ring-1 ring-white/20 backdrop-blur transition hover:bg-sky-950/75 focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none disabled:cursor-default disabled:opacity-30 sm:h-16"
+    >
+      <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+        <path d={direction < 0 ? "m12.5 5-5 5 5 5" : "m7.5 5 5 5-5 5"} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
   );
+
+  return (
+    <div className="flex min-w-0 shrink-0 items-center gap-1.5" data-filmstrip data-overflow={edges.overflow}>
+      {edges.overflow && arrow(-1)}
+      <ol
+        ref={list}
+        onScroll={measure}
+        className="aq-strip flex min-w-0 flex-1 gap-1.5 overflow-x-auto overscroll-x-contain pb-1 sm:gap-2"
+        aria-label="Frames"
+      >
+        {frames.map((f, i) => (
+          <li
+            key={f.image}
+            className="feedback-enter shrink-0 py-0.5 first:pl-0.5 last:pr-0.5"
+            style={{ animationDelay: `${i * ENTER_STAGGER_MS}ms` }}
+          >
+            <button
+              type="button"
+              onClick={() => onSelect(i)}
+              onFocus={() => reveal(i, false)}
+              aria-pressed={i === selected}
+              aria-label={`Frame at ${formatClock(f.t)}`}
+              className={`block overflow-hidden rounded-lg ring-2 transition duration-300 focus-visible:ring-sky-300 focus-visible:outline-none ${
+                i === selected ? "ring-amber-400" : "ring-white/20 hover:ring-white/60"
+              }`}
+            >
+              <Thumb
+                // the small copy stored for the filmstrip (frames 1.8), else the picture itself
+                url={(f.thumb && urls[f.thumb]) || urls[f.image] || ""}
+                time={formatClock(f.t)}
+                // the chosen frame and its neighbours first; the stage shows the same file
+                priority={Math.abs(i - selected) <= 1 ? "high" : "low"}
+                onReady={measure}
+              />
+            </button>
+          </li>
+        ))}
+      </ol>
+      {edges.overflow && arrow(1)}
+    </div>
+  );
+}
+
+function reducedMotion(): boolean {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
 // A frame's small picture, or its time when the picture cannot be loaded. Since frames 1.8 it is
@@ -999,7 +1083,17 @@ function Filmstrip({
 // Loaded at once, not lazily: a finding has a handful of frames, and a lazy picture in a strip
 // that scrolls sideways is fetched late, one after another. The box keeps its size while the
 // picture arrives, so nothing moves.
-function Thumb({ url, time, priority }: { url: string; time: string; priority: "high" | "low" }) {
+function Thumb({
+  url,
+  time,
+  priority,
+  onReady,
+}: {
+  url: string;
+  time: string;
+  priority: "high" | "low";
+  onReady?: () => void;
+}) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   if (!url || failed)
@@ -1026,8 +1120,14 @@ function Thumb({ url, time, priority }: { url: string; time: string; priority: "
         loading="eager"
         decoding="async"
         fetchPriority={priority}
-        onLoad={() => setLoaded(true)}
-        onError={() => setFailed(true)}
+        onLoad={() => {
+          setLoaded(true);
+          onReady?.();
+        }}
+        onError={() => {
+          setFailed(true);
+          onReady?.();
+        }}
       />
     </span>
   );

@@ -40,8 +40,9 @@ Grouping and the per-measurement comparison are separate. Within a group:
 - A swim whose tracking was insufficient stays listed in its group and adds no value.
 - The arm measurements stay context only and are not drawn (unchanged).
 
-Unchanged on purpose: the compare page (`comparison.compare`, `session_reasons`, including the
-effort rule), interpretation (`interpretation.compatibility` for findings across swims) and the
+Unchanged on purpose in 10J: the compare page (`comparison.compare`, `session_reasons`, including the
+effort rule; since Phase 10K the compare page uses the same groups, `compare_in_group`,
+`docs/PHASE_10K_RESULT_PROGRESS_COMPARE.md`, and `compare` stays for the checkpoint follow-up), interpretation (`interpretation.compatibility` for findings across swims) and the
 training planner. Their rules were not relaxed.
 
 ## 3. Purpose required

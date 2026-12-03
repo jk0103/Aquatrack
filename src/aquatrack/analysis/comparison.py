@@ -133,6 +133,10 @@ def summary(s: Session) -> SessionSummary:
         stroke_rate=rate.value if rate else None,
         synthetic=s.synthetic,
         swim_type=s.kind,
+        swim_distance_m=s.swim_distance_m,
+        group=s.group,
+        group_label=s.group_label,
+        missing=list(s.missing),
     )
 
 
@@ -259,6 +263,93 @@ def compare(now: Session, before: Session) -> SessionComparisonResult:
         session_reasons=blocked,
         metrics=metrics,
         summary=text,
+    )
+
+
+# ---------- the compare page: two swims of one Progress group (Phase 10K) ----------
+
+PURPOSE_NAME = {"sprint": "Sprint", "endurance": "Endurance", "technique": "Technique practice"}
+
+
+def group_differences(now: Session, before: Session) -> list[str]:
+    """Which of the swimmer's three entries (swim distance, stroke, purpose) differ between two
+    swims that both have a group (`performance.group_key`: "<distance>|<Stroke>|<purpose>")."""
+    (da, sa, pa), (db, sb, pb) = now.group.split("|"), before.group.split("|")
+    out = []
+    if da != db:
+        out.append(f"Swim distance: {db} m then, {da} m now.")
+    if sa != sb:
+        out.append(f"Stroke: {sb} then, {sa} now.")
+    if pa != pb:
+        out.append(f"Purpose: {PURPOSE_NAME.get(pb, pb)} then, {PURPOSE_NAME.get(pa, pa)} now.")
+    return out
+
+
+def _in_group(key: str, now: Session, before: Session) -> MetricComparison:
+    """One measurement of two swims of the same group, judged as Progress judges it: the same
+    definition (`DEFINED_SINCE`), the same filming angle for a picture measurement (`_segment`),
+    both followed well enough, both values that passed their checks; then the measurement's own
+    change and threshold (`_one`, which has no effort rule)."""
+    blocked: list[str] = []
+    for which, s in (("earlier", before), ("later", now)):
+        if s.result.quality.grade is QualityGrade.INSUFFICIENT:
+            blocked.append(f"The swimmer could not be followed well enough in the {which} clip.")
+    if not blocked and key in GEOMETRIC:
+        cam_a = (now.result.session.camera or "").strip().lower()
+        cam_b = (before.result.session.camera or "").strip().lower()
+        if cam_a != cam_b:
+            blocked.append(
+                "Different filming angles: a position or angle in the picture is not compared."
+            )
+    return _one(key, now, before, blocked)
+
+
+def compare_in_group(now: Session, before: Session) -> SessionComparisonResult:
+    """`before` against `now` (the later swim) on the compare page (Phase 10K). Two swims of one
+    Progress group (the swimmer's swim distance, stroke and purpose, `performance.group_key`, as
+    the video records name them now) are never ruled out as a whole: no clip distance, camera or
+    stroke-rate rule. Each measurement says whether it can be compared and why not. Swims of
+    different groups, or one missing an entry, are shown side by side with what differs or is
+    missing, and nothing is compared. The checkpoint follow-up keeps `compare`."""
+    keys = [k for k in ORDER if _metric(now.result, k) or _metric(before.result, k)]
+    if not now.group or not before.group:
+        missing = []
+        for which, s in (("earlier", before), ("later", now)):
+            if s.missing:
+                missing.append(f"The {which} swim: {', '.join(m.lower() for m in s.missing)}.")
+        state, reasons = "incomplete", missing or ["A swim's details are not complete."]
+        text = "One of these swims is missing a detail, so it is in no group yet and nothing is compared. Add it, then compare again."
+    elif now.group != before.group:
+        state, reasons = "different", group_differences(now, before)
+        text = "These two swims are in different groups, so nothing is compared: " + " ".join(
+            reasons
+        )
+    else:
+        state, reasons, text = "same", [], ""
+    if state != "same":
+        metrics = [_one(k, now, before, [f"Not compared: {r}" for r in reasons]) for k in keys]
+    else:
+        metrics = [_in_group(k, now, before) for k in keys]
+    moved = [m for m in metrics if m.state in ("increased", "decreased")]
+    same = [m for m in metrics if m.state == "no_clear_change"]
+    comparable = bool(moved or same)
+    if state == "same":
+        if not metrics:
+            text = "These two swims are in the same group, but neither has technique measurements to compare."
+        elif not comparable:
+            text = "These two swims are in the same group, but no measurement can be compared between them yet. Each one says why."
+        else:
+            text = f"{len(moved)} measurement{'s' if len(moved) != 1 else ''} changed by more than the measurement can account for, {len(same)} showed no clearly measurable change, and {len(metrics) - len(moved) - len(same)} could not be compared."
+    return SessionComparisonResult(
+        previous=summary(before),
+        current=summary(now),
+        comparable=comparable,
+        session_reasons=reasons,
+        metrics=metrics,
+        summary=text,
+        group_state=state,
+        group_label=now.group_label if state == "same" else "",
+        group_differences=reasons if state != "same" else [],
     )
 
 

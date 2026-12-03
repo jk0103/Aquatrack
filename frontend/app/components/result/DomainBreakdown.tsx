@@ -1,6 +1,7 @@
 "use client";
 
 import { FindingDetail } from "@/app/components/ResultCoach";
+import { DomainGraphic } from "@/app/components/result/DomainGraphics";
 import { Badge } from "@/app/components/ui";
 import type { AdviceAreaReview } from "@/app/lib/advice";
 import type { AnalysisV1, MetricV1, SurfaceReference } from "@/app/lib/analysisV1";
@@ -78,6 +79,7 @@ export function DomainBreakdown({
             domain={d}
             findings={ordered.filter((t) => t.domain === d.id)}
             topics={topics}
+            analysis={analysis}
             onFinding={onFinding}
             review={review.filter((r) => r.domain === d.id)}
             surface={analysis.surfaceReference}
@@ -174,6 +176,7 @@ function DomainCard({
   domain,
   findings,
   topics,
+  analysis,
   onFinding,
   review,
   surface,
@@ -182,6 +185,7 @@ function DomainCard({
   domain: DomainView;
   findings: StageTopic[];
   topics: StageTopic[];
+  analysis: AnalysisV1;
   onFinding: (topicId: string) => void;
   review: AdviceAreaReview[];
   surface: SurfaceReference | null;
@@ -200,7 +204,8 @@ function DomainCard({
         <Badge tone={DOMAIN_TONE[domain.status]}>{DOMAIN_STATUS_TEXT[domain.status]}</Badge>
       </header>
       <p className="mt-1 text-sm text-slate-700">{domain.about}</p>
-      <p className="mt-1 text-xs text-slate-500">{domain.limits}</p>
+      <DomainGraphic domain={domain} analysis={analysis} />
+      <p className="mt-2 text-xs text-slate-500">{domain.limits}</p>
       {findings.length > 0 && <FindingDetails findings={findings} pick={pick} onFinding={onFinding} />}
       {review.length > 0 && (
         <div
@@ -211,9 +216,17 @@ function DomainCard({
           <ul className="mt-1 space-y-1.5">
             {review.map((r) => (
               <li key={r.area} className="text-sm text-slate-700">
-                <span className="font-medium text-slate-900">{AREA_LABEL[r.area] ?? r.area}</span>
-                <span className="text-slate-500"> · {VISIBILITY_TEXT[r.visibility]}</span>
-                {r.seen && <span className="block">{r.seen}</span>}
+                {/* the observation stays readable; a long one opens in full on demand */}
+                <details className="group">
+                  <summary className="cursor-pointer list-none focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                    <span className="font-medium text-slate-900">{AREA_LABEL[r.area] ?? r.area}</span>
+                    <span className="text-slate-500"> · {VISIBILITY_TEXT[r.visibility]}</span>
+                    {r.seen && <span className="block line-clamp-2 group-open:line-clamp-none">{r.seen}</span>}
+                    {r.seen && r.seen.length > 140 && (
+                      <span className="text-xs font-medium text-sky-700 group-open:hidden">Read all</span>
+                    )}
+                  </summary>
+                </details>
               </li>
             ))}
           </ul>

@@ -21,6 +21,7 @@ import {
   shortDate,
   stateLabel,
   stateTone,
+  SWIM_KIND,
   type SessionComparison,
   type SessionSummary,
 } from "@/app/lib/history";
@@ -96,6 +97,7 @@ function Compare() {
 function Result({ c }: { c: SessionComparison }) {
   return (
     <div className="space-y-6">
+      <GroupLine c={c} />
       <div className="grid gap-4 sm:grid-cols-2">
         <SessionCard title="Earlier" s={c.previous} />
         <SessionCard title="Later" s={c.current} />
@@ -103,8 +105,10 @@ function Result({ c }: { c: SessionComparison }) {
 
       <Card title="What changed">
         <p className="mb-4 text-sm text-slate-600">{c.summary}</p>
-        {c.sessionReasons.length === 0 && (
-          <ul className="divide-y divide-slate-100">
+        {/* Phase 10K: every measurement keeps its row, with its values and its own reason; an
+            earlier API that ruled the pair out as a whole still only gives its reasons */}
+        {(c.groupState !== "" || c.sessionReasons.length === 0) && (
+          <ul className="divide-y divide-slate-100" data-compare-metrics>
             {c.metrics.map((m) => {
               const unit = unitLabel[m.unit] ?? m.unit;
               const value = (v: number | null) =>
@@ -112,7 +116,7 @@ function Result({ c }: { c: SessionComparison }) {
                   ? "not measured"
                   : `${formatMetric(v, m.unit)}${unit === "°" ? unit : ` ${unit}`}`;
               return (
-                <li key={m.metricKey} className="py-4 first:pt-0 last:pb-0">
+                <li key={m.metricKey} className="py-4 first:pt-0 last:pb-0" data-compare-metric={m.metricKey} data-state={m.state}>
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <h3 className="text-sm font-medium text-slate-900">
                       {m.label}
@@ -154,14 +158,51 @@ function Result({ c }: { c: SessionComparison }) {
   );
 }
 
+// The group condition first, in one line: same group, or what differs or is missing.
+function GroupLine({ c }: { c: SessionComparison }) {
+  if (!c.groupState) return null;
+  if (c.groupState === "same")
+    return (
+      <p className="rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900 ring-1 ring-sky-100 dark:bg-sky-400/10 dark:text-[#e0f2fe] dark:ring-white/10" data-group-state="same">
+        <span className="font-semibold">Same group: {c.groupLabel}.</span> Each measurement below says whether it can be
+        compared.
+      </p>
+    );
+  return (
+    <div className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900 ring-1 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/25" data-group-state={c.groupState}>
+      <p className="font-semibold">
+        {c.groupState === "different" ? "Different groups: nothing is compared." : "A swim is missing a detail: nothing is compared."}
+      </p>
+      <ul className="mt-1 space-y-0.5">
+        {(c.groupDifferences.length ? c.groupDifferences : c.sessionReasons).map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+      <p className="mt-1.5">
+        {c.groupState === "incomplete" ? (
+          <Link href="/progress#swim-details" className="font-semibold text-sky-700 hover:text-sky-900">
+            Add the missing detail
+          </Link>
+        ) : (
+          <Link href="/progress" className="font-semibold text-sky-700 hover:text-sky-900">
+            Choose two swims of one group on Progress
+          </Link>
+        )}
+      </p>
+    </div>
+  );
+}
+
 const isGrade = (g: string): g is QualityGrade =>
   g === "good" || g === "limited" || g === "insufficient";
 
 function SessionCard({ title, s }: { title: string; s: SessionSummary }) {
   const rows: [string, string][] = [
     ["Date", shortDate(s.recordedAt) || "Not recorded"],
+    ["Swim distance", s.swimDistanceM !== null ? `${s.swimDistanceM} m` : "Not recorded"],
     ["Stroke", s.stroke || "Not given"],
-    ["Distance", s.distance || "Not given"],
+    ["Purpose", SWIM_KIND[s.swimType] ?? "Not specified"],
+    ["Distance shown in the clip", s.distance || "Not given"],
     ["Pool length", s.poolLength || "Not given"],
     ["Filming angle", s.camera || "Not given"],
     [

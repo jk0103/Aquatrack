@@ -613,3 +613,95 @@ def test_the_kind_is_read_from_the_upload_and_anything_else_is_not_given():
         "technique",
     ]
     assert swim_type("race") == "" and swim_type(None) == "" and swim_type(3) == ""
+
+
+# ---------- the compare page: two swims of one Progress group (Phase 10K) ----------
+
+
+def test_same_group_swims_are_compared_whatever_their_stroke_rate():
+    from aquatrack.analysis.comparison import compare_in_group
+
+    slow, fast = session("a", 1, [2.5] * 7), session("b", 8, [1.5] * 7)  # 24 and 40 per minute
+    c = compare_in_group(fast, slow)
+    assert c.group_state == "same" and c.session_reasons == [] and c.comparable
+    assert c.group_label == "50 m · Freestyle · Sprint"
+    s = states(c)
+    assert s["stroke_rate"] == "increased" and s["leg_line_angle"] == "no_clear_change"
+    assert s["pull_depth"] == "not_comparable"  # arm measurements stay context only
+    # the old whole-session comparison would have refused this pair
+    assert not compare(fast, slow).comparable
+
+
+def test_a_limited_value_and_another_angle_block_only_their_own_measurement():
+    from aquatrack.analysis.comparison import compare_in_group
+
+    before, now = session("a", 1), session("b", 8, camera="Above water")
+    c = compare_in_group(now, before)
+    by = {m.metric_key: m for m in c.metrics}
+    assert c.group_state == "same" and c.session_reasons == []
+    assert by["leg_line_angle"].state == "not_comparable"
+    assert "Different filming angles" in by["leg_line_angle"].reasons[0]
+    assert by["leg_line_angle"].previous is not None and by["leg_line_angle"].change is None
+    # above water the stroke rate is only limited: its two values are shown, no change
+    rate = by["stroke_rate"]
+    assert rate.state == "insufficient_evidence" and rate.change is None
+    assert rate.previous is not None and rate.current is not None
+
+
+def test_a_redefined_measurement_is_not_compared_and_the_rest_still_are():
+    from aquatrack.analysis.comparison import compare_in_group
+
+    before, now = session("a", 1), session("b", 8)
+    before.result.schema_version = "1.1"
+    s = states(compare_in_group(now, before))
+    assert s["stroke_rate"] == "no_clear_change" and s["leg_line_angle"] == "not_comparable"
+
+
+def test_different_groups_and_missing_details_compare_nothing_and_say_why():
+    from aquatrack.analysis.comparison import compare_in_group
+
+    c = compare_in_group(session("b", 8, swim=(100, "endurance")), session("a", 1))
+    assert c.group_state == "different" and not c.comparable
+    assert c.group_differences == [
+        "Swim distance: 50 m then, 100 m now.",
+        "Purpose: Sprint then, Endurance now.",
+    ]
+    assert all(
+        m.change is None and m.previous is not None
+        for m in c.metrics
+        if m.metric_key == "stroke_rate"
+    )
+    gap = compare_in_group(session("b", 8, swim=(50, "")), session("a", 1))
+    assert gap.group_state == "incomplete" and "purpose not specified" in gap.session_reasons[0]
+
+
+def test_compare_and_progress_agree_on_the_same_pair():
+    from aquatrack.analysis.comparison import compare_in_group
+
+    a = session("a", 1)
+    leg = metric(a.result, "leg_line_angle").value
+    b = session("b", 8, [1.5] * 7, edit={"leg_line_angle": leg + 10.0})
+    progress = build_progress([a, b], 2).series[0]
+    c = compare_in_group(b, a)
+    for m in progress.metrics:
+        if m.overall is not None:
+            mine = next(x for x in c.metrics if x.metric_key == m.metric_key)
+            assert (mine.state, mine.change) == (m.overall.state, m.overall.change)
+
+
+def test_the_compare_route_orders_by_time_and_checks_the_owner(two_videos):
+    store = two_videos
+    one = jobs.compare_videos(store, UID, "vid2", "vid1")
+    two = jobs.compare_videos(store, UID, "vid1", "vid2")
+    assert one == two and one["previous"]["video_id"] == "vid1"
+    assert (
+        one["group_state"] == "same"
+        and one["previous"]["group_label"] == "50 m · Freestyle · Sprint"
+    )
+    store.videos["vid2"]["swimType"] = "endurance"  # the record's latest entry decides
+    assert jobs.compare_videos(store, UID, "vid1", "vid2")["group_state"] == "different"
+    for bad in (("vid1", "vid1"), ("vid1", "nope")):
+        with pytest.raises(JobRequestError):
+            jobs.compare_videos(store, UID, *bad)
+    with pytest.raises(JobRequestError):
+        jobs.compare_videos(store, OTHER, "vid1", "vid2")

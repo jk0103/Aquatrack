@@ -12,24 +12,34 @@ import { formatMetric, gradeLabel, gradeTone, unitLabel } from "@/app/lib/analys
 import {
   indicators,
   missingIndicators,
-  sessionLabels,
   shortMetricLabel,
   stateLabel,
   statusCounts,
   withUnit,
   type ProgressMetric,
   type ProgressPoint,
-  type ProgressSeries,
   type VideoFacts,
 } from "@/app/lib/history";
+import { DPS_KEY, firstAndLatest, PACE_KEY, type GroupRow, type ProgressGroup } from "@/app/lib/progressGroups";
+import { changeText, formatPace, formatTime } from "@/app/lib/swimLog";
 
-const unitOf = (m: ProgressMetric) => unitLabel[m.unit] ?? m.unit;
-const valueOf = (m: ProgressMetric, v: number) =>
-  withUnit(formatMetric(v, m.unit), unitOf(m));
+// Pace and distance per stroke are the swimmer's own entries (Phase 10K), the rest are measured
+// in analysed videos: each keeps its own format and unit.
+const isEntry = (m: ProgressMetric) => m.metricKey === PACE_KEY || m.metricKey === DPS_KEY;
+const unitOf = (m: ProgressMetric) =>
+  m.metricKey === PACE_KEY ? "/ 100m" : m.metricKey === DPS_KEY ? "m / stroke" : (unitLabel[m.unit] ?? m.unit);
+const fmt = (m: ProgressMetric, v: number) =>
+  m.metricKey === PACE_KEY ? formatPace(v) : m.metricKey === DPS_KEY ? v.toFixed(2) : formatMetric(v, m.unit);
+const valueOf = (m: ProgressMetric, v: number) => withUnit(fmt(m, v), unitOf(m));
 const signed = (m: ProgressMetric, v: number) => {
-  const text = formatMetric(Math.abs(v), m.unit);
+  const text = fmt(m, Math.abs(v));
   const sign = Number(text) === 0 ? "" : v > 0 ? "+" : "−";
   return withUnit(`${sign}${text}`, unitOf(m));
+};
+// The first-to-latest words for an entry measurement (pace: faster / slower, as before).
+const entryChange = (m: ProgressMetric) => {
+  const f = firstAndLatest(m);
+  return f && f.count >= 2 ? changeText(m.metricKey === PACE_KEY ? "pace" : "dps", f.first, f.latest) : null;
 };
 const clip = (text: string, n = 30) =>
   text.length > n ? `${text.slice(0, n - 1)}…` : text;
@@ -46,20 +56,22 @@ const pointOf = (m: ProgressMetric, videoId: string): ProgressPoint | null =>
 // What a measurement's own state is, in words: the API's neutral change when two reliable values
 // may be compared, else why there is none. Never a judgement.
 function stateOf(m: ProgressMetric): string {
+  if (isEntry(m)) return entryChange(m) ?? (m.points.length === 1 ? "Measured once" : "No value");
   if (m.overall) return stateLabel[m.overall.state];
   if (m.points.length === 1) return "Measured once";
   if (m.points.length >= 2) return "Not compared";
   return "Reference only";
 }
 
-// One Progress group (Phase 10J: the swimmer's swim distance, stroke and purpose). The same
-// layout from the first swim on: a card per measurement, the chart of the chosen measurement
-// beside the chosen swim, the swims as a table and the chosen swim's whole stored measurement set
-// folded below. Only values that passed their checks make the line; a limited value is a
+// One Progress group (Phase 10J: the swimmer's swim distance, stroke and purpose), holding every
+// swim of it since 10K: logged swims, videos and analysed videos, with pace among its
+// measurements. The same layout from the first swim on: a card per measurement, the chart of the
+// chosen measurement beside the chosen swim, the swims as a table and, for an analysed video, its
+// whole stored measurement set folded below. Only values that passed their checks make the line; a limited value is a
 // reference point (never in the line, the change or a statistic); values of another filming angle
 // or definition are never joined; a swim without a value is a gap, never a guess.
 export function TrendSection({
-  series,
+  group,
   groups,
   onGroup,
   fileNames,
@@ -69,7 +81,7 @@ export function TrendSection({
   selected,
   onSelect,
 }: {
-  series: ProgressSeries;
+  group: ProgressGroup;
   groups: { id: string; label: string }[];
   onGroup: (key: string) => void;
   fileNames: Record<string, string>;
@@ -80,37 +92,53 @@ export function TrendSection({
   onSelect: (videoId: string) => void;
 }) {
   const [metricKey, setMetricKey] = useState<string | null>(null);
-  // Phase 10F: three indicators lead (lib/history.ts, indicators); the rest of the group's
-  // measurements stay one click away. The chosen one opens first.
-  const lead = indicators(series.metrics);
-  const others = series.metrics.filter((m) => !lead.some((x) => x.metric === m));
-  const missing = missingIndicators(series.metrics);
+  const rows = group.rows;
+  const technique = group.metrics.filter((m) => !isEntry(m));
+  const entries = group.metrics.filter(isEntry);
+  const analysedRows = rows.filter((r) => r.analysed);
+  // Pace leads (the swimmer's own times), then the three indicators of Phase 10F; the rest of
+  // the group's measurements stay one click away.
+  const leadTechnique = indicators(technique);
+  const lead = [
+    ...entries
+      .filter((m) => m.metricKey === PACE_KEY)
+      .map((m) => ({ metric: m, title: "Pace", about: "Time per 100 m, from the distance and time you entered." })),
+    ...leadTechnique,
+  ];
+  const others = group.metrics.filter((m) => !lead.some((x) => x.metric === m));
+  // Without an analysed video the group has no technique measurements yet: that is said as it
+  // is, never as a measurement that failed.
+  const missing = analysedRows.length
+    ? missingIndicators(technique)
+    : [{ title: "Technique", why: "No analysed video in this group yet. Technique is measured in analysed videos." }];
   const metric =
-    series.metrics.find((m) => m.metricKey === metricKey) ?? lead[0]?.metric ?? series.metrics[0];
-  const labels = sessionLabels(series.sessions);
-  const groupLabel = groups.find((g) => g.id === series.key)?.label ?? series.label;
+    group.metrics.find((m) => m.metricKey === metricKey) ?? lead[0]?.metric ?? group.metrics[0];
+  const labels = rows.map((r) => r.label);
+  const groupLabel = groups.find((g) => g.id === group.key)?.label ?? group.label;
   const groupSwitch = groups.length > 1 && (
-    <Segmented label="Group" options={groups} value={series.key} onChange={onGroup} />
+    <Segmented label="Group" options={groups} value={group.key} onChange={onGroup} />
   );
 
   // The chosen swim: the one picked, else the latest swim with a value of this measurement,
   // else the latest swim of the group.
-  const withValue = metric
-    ? series.sessions.filter((s) => pointOf(metric, s.videoId) !== null)
-    : [];
+  const withValue = metric ? rows.filter((r) => pointOf(metric, r.rowId) !== null) : [];
   const activeId =
-    selected && series.sessions.some((s) => s.videoId === selected)
+    selected && rows.some((r) => r.rowId === selected)
       ? selected
-      : (withValue[withValue.length - 1] ?? series.sessions[series.sessions.length - 1]).videoId;
-  const activeIndex = series.sessions.findIndex((s) => s.videoId === activeId);
+      : (withValue[withValue.length - 1] ?? rows[rows.length - 1]).rowId;
+  const activeIndex = rows.findIndex((r) => r.rowId === activeId);
+  const activeRow: GroupRow = rows[activeIndex];
   const activePoint = metric ? pointOf(metric, activeId) : null;
-  const reliable = metric ? series.sessions.filter((s) => metric.points.some((p) => p.videoId === s.videoId)) : [];
-  const activeReliable = reliable.findIndex((s) => s.videoId === activeId);
-  const previous = activeReliable > 0 ? reliable[activeReliable - 1] : null;
-  const activeFacts = facts[activeId] ?? null;
+  // the swim before, for the compare page: only two analysed videos are compared there
+  const reliable = metric && !isEntry(metric) ? rows.filter((r) => r.analysed && metric.points.some((p) => p.videoId === r.rowId)) : [];
+  const activeReliable = reliable.findIndex((r) => r.rowId === activeId);
+  const previous = activeRow.analysed && activeReliable > 0 ? reliable[activeReliable - 1] : null;
+  const activeFacts = activeRow.analysed ? (facts[activeRow.id] ?? null) : null;
   const counts = statusCounts(activeFacts);
-  const overall = metric?.overall ?? null;
-  const n = series.sessions.length;
+  const overall = metric && !isEntry(metric) ? metric.overall : null;
+  const n = rows.length;
+  const videos = rows.filter((r) => r.source === "video").length;
+  const nameOf = (r: GroupRow) => (r.source === "log" ? "Logged swim · no video" : r.name || fileNames[r.id] || "Video");
 
   const heading = (
     <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
@@ -118,9 +146,9 @@ export function TrendSection({
         <h2 className="text-xl font-semibold text-slate-900" data-group-label>
           {groupLabel}
         </h2>
-        <p className="text-sm text-slate-500">
-          {n} {n === 1 ? "swim" : "swims"}
-          {series.camera ? ` · ${series.camera}` : ""}
+        <p className="text-sm text-slate-500" data-group-counts>
+          {n} {n === 1 ? "swim" : "swims"} · {videos} with video · {analysedRows.length} analysed
+          {group.series?.camera ? ` · ${group.series.camera}` : ""}
         </p>
       </div>
       {groupSwitch}
@@ -128,14 +156,14 @@ export function TrendSection({
   );
 
   const chartPoints = metric
-    ? series.sessions.map((s, i) => {
-        const p = pointOf(metric, s.videoId);
+    ? rows.map((r, i) => {
+        const p = pointOf(metric, r.rowId);
         return {
           label: labels[i],
           value: p ? p.value : null,
           limited: p?.status === "limited",
           segment: p?.segment ?? "",
-          detail: `${clip(fileNames[s.videoId] || labels[i], 26)}${p?.status === "limited" ? " · limited" : ""}`,
+          detail: `${clip(nameOf(r), 26)}${p?.status === "limited" ? " · limited" : ""}`,
         };
       })
     : [];
@@ -163,7 +191,15 @@ export function TrendSection({
             }}
             className="space-y-3"
           >
-            <div className={`grid gap-3 ${lead.length + missing.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+            <div
+              className={`grid gap-3 ${
+                lead.length + missing.length >= 4
+                  ? "sm:grid-cols-2 xl:grid-cols-4"
+                  : lead.length + missing.length === 3
+                    ? "sm:grid-cols-3"
+                    : "sm:grid-cols-2"
+              }`}
+            >
               {lead.map(({ metric: m, title, about }) => {
                 const last = m.points[m.points.length - 1] ?? m.referencePoints[m.referencePoints.length - 1];
                 const on = m === metric;
@@ -196,7 +232,7 @@ export function TrendSection({
                     <span
                       className={`mt-2 font-[family-name:var(--font-display)] text-3xl leading-none font-semibold tabular-nums ${last.status === "limited" ? "text-slate-500" : "text-slate-900"}`}
                     >
-                      {formatMetric(last.value, m.unit)}
+                      {fmt(m, last.value)}
                       <span className="ml-1 text-base font-medium text-slate-500">{unitOf(m)}</span>
                     </span>
                     {last.status === "limited" && (
@@ -207,13 +243,13 @@ export function TrendSection({
                     )}
                     <span className="mt-2 block h-8">
                       <Sparkline
-                        values={series.sessions.map((s) => own.get(s.videoId) ?? null)}
+                        values={rows.map((r) => own.get(r.rowId) ?? null)}
                         minSpan={(m.overall?.threshold ?? 0) * 2}
                         active={on}
                       />
                     </span>
                     <span className="mt-2 block text-[11px] leading-tight text-slate-500">
-                      {m.overall && m.overall.change !== null && (
+                      {!isEntry(m) && m.overall && m.overall.change !== null && (
                         <span className="block font-medium text-slate-700 tabular-nums">
                           {signed(m, m.overall.change)} since first
                         </span>
@@ -286,17 +322,18 @@ export function TrendSection({
               )}
             </div>
             {metric && withValue.length > 0 ? (
-              <div key={`${series.key}-${metric.metricKey}`} className="aq-fade mt-3">
+              <div key={`${group.key}-${metric.metricKey}`} className="aq-fade mt-3">
                 <SessionChart
                   points={chartPoints}
                   unit={unitOf(metric)}
-                  format={(v) => formatMetric(v, metric.unit)}
-                  minSpan={(overall?.threshold ?? 0) * 2}
+                  format={(v) => fmt(metric, v)}
+                  minSpan={metric.metricKey === PACE_KEY ? 4 : metric.metricKey === DPS_KEY ? 0.2 : (overall?.threshold ?? 0) * 2}
+                  tickFormat={metric.metricKey === PACE_KEY ? (v) => formatPace(v).replace(/\.0$/, "") : undefined}
                   selected={activeIndex}
-                  onSelect={(i) => onSelect(series.sessions[i].videoId)}
+                  onSelect={(i) => onSelect(rows[i].rowId)}
                   ariaLabel={`${metric.label} across ${withValue.length} ${withValue.length === 1 ? "swim" : "swims"}: ${withValue
-                    .map((s) => {
-                      const p = pointOf(metric, s.videoId)!;
+                    .map((r) => {
+                      const p = pointOf(metric, r.rowId)!;
                       return `${valueOf(metric, p.value)}${p.status === "limited" ? " (limited)" : ""}`;
                     })
                     .join(", ")}`}
@@ -308,8 +345,9 @@ export function TrendSection({
                 data-trend-empty
                 className="mt-3 flex h-[260px] items-center justify-center rounded-2xl border border-dashed border-sky-200 bg-white/50 px-6 text-center text-sm text-slate-600 dark:border-white/15 dark:bg-white/5"
               >
-                No measurement of {n === 1 ? "this swim" : "these swims"} has a value yet. Each
-                swim&apos;s own result says why; the swims stay listed below.
+                {metric && metric.metricKey === PACE_KEY
+                  ? "No swim time was entered for these swims, so there is no pace to draw. The swims stay listed below."
+                  : `No ${metric ? metric.label.toLowerCase() : "measurement"} value in ${n === 1 ? "this swim" : "these swims"} yet. Each analysed swim's result says why; the swims stay listed below.`}
               </div>
             )}
           </div>
@@ -321,7 +359,12 @@ export function TrendSection({
           >
             <div className="min-w-0">
               <p className="text-sm font-semibold text-slate-900">{labels[activeIndex]}</p>
-              <p className="truncate text-xs text-slate-600">{fileNames[activeId] ?? ""}</p>
+              <p className="truncate text-xs text-slate-600">{nameOf(activeRow)}</p>
+              <p className="mt-0.5 text-xs text-slate-500 tabular-nums" data-selected-time>
+                {activeRow.timeS !== null
+                  ? `${formatTime(activeRow.timeS)} · ${activeRow.pace !== null ? `${formatPace(activeRow.pace)} / 100m` : ""}`
+                  : "Swim time not entered"}
+              </p>
             </div>
             {metric && (
               <div>
@@ -331,7 +374,7 @@ export function TrendSection({
                     <p
                       className={`font-[family-name:var(--font-display)] text-4xl leading-none font-semibold tabular-nums ${activePoint.status === "limited" ? "text-slate-500" : "text-slate-900"}`}
                     >
-                      {formatMetric(activePoint.value, metric.unit)}
+                      {fmt(metric, activePoint.value)}
                       <span className="ml-1 text-base font-medium text-slate-500">{unitOf(metric)}</span>
                     </p>
                     {activePoint.status === "limited" ? (
@@ -347,7 +390,17 @@ export function TrendSection({
                     )}
                   </>
                 ) : (
-                  <p className="mt-1 text-sm text-slate-600">{NO_VALUE}</p>
+                  <p className="mt-1 text-sm text-slate-600">
+                    {isEntry(metric)
+                      ? metric.metricKey === PACE_KEY
+                        ? "No swim time entered for this swim."
+                        : "No stroke count entered for this swim."
+                      : activeRow.analysed
+                        ? NO_VALUE
+                        : activeRow.source === "log"
+                          ? "A swim without a video has no technique measurements."
+                          : "This video has not been analysed, so it has no technique measurements."}
+                  </p>
                 )}
               </div>
             )}
@@ -386,14 +439,14 @@ export function TrendSection({
             )}
             <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
               <Link
-                href={`/history/${activeId}`}
+                href={activeRow.source === "log" ? `/history/swim/${activeRow.id}` : `/history/${activeRow.id}`}
                 className="inline-flex min-h-10 items-center rounded-full bg-sky-700 px-4 text-sm font-semibold text-white transition hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-600 focus-visible:ring-offset-2 focus-visible:outline-none"
               >
-                Open result
+                {activeRow.source === "log" ? "Open record" : "Open result"}
               </Link>
               {previous && (
                 <Link
-                  href={`/compare?a=${previous.videoId}&b=${activeId}`}
+                  href={`/compare?a=${previous.id}&b=${activeRow.id}`}
                   className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
                 >
                   Compare with the swim before
@@ -406,6 +459,13 @@ export function TrendSection({
         <Disclosure title="How to read this" className="-mx-4 mt-2 -mb-3 sm:-mx-5 sm:-mb-4">
           <ul className="space-y-1.5 text-slate-600">
             <li>{note}</li>
+            {metric && isEntry(metric) && (
+              <li>
+                {metric.metricKey === PACE_KEY
+                  ? "Pace is time × 100 / distance, from the swim time and distance you entered (not from the video)."
+                  : "Distance per stroke is the distance over the stroke count you entered for that swim."}
+              </li>
+            )}
             {metric && overall && overall.threshold !== null && (
               <li>
                 For {metric.label.toLowerCase()}, differences under {valueOf(metric, overall.threshold)} can&apos;t be
@@ -431,8 +491,10 @@ export function TrendSection({
         <table className="mt-2 w-full table-fixed text-left text-sm">
           <thead className="text-xs text-slate-500">
             <tr className="border-b border-slate-200">
-              <th className="py-2 pr-3 pl-4 font-medium sm:pl-6 xl:w-[30%]">Swim</th>
-              {series.metrics.map((m) => (
+              <th className="py-2 pr-3 pl-4 font-medium sm:pl-6 xl:w-[26%]">Swim</th>
+              <th className="hidden w-20 px-2 py-2 text-right font-medium sm:table-cell">Time</th>
+              <th className="hidden w-24 px-2 py-2 text-right font-medium sm:table-cell">Pace<span className="hidden font-normal text-slate-400 xl:block">/ 100m</span></th>
+              {technique.map((m) => (
                 <th
                   key={m.metricKey}
                   className={`px-2 py-2 text-right font-medium ${m === metric ? "w-28 text-sky-800 xl:w-auto" : "hidden xl:table-cell"}`}
@@ -445,22 +507,34 @@ export function TrendSection({
             </tr>
           </thead>
           <tbody>
-            {[...series.sessions].reverse().map((s) => {
-              const i = series.sessions.indexOf(s);
-              const on = s.videoId === activeId;
+            {[...rows].reverse().map((r) => {
+              const i = rows.indexOf(r);
+              const on = r.rowId === activeId;
               return (
                 <tr
-                  key={s.videoId}
+                  key={r.rowId}
                   data-selected={on}
-                  onClick={() => onSelect(s.videoId)}
+                  data-row-source={r.source}
+                  onClick={() => onSelect(r.rowId)}
                   className={`cursor-pointer border-b border-slate-100 transition-colors last:border-0 ${on ? "bg-sky-50" : "hover:bg-slate-50"}`}
                 >
                   <td className="py-2.5 pr-3 pl-4 sm:pl-6">
                     <span className="block font-medium text-slate-900">{labels[i]}</span>
-                    <span className="block truncate text-xs text-slate-500">{fileNames[s.videoId] ?? ""}</span>
+                    <span className="block truncate text-xs text-slate-500">{nameOf(r)}</span>
+                    {/* on a phone the time and pace sit under the swim */}
+                    <span className="block text-xs text-slate-500 tabular-nums sm:hidden">
+                      {r.timeS !== null ? formatTime(r.timeS) : "Time not entered"}
+                      {r.pace !== null ? ` · ${formatPace(r.pace)} / 100m` : ""}
+                    </span>
                   </td>
-                  {series.metrics.map((m) => {
-                    const p = pointOf(m, s.videoId);
+                  <td className="hidden px-2 py-2.5 text-right whitespace-nowrap text-slate-700 tabular-nums sm:table-cell">
+                    {r.timeS !== null ? formatTime(r.timeS) : <span className="text-slate-400" aria-label="Not entered">—</span>}
+                  </td>
+                  <td className={`hidden px-2 py-2.5 text-right whitespace-nowrap tabular-nums sm:table-cell ${metric?.metricKey === PACE_KEY ? "font-semibold text-slate-900" : "text-slate-700"}`}>
+                    {r.pace !== null ? formatPace(r.pace) : <span className="text-slate-400" aria-label="Not entered">—</span>}
+                  </td>
+                  {technique.map((m) => {
+                    const p = pointOf(m, r.rowId);
                     return (
                       <td
                         key={m.metricKey}
@@ -472,11 +546,15 @@ export function TrendSection({
                               <span aria-hidden="true" className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-amber-500 align-middle" />
                             )}
                             <span className="xl:hidden">{valueOf(m, p.value)}</span>
-                            <span className="hidden xl:inline">{formatMetric(p.value, m.unit)}</span>
+                            <span className="hidden xl:inline">{fmt(m, p.value)}</span>
                             {p.status === "limited" && <span className="sr-only"> (limited)</span>}
                           </span>
                         ) : (
-                          <span title={NO_VALUE} aria-label={NO_VALUE} className="text-slate-400">
+                          <span
+                            title={r.analysed ? NO_VALUE : "No technique measurement: not an analysed video."}
+                            aria-label={r.analysed ? NO_VALUE : "No technique measurement: not an analysed video."}
+                            className="text-slate-400"
+                          >
                             —
                           </span>
                         )}
@@ -485,7 +563,7 @@ export function TrendSection({
                   })}
                   <td className="py-1 pr-4 text-right sm:pr-6">
                     <Link
-                      href={`/history/${s.videoId}`}
+                      href={r.source === "log" ? `/history/swim/${r.id}` : `/history/${r.id}`}
                       onClick={(e) => e.stopPropagation()}
                       className="inline-flex min-h-10 items-center text-sm font-medium text-sky-700 hover:text-sky-900"
                     >
@@ -497,20 +575,22 @@ export function TrendSection({
             })}
           </tbody>
         </table>
-        <Disclosure
-          title="All measurements of the selected swim"
-          hint={labels[activeIndex]}
-          className="border-t border-slate-100"
-        >
-          <SwimMeasurements
-            key={activeId}
-            videoId={activeId}
-            facts={activeFacts}
-            title={[labels[activeIndex], fileNames[activeId]].filter(Boolean).join(" · ")}
-            fallback={series.metrics}
-            embedded
-          />
-        </Disclosure>
+        {activeRow.analysed && (
+          <Disclosure
+            title="All measurements of the selected swim"
+            hint={labels[activeIndex]}
+            className="border-t border-slate-100"
+          >
+            <SwimMeasurements
+              key={activeId}
+              videoId={activeRow.id}
+              facts={activeFacts}
+              title={[labels[activeIndex], nameOf(activeRow)].filter(Boolean).join(" · ")}
+              fallback={technique}
+              embedded
+            />
+          </Disclosure>
+        )}
       </section>
     </>
   );

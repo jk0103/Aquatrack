@@ -247,20 +247,23 @@ test("B. a video is uploaded, analysed by the worker and its feedback shown (dev
   expect(videos.map((v) => v.fields.status.stringValue)).toContain("ready");
 });
 
-test("D. history lists sessions; a compatible pair is compared neutrally and a different effort is not", async () => {
+test("D. history lists sessions; a pair of one group is compared neutrally and another group is not", async () => {
   const [a, b, sprint] = seedSyntheticSessions(owner);
   await page.goto("/history");
   await expect(page.getByText("SYNTHETIC test session 1.mp4")).toBeVisible();
-  await page.goto(`/compare?a=${a}&b=${b}`);
+  await page.goto(`/compare?a=${b}&b=${a}`); // asked in either order: the earlier is on the left
+  await expect(page.locator('[data-group-state="same"]')).toContainText("100 m · Freestyle · Endurance");
   await expect(page.getByText(/increased/i).first()).toBeVisible();
   await expect(page.getByText(/no clearly measurable change/i).first()).toBeVisible();
   // a change is never called progress; the only mention of "better" is the note saying so
   await expect(page.getByText(/improv|worse|got better|is better now/i)).toHaveCount(0);
   await expect(page.getByText(/They don.t say whether it is better/)).toBeVisible();
+  // Phase 10K: another group (here the purpose) is said as such; both swims' values stay
+  // visible and nothing is compared
   await page.goto(`/compare?a=${a}&b=${sprint}`);
-  await expect(page.getByText(/different effort/i).first()).toBeVisible();
-  await expect(page.getByText(/These two swims cannot be compared/)).toBeVisible();
-  await expect(page.getByText(/^(Increased|Decreased)$/)).toHaveCount(0); // nothing is put side by side
+  await expect(page.locator('[data-group-state="different"]')).toContainText("Purpose: Endurance then, Sprint now.");
+  await expect(page.locator("[data-compare-metric]").first()).toBeVisible();
+  await expect(page.getByText(/^(Increased|Decreased)$/)).toHaveCount(0);
   // checkpoint follow-up from the previous video, on the later one
   await page.goto(`/history/${b}`);
   await page.getByText("Measurements & evidence").click();

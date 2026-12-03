@@ -37,6 +37,11 @@ export type SessionSummary = {
   trackingGrade: string;
   viewStatus: string;
   strokeRate: number | null;
+  // Phase 10K: the swim as its video record names it now (never the clip's distance)
+  swimDistanceM: number | null;
+  swimType: string;
+  groupLabel: string;
+  missing: string[];
 };
 
 export type SessionComparison = {
@@ -46,6 +51,11 @@ export type SessionComparison = {
   sessionReasons: string[];
   metrics: MetricComparison[];
   summary: string;
+  // Phase 10K: "same" (one Progress group: each measurement says its own reason), "different",
+  // "incomplete", or "" from an API before 10K
+  groupState: "same" | "different" | "incomplete" | "";
+  groupLabel: string;
+  groupDifferences: string[];
 };
 
 export type ProgressPoint = {
@@ -181,6 +191,10 @@ function parseSession(raw: unknown): SessionSummary {
     trackingGrade: str(s.tracking_grade),
     viewStatus: str(s.view_status),
     strokeRate: num(s.stroke_rate),
+    swimDistanceM: num(s.swim_distance_m),
+    swimType: str(s.swim_type),
+    groupLabel: str(s.group_label),
+    missing: strings(s.missing),
   };
 }
 
@@ -201,6 +215,12 @@ export function parseComparison(raw: unknown): SessionComparison | null {
     sessionReasons: strings(c.session_reasons),
     metrics,
     summary: str(c.summary),
+    groupState:
+      c.group_state === "same" || c.group_state === "different" || c.group_state === "incomplete"
+        ? c.group_state
+        : "",
+    groupLabel: str(c.group_label),
+    groupDifferences: strings(c.group_differences),
   };
 }
 

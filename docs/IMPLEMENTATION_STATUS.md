@@ -434,3 +434,13 @@ backend, Firestore rules); earlier records missing an entry are listed apart and
 the swimmer; one swim keeps the full layout. Tested on unit tests and the emulator.
 Deployed 2026-12-03: API `aquatrack-pf3ienwut`, web `aquatrack-am9sbr85t`, rules `f386fe64…`
 (purpose required on new uploads); worker unchanged.
+
+## Phase 10K: frame strip, area graphics, practice card, Progress merge, Compare by group (2026-12-03)
+
+`docs/PHASE_10K_RESULT_PROGRESS_COMPARE.md`. The result page's frame strip scrolls on its own
+with Previous / Next frames buttons (the page never moves); each "What was measured" area has a
+labelled diagram (or, for rhythm, the clip's own timed cycles); the practice card fits its
+session count. Progress is one section per group (pace leads, technique follows); the separate
+Pace panel is gone. Compare uses the Progress groups (`compare_in_group`): same group, each
+measurement says whether it can be compared; different or incomplete groups compare nothing.
+Tested on unit tests and the emulator (real 9Z result re-seeded privately); no analysis run.
