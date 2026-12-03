@@ -77,3 +77,22 @@ group, another angle not joined, reference points, NaN, missing entries, owner-o
 Rules: `tests/test_emulator_rules.py` (purpose required on create), restricted rules regenerated
 and tested. Frontend: `tests/swimLog.test.ts`, `tests/history.test.ts`. Browser (emulator,
 saved pose data, not inference): `e2e/swims_10g.spec.ts`, `e2e/progress_10j.spec.ts`.
+
+## 7. Release (2026-12-03 UTC)
+
+Order kept compatible with what was live: API first (new fields and endpoint only), then the web
+app (sends the purpose, which the old rules allowed), then the rules (require it on create). The
+worker was not rebuilt or touched (image `cpu-10i` stays; it writes with the Admin SDK, outside
+the rules); the queue showed nothing queued or analysing at the time.
+
+| | |
+|---|---|
+| API | `aquatrack-pf3ienwut`, source `0bd1cd0` (staged `src` identical to the repository) |
+| Web | `aquatrack-am9sbr85t`, source `0bd1cd0` |
+| Firestore rules | ruleset `f386fe64-0920-499e-b2b9-e8749819c90d`, released 07:05:22, identical to `firebase/firestore.rules` at `0bd1cd0`. A first attempt at 07:04:26 (`9255e860…`) republished the unchanged previous rules from a stale clone in Cloud Shell; `release_10g.sh rules` now always clones fresh. The previous rules are kept in Cloud Shell `~/rules_before_10g.txt`. |
+
+Read-only production check (QA account, nothing written): the pages load without errors at
+1440 and 390 px; `/performance` reports grouping `distance-stroke-purpose` with one group
+("50 m · Freestyle · Sprint") and four earlier records listed with what is missing; `/progress`
+(1.1) lists the account's two analysed videos apart ("Purpose not specified", and for the
+2026-11-30 one also "Swim distance not recorded"). Completing them is left to the swimmer.

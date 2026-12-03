@@ -432,3 +432,5 @@ Run job, 60 frames of the public clip: about 19% less time per frame, identical 
 entered, for pace and technique alike; the purpose is required on new uploads and logs (form,
 backend, Firestore rules); earlier records missing an entry are listed apart and completed by
 the swimmer; one swim keeps the full layout. Tested on unit tests and the emulator.
+Deployed 2026-12-03: API `aquatrack-pf3ienwut`, web `aquatrack-am9sbr85t`, rules `f386fe64…`
+(purpose required on new uploads); worker unchanged.

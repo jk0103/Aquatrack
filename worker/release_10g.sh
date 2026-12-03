@@ -103,7 +103,9 @@ case "${1:-}" in
     say "job image now: $(job_image)"
     ;;
   rules)
-    [ -d "${DIR}" ] || clone
+    # always the pushed branch as it is now: an earlier build's clone may be older (10J found
+    # this: a reused clone republished the previous rules)
+    clone
     live_rules 2>/dev/null >"${HOME}/rules_before_10g.txt"
     python3 - "${DIR}/firebase/firestore.rules" >"${HOME}/ruleset.json" <<'EOF'
 import json, sys
