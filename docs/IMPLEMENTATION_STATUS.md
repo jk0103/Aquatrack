@@ -446,3 +446,16 @@ measurement says whether it can be compared; different or incomplete groups comp
 Tested on unit tests and the emulator (real 9Z result re-seeded privately); no analysis run.
 Deployed 2026-12-03: API `aquatrack-dkh90rdl2`, web `aquatrack-4jm5dkdxd`; rules and worker
 unchanged. On the deployed app the compare page has only been seen in the `incomplete` state.
+
+## Phase 10L: QA demonstration account (2026-12-03, data only)
+
+`docs/QA_DEMO_ACCOUNT.md`. With the owner's approval for the real project, a QA demonstration
+account was made through the app's own sign-up and filled with copies of three stored analyses
+(no new analysis, no model, no AI call), 15 fictional logged swims in three groups and 10
+training sessions. No app code changed and nothing was redeployed. On the deployed app the
+compare page has now been seen in the `same` state (two copies in 25 m · Freestyle · Technique
+practice): with identical values on two runs of one clip it reports no clearly measurable change,
+and with another clip whose camera view differs it blocks the picture measurements and the arm
+measurements with their reasons. Found by the 10L survey (read only): the worker image `cpu-10i`
+(`sha256:a7b83a41…`) produced a real analysis on 2026-12-03 06:18 UTC (execution `mc2fq`, engine
+0.5.0, advice 1.10), and `cpu-10h` one at 04:42 UTC (`tr9ls`); neither was started by 10L.
