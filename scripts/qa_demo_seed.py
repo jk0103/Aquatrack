@@ -120,7 +120,14 @@ def survey(db, bucket) -> None:
             row.update(_versions(db, snap.id, d))
         rows.append(row)
     rows.sort(key=lambda r: str(r.get("analysis_created") or r["created"]), reverse=True)
-    print(json.dumps(rows, indent=1, default=str))
+    with open("survey.json", "w") as f:
+        json.dump(rows, f, indent=1, default=str)
+    keys = ("engine", "grade", "reliable", "limited", "advice_version", "prompt")
+    keys += ("suggestions", "noted", "frames", "thumbs")
+    for r in rows:  # one short line per video (the full rows are in survey.json)
+        head = [r["id"], r["owner"], r["status"], str(r.get("analysis_created", ""))[:16]]
+        tail = [str(r.get(k, "")) for k in keys] + [str(r["video_file"]), r["file"][:20]]
+        print(" ".join(head + tail))
 
 
 def _seoul_iso(day: str, hhmm: str) -> datetime:
