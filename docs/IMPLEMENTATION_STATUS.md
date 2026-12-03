@@ -418,3 +418,10 @@ only for a successful build. Not built, not deployed: build time and the copies 
 (image fine, job untouched; fixed in `506bef8`), the second took 19 s, all cached. On production
 the first frame comes about 0.35 s sooner (median, within run-to-run variation) and the video
 waits for it; filmstrip copies not yet produced by a real analysis.
+
+## Phase 10I: CPU threads (2026-12-03 UTC)
+
+`docs/PHASE_10I_CPU_THREADS.md`. The pose model's ONNX Runtime session on the CPU uses 4
+intra-op threads with spinning off (it was taking CPU from the detector). Measured on the Cloud
+Run job, 60 frames of the public clip: about 19% less time per frame, identical output. Image
+`cpu-10i` `sha256:a7b83a41…` on the job; not yet used by a real analysis.

@@ -301,7 +301,10 @@ it uses the swimmer's level, goals, records, history and own movement patterns.
   The worker build pushes once from BuildKit (`worker/cloudbuild.yaml`) and the job is moved
   only to the digest a SUCCESS build reported (`worker/release_10g.sh job`). Deployed 2026-12-02
   (`docs/PHASE_10H_RELEASE.md`): web `aquatrack-2he4zhuzb`, image `cpu-10h` `sha256:d3502e27…`; no
-  analysis has run with it yet.
+  analysis has run with it yet. Phase 10I (`docs/PHASE_10I_CPU_THREADS.md`): the pose model's ONNX
+  Runtime session takes `AQUATRACK_ORT_THREADS` / `AQUATRACK_ORT_SPIN` (image: 4 / 0); image `cpu-10i`
+  `sha256:a7b83a41…` on the job, no analysis run with it yet. Keep the detector's PyTorch threads as
+  Ultralytics sets them.
 - Coaching card (owner's instructions, 2026-12-02, Phase 10E and 10F,
   `docs/PHASE_10E_COACHING_CARDS.md`, `docs/PHASE_10F_UI_REVISION.md`; supersedes the
   2026-11-30 "everything on the card"): every finding in one sequence with Previous / Next
