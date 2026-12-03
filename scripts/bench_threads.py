@@ -103,11 +103,15 @@ def run(args: argparse.Namespace) -> dict:
         imgsz=config.detector_imgsz,
     )
     estimator = RtmwEstimator(models / config.pose_weights, detector=detector, device="cpu")
-    if args.ort_threads is not None:
+    if args.ort_threads is not None or args.ort_spin is not None:
         import onnxruntime as ort
 
         options = ort.SessionOptions()
-        options.intra_op_num_threads = args.ort_threads
+        if args.ort_threads is not None:
+            options.intra_op_num_threads = args.ort_threads
+        if args.ort_spin is not None:
+            # idle intra-op threads sleep instead of spinning between runs
+            options.add_session_config_entry("session.intra_op.allow_spinning", str(args.ort_spin))
         estimator._pose_model.session = ort.InferenceSession(
             str(models / config.pose_weights), options, providers=["CPUExecutionProvider"]
         )
@@ -168,6 +172,8 @@ def run(args: argparse.Namespace) -> dict:
         torch_interop=torch.get_num_interop_threads(),
         omp_env=os.environ.get("OMP_NUM_THREADS"),
         ort_threads=args.ort_threads,  # None: ONNX Runtime's own default
+        ort_spin=args.ort_spin,  # None: ONNX Runtime's default (spinning allowed)
+        omp_wait=os.environ.get("OMP_WAIT_POLICY"),
         os_threads={"start": threads_start, "loaded": threads_loaded, "end": os_threads()},
         frames=n,
         start=args.start,
@@ -211,6 +217,7 @@ def main() -> None:
     r.add_argument("--frames", type=int, default=60)
     r.add_argument("--torch-threads", type=int)
     r.add_argument("--ort-threads", type=int)
+    r.add_argument("--ort-spin", type=int, choices=[0, 1])
     r.add_argument("--label", default="")
     r.add_argument("--out")
     c = sub.add_parser("compare")
@@ -218,7 +225,11 @@ def main() -> None:
     c.add_argument("--start", type=int, default=0)
     c.add_argument("--frames", type=int, default=60)
     c.add_argument("--out-dir", required=True)
-    c.add_argument("settings", nargs="+", help="label[:torch=N][:ort=N]; the first is the base")
+    c.add_argument(
+        "settings",
+        nargs="+",
+        help="label[:torch=N][:ort=N][:spin=0|1][:env=NAME=VALUE]; the first is the base",
+    )
     args = p.parse_args()
     if args.cmd == "run":
         print(json.dumps(run(args)), flush=True)
@@ -231,11 +242,17 @@ def main() -> None:
         cmd = [sys.executable, __file__, "run", args.video, "--start", str(args.start)]
         cmd += ["--frames", str(args.frames), "--label", label]
         cmd += ["--out", str(out_dir / f"{label}.npz")]
+        env = dict(os.environ)
         for part in parts:
-            key, value = part.split("=")
-            cmd += [{"torch": "--torch-threads", "ort": "--ort-threads"}[key], value]
+            key, value = part.split("=", 1)
+            if key == "env":
+                name, val = value.split("=", 1)
+                env[name] = val  # set before the process starts, as a job setting would be
+                continue
+            flag = {"torch": "--torch-threads", "ort": "--ort-threads", "spin": "--ort-spin"}
+            cmd += [flag[key], value]
         t0 = time.perf_counter()
-        done = subprocess.run(cmd, capture_output=True, text=True)
+        done = subprocess.run(cmd, capture_output=True, text=True, env=env)
         line = [x for x in done.stdout.splitlines() if x.startswith("{")]
         if done.returncode or not line:
             print(json.dumps({"label": label, "error": done.stderr[-1500:]}), flush=True)
